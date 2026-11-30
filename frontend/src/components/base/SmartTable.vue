@@ -1,5 +1,11 @@
 <template>
-  <el-table ref="tableRef" :key="columnSignature" v-bind="passAttrs" @header-dragend="onHeaderDragend">
+  <el-table
+    ref="tableRef"
+    :key="columnSignature"
+    v-bind="passAttrs"
+    @header-dragend="onHeaderDragend"
+    @click.capture="onCellCopyClick"
+  >
     <ColumnNodes />
   </el-table>
 </template>
@@ -19,6 +25,7 @@ import {
   watch,
   type VNode
 } from 'vue'
+import { ElMessage } from 'element-plus'
 import { calcAutoColWidth, DEFAULT_MAX_COL_WIDTH, measureTextWidth } from '@/utils/colWidth'
 
 /**
@@ -168,7 +175,7 @@ function rowKeyOf(row: Record<string, unknown>): RowKey {
 function isInteractiveTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
   return !!target.closest(
-    'button, a, input, textarea, select, .el-checkbox, .el-radio, .el-switch, .el-select, .el-dropdown, .el-link, .el-button, .row-actions, .column-filter, .service-editor__value, .alias-editor__value, .el-popover'
+    'button, a, input, textarea, select, .el-checkbox, .el-radio, .el-switch, .el-select, .el-dropdown, .el-link, .el-button, .row-actions, .column-filter, .service-editor__value, .alias-editor__value, .el-popover, .cell-copy-btn'
   )
 }
 
@@ -459,6 +466,155 @@ function schedule() {
   })
 }
 
+/**
+ * 单元格复制（全局规范：所有列表字段值右侧悬停显示复制按钮）
+ * 1. 只处理数据列：排除勾选/序号/展开列与操作列
+ * 2. 排除含表单控件（输入框、按钮、开关等）的单元格与空值单元格
+ * 3. 样式走 styles/common.css 的 .cell-copy-btn（16×16、absolute right:3px、hover 淡入）
+ * 4. 复制内容取单元格展示文本，剔除按钮自身与「母」标记等装饰
+ */
+const COPY_BTN_CLASS = 'cell-copy-btn'
+const COPY_SKIP_TYPES = new Set(['selection', 'index', 'expand'])
+const COPY_SKIP_LABELS = ['操作']
+const COPY_CONTROL_SELECTOR = [
+  'input',
+  'textarea',
+  'select',
+  'button:not(.is-link)',
+  '.el-button:not(.is-link)',
+  '.el-checkbox',
+  '.el-radio',
+  '.el-switch',
+  '.el-select',
+  '.el-input',
+  '.el-input-number',
+  '.el-date-editor',
+  '.el-upload',
+  '.el-dropdown',
+  '.el-slider',
+  '.el-rate',
+  '.el-cascader',
+  '.row-actions'
+].join(',')
+/** 空值占位：不显示复制按钮 */
+const COPY_EMPTY_TEXT = new Set(['', '—', '-', '--', '/'])
+const COPY_ICON =
+  '<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M128 320v576h576V320zm-32-64h640a32 32 0 0 1 32 32v640a32 32 0 0 1-32 32H96a32 32 0 0 1-32-32V288a32 32 0 0 1 32-32M960 96v704a32 32 0 0 1-32 32h-96v-64h64V128H384v64h-64V96a32 32 0 0 1 32-32h576a32 32 0 0 1 32 32M256 672h320v64H256zm0-192h320v64H256z"/></svg>'
+
+function isCopyableColumn(col: any): boolean {
+  if (!col) return false
+  if (col.type && COPY_SKIP_TYPES.has(String(col.type))) return false
+  const label = String(col.label || '')
+  return !COPY_SKIP_LABELS.some((text) => label.includes(text))
+}
+
+/** 复制文本：单元格展示文本，剔除复制按钮与「母」标记 */
+function copyTextOf(cell: HTMLElement): string {
+  const clone = cell.cloneNode(true) as HTMLElement
+  clone.querySelectorAll(`.${COPY_BTN_CLASS}, .parent-badge`).forEach((el) => el.remove())
+  return (clone.textContent || '').replace(/\s+/g, ' ').trim()
+}
+
+function fallbackCopy(text: string): boolean {
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.left = '-9999px'
+  document.body.appendChild(area)
+  area.select()
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  }
+  document.body.removeChild(area)
+  return ok
+}
+
+async function copyText(text: string) {
+  try {
+    if (navigator.clipboard?.writeText && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+    } else if (!fallbackCopy(text)) {
+      throw new Error('execCommand copy failed')
+    }
+    ElMessage.success('已复制')
+  } catch {
+    if (fallbackCopy(text)) ElMessage.success('已复制')
+    else ElMessage.error('复制失败')
+  }
+}
+
+/** 给可复制的数据单元格补复制按钮（幂等，重复执行不会重复插入） */
+function fillCellCopyButtons() {
+  const root = tableRef.value?.$el as HTMLElement | undefined
+  if (!root) return
+  const cols = leafColumns()
+  if (!cols.length) return
+  root.querySelectorAll<HTMLElement>('.el-table__body-wrapper tbody > tr').forEach((tr) => {
+    Array.from(tr.children).forEach((td, index) => {
+      if (!(td instanceof HTMLElement) || !td.classList.contains('el-table__cell')) return
+      if (!isCopyableColumn(cols[index])) return
+      const cell = td.querySelector<HTMLElement>(':scope > .cell')
+      if (!cell || cell.querySelector(`:scope > .${COPY_BTN_CLASS}`)) return
+      if (cell.querySelector(COPY_CONTROL_SELECTOR)) return
+      const text = copyTextOf(cell)
+      if (COPY_EMPTY_TEXT.has(text)) return
+      const btn = document.createElement('span')
+      btn.className = COPY_BTN_CLASS
+      btn.setAttribute('role', 'button')
+      btn.setAttribute('aria-label', '复制')
+      btn.title = '复制'
+      btn.innerHTML = COPY_ICON
+      cell.appendChild(btn)
+    })
+  })
+}
+
+/** 复制按钮点击：捕获阶段拦截，避免触发运单号跳转、行选中与行点击 */
+function onCellCopyClick(event: MouseEvent) {
+  const target = event.target as HTMLElement | null
+  const btn = target?.closest(`.${COPY_BTN_CLASS}`) as HTMLElement | null
+  if (!btn) return
+  event.preventDefault()
+  event.stopPropagation()
+  const cell = btn.parentElement
+  if (!cell) return
+  const text = copyTextOf(cell)
+  if (text) void copyText(text)
+}
+
+let copyObserver: MutationObserver | null = null
+let copyFrame = 0
+
+function scheduleCellCopy() {
+  cancelAnimationFrame(copyFrame)
+  copyFrame = requestAnimationFrame(() => {
+    copyFrame = 0
+    fillCellCopyButtons()
+  })
+}
+
+/** 表格重绘（换页、排序、筛选、列变更）后重新补齐按钮 */
+function observeCellCopy() {
+  copyObserver?.disconnect()
+  copyObserver = null
+  const root = tableRef.value?.$el as HTMLElement | undefined
+  const body = root?.querySelector('.el-table__body-wrapper')
+  if (!body) return
+  copyObserver = new MutationObserver(scheduleCellCopy)
+  copyObserver.observe(body, { childList: true, subtree: true })
+}
+
+function refreshCellCopy() {
+  nextTick(() => {
+    observeCellCopy()
+    scheduleCellCopy()
+  })
+}
+
 let observer: ResizeObserver | null = null
 
 function onWindowResize() {
@@ -468,6 +624,7 @@ function onWindowResize() {
 onMounted(() => {
   userWidths.value = loadWidths()
   nextTick(schedule)
+  refreshCellCopy()
   const root = tableRef.value?.$el as HTMLElement | undefined
   if (root && typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => schedule())
@@ -480,10 +637,16 @@ onMounted(() => {
   document.fonts?.ready?.then(() => schedule())
 })
 
-onActivated(() => nextTick(schedule))
+onActivated(() => {
+  nextTick(schedule)
+  refreshCellCopy()
+})
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(frame)
+  cancelAnimationFrame(copyFrame)
+  copyObserver?.disconnect()
+  copyObserver = null
   observer?.disconnect()
   observer = null
   window.removeEventListener('resize', onWindowResize)
@@ -493,12 +656,18 @@ onBeforeUnmount(() => {
 
 watch(
   () => attrs.data,
-  () => nextTick(schedule)
+  () => {
+    nextTick(schedule)
+    refreshCellCopy()
+  }
 )
 
 watch(
   () => leafColumns().length,
-  () => nextTick(schedule)
+  () => {
+    nextTick(schedule)
+    refreshCellCopy()
+  }
 )
 
 defineExpose({
