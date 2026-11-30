@@ -15,10 +15,6 @@
       <div v-if="pageData" class="info-card">
         <div class="info-row1">
           <span class="trip-no mono">{{ pageData.dest.subTripNo || '—' }}</span>
-          <status-tag
-            :type="subStatusTagType(pageData.dest.subStatus)"
-            :text="subStatusText(pageData.dest.subStatus)"
-          />
           <span class="info-kv">车次名称 <b>{{ pageData.trip.tripName || '—' }}</b></span>
           <span class="info-kv">到车时间 <b>{{ formatDateTime(pageData.dest.arriveTime) }}</b></span>
           <span class="info-kv">目的网点 <b>{{ pageData.dest.destDeptName || '—' }}</b></span>
@@ -96,9 +92,9 @@
           <div class="fee-field">
             <label>到站付运输费(元)</label>
             <div class="fee-readonly" title="发车页按目的网点录入，只读不可修改">
-              {{ formatMoney(pageData.arrivalTransportFee) }}
+              <span class="fee-readonly__value">{{ formatMoney(pageData.arrivalTransportFee) }}</span>
+              <span class="fee-note">只读</span>
             </div>
-            <span class="fee-note">只读</span>
           </div>
           <div class="fee-field fee-field--wide">
             <label>分摊方式</label>
@@ -776,6 +772,11 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  width: 130px;
+}
+
+.fee-field--wide {
+  width: auto;
 }
 
 .fee-field label,
@@ -785,19 +786,29 @@ onBeforeUnmount(() => {
 }
 
 .fee-input {
-  width: 130px;
+  width: 100%;
 }
 
 .fee-readonly {
-  min-width: 110px;
-  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
   padding: 0 10px;
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-xs);
   background: var(--color-bg-subtle);
   color: var(--color-text-primary);
   font-family: var(--font-family-number);
-  line-height: 28px;
+  box-sizing: border-box;
+}
+
+.fee-readonly__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fee-note {
