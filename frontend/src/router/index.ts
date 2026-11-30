@@ -52,7 +52,7 @@ export const constantRoutes: RouteRecordRaw[] = [
         path: 'transport/loading/unload',
         name: 'TransportUnload',
         component: () => import('@/views/transport/loading/unload/index.vue'),
-        meta: { title: '到站卸车', parents: ['运输管理'] }
+        meta: { title: '到站卸车', parents: ['运输管理'], hideInTags: true }
       }
     ]
   },

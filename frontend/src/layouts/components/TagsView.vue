@@ -44,6 +44,11 @@ watch(
   () => {
     const title = route.meta.title as string | undefined
     if (!title) return
+    // 作业页/详情页只借道路由，不写标签栏；顺带清掉此前残留的同路径标签
+    if (route.meta.hideInTags) {
+      tagsStore.dropViewByPath(route.path)
+      return
+    }
     tagsStore.addView({ path: route.path, fullPath: route.fullPath, title })
   },
   { immediate: true }

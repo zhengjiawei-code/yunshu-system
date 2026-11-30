@@ -10,6 +10,9 @@ export interface TagView {
 
 const STORAGE_KEY = 'yunshu_tags_view'
 
+/** 不写标签栏的路由（作业页等），旧版本可能已缓存，读取时直接丢弃 */
+const HIDDEN_TAG_PATHS = ['/transport/loading/unload']
+
 const HOME_TAG: TagView = {
   key: '/dashboard',
   path: '/dashboard',
@@ -32,6 +35,7 @@ function readCache(): TagView[] {
     return list.filter((tag: TagView) => {
       const key = semanticKey(tag.key)
       if (!key || key === '/dashboard' || seen.has(key)) return false
+      if (HIDDEN_TAG_PATHS.includes(tag.path)) return false
       seen.add(key)
       return true
     })
@@ -69,6 +73,12 @@ export const useTagsStore = defineStore('tags', {
         affix: false
       })
       this.persist()
+    },
+    /** 删除指定路径的所有非常驻标签（作业页等不写标签栏的路由进入时清理残留） */
+    dropViewByPath(path: string) {
+      const before = this.visitedViews.length
+      this.visitedViews = this.visitedViews.filter((tag) => tag.affix || tag.path !== path)
+      if (this.visitedViews.length !== before) this.persist()
     },
     /** 删除标签，返回删除后应该跳转的标签（不需要跳转时返回 null） */
     delView(key: string): TagView | null {
