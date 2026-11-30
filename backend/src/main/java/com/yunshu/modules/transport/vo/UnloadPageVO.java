@@ -29,6 +29,9 @@ public class UnloadPageVO {
 
     private Integer pageSize;
 
+    /** 是否渲染到站费用区：干线 + 末端网点 */
+    private Boolean feeVisible;
+
     private Boolean feeEditable;
 
     private Boolean unloadFeeValid;
@@ -102,6 +105,8 @@ public class UnloadPageVO {
         private String statusName;
         private Integer deliveryMethod;
         private String deliveryMethodName;
+        private Integer routeEndType;
+        private String routeEndTypeName;
         private String destName;
         private String goodsName;
         private Integer quantity;
@@ -113,6 +118,7 @@ public class UnloadPageVO {
         private String receiverName;
         private String receiverPhone;
         private LocalDateTime createTime;
+        private String remark;
         private Integer loadStatus;
         private Boolean unloaded;
     }

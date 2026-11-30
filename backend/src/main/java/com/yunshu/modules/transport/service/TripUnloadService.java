@@ -28,6 +28,7 @@ import com.yunshu.modules.transport.mapper.BizTripMapper;
 import com.yunshu.modules.transport.mapper.BizTripWaybillMapper;
 import com.yunshu.modules.transport.vo.ArrivalFeeVO;
 import com.yunshu.modules.transport.vo.DestActionVO;
+import com.yunshu.modules.transport.vo.UnloadListPageVO;
 import com.yunshu.modules.transport.vo.UnloadPageVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -196,6 +197,8 @@ public class TripUnloadService {
             record.setStatusName(WaybillEnums.Status.labelOf(waybill.getStatus()));
             record.setDeliveryMethod(waybill.getDeliveryMethod());
             record.setDeliveryMethodName(WaybillEnums.DeliveryMethod.labelOf(waybill.getDeliveryMethod()));
+            record.setRouteEndType(waybill.getRouteEndType());
+            record.setRouteEndTypeName(routeEndTypeName(waybill.getRouteEndType()));
             record.setDestName(waybill.getDestName());
             record.setGoodsName(waybill.getGoodsName());
             record.setQuantity(waybill.getQuantity());
@@ -207,6 +210,7 @@ public class TripUnloadService {
             record.setReceiverName(waybill.getReceiverName());
             record.setReceiverPhone(waybill.getReceiverPhone());
             record.setCreateTime(waybill.getCreateTime());
+            record.setRemark(waybill.getRemark());
             record.setLoadStatus(unit.getLoadStatus());
             record.setUnloaded(unloaded);
             records.add(record);
@@ -222,6 +226,7 @@ public class TripUnloadService {
         vo.setPage(pageNo);
         vo.setPageSize(size);
 
+        vo.setFeeVisible(Objects.equals(trip.getTripCategory(), 1) && deptType == DEPT_TYPE_TERMINAL);
         vo.setFeeEditable(feeEditable);
         vo.setUnloadFeeValid(!Boolean.FALSE.equals(dest.getArrivalUnloadFeeValid()));
         vo.setOtherFeeValid(!Boolean.FALSE.equals(dest.getArrivalOtherFeeValid()));
@@ -235,6 +240,196 @@ public class TripUnloadService {
         vo.setCanCancelUnload(canCancelUnload);
         vo.setReadonly(readonly);
         return vo;
+    }
+
+    /* ---------------- P3 到货卸车列表 ---------------- */
+
+    @DS("slave")
+    public UnloadListPageVO list(String keyword, Integer subStatus, Long destDeptId,
+                                 Integer page, Integer pageSize, String sortBy, String sortOrder) {
+        UserOrgService.UserOrg org = userOrgService.current();
+        if (!org.hq() && destDeptId != null && !Objects.equals(destDeptId, org.deptId())) {
+            throw new BizException(403, "无权查看非本站子车次");
+        }
+        Long scopedDept = org.hq() ? destDeptId : org.deptId();
+        List<BizTripDest> dests = destMapper.selectList(Wrappers.<BizTripDest>lambdaQuery()
+                .eq(scopedDept != null, BizTripDest::getDestDeptId, scopedDept)
+                .eq(subStatus != null, BizTripDest::getSubStatus, subStatus)
+                .orderByAsc(BizTripDest::getSubStatus)
+                .orderByDesc(BizTripDest::getId));
+        if (dests.isEmpty()) {
+            return emptyList(page, pageSize);
+        }
+
+        Set<Long> tripIds = new HashSet<>();
+        dests.forEach(dest -> tripIds.add(dest.getTripId()));
+        Map<Long, BizTrip> tripMap = new HashMap<>();
+        tripMapper.selectBatchIds(tripIds).forEach(trip -> tripMap.put(trip.getId(), trip));
+
+        Set<Long> managed = userOrgService.manageDeptIds(org);
+        String text = StringUtils.hasText(keyword) ? keyword.trim().toLowerCase() : null;
+        List<BizTripDest> filtered = new ArrayList<>();
+        for (BizTripDest dest : dests) {
+            BizTrip trip = tripMap.get(dest.getTripId());
+            if (trip == null || !Objects.equals(trip.getDeleted(), 0)) {
+                continue;
+            }
+            if (!org.hq() && !managed.contains(trip.getDeptId())) {
+                continue;
+            }
+            if (text != null) {
+                boolean match = contains(trip.getTripNo(), text) || contains(trip.getTripName(), text)
+                        || contains(dest.getSubTripNo(), text);
+                if (!match) {
+                    continue;
+                }
+            }
+            filtered.add(dest);
+        }
+        if (filtered.isEmpty()) {
+            return emptyList(page, pageSize);
+        }
+
+        List<BizTripWaybill> units = tripWaybillMapper.selectList(Wrappers.<BizTripWaybill>lambdaQuery()
+                .in(BizTripWaybill::getTripDestId, filtered.stream().map(BizTripDest::getId).toList()));
+        Map<Long, BizWaybill> waybills = waybillMap(units);
+        Map<Long, List<BizTripWaybill>> unitsByDest = new HashMap<>();
+        for (BizTripWaybill unit : units) {
+            BizWaybill waybill = waybills.get(unit.getWaybillId());
+            if (waybill == null || Objects.equals(waybill.getDeliveryMethod(), TRUCK_DIRECT)) {
+                continue;
+            }
+            unitsByDest.computeIfAbsent(unit.getTripDestId(), key -> new ArrayList<>()).add(unit);
+        }
+
+        List<UnloadListPageVO.Row> rows = new ArrayList<>();
+        long totalQuantity = 0;
+        BigDecimal totalWeight = BigDecimal.ZERO;
+        for (BizTripDest dest : filtered) {
+            BizTrip trip = tripMap.get(dest.getTripId());
+            List<BizTripWaybill> destUnits = unitsByDest.getOrDefault(dest.getId(), List.of());
+            int done = 0;
+            int quantity = 0;
+            BigDecimal weight = BigDecimal.ZERO;
+            for (BizTripWaybill unit : destUnits) {
+                if (isDone(waybills.get(unit.getWaybillId()))) {
+                    done++;
+                }
+                quantity += unit.getQuantity() == null ? 0 : unit.getQuantity();
+                weight = weight.add(nvl(unit.getWeight()));
+            }
+            boolean readonly = Objects.equals(trip.getTripStatus(), TripEnums.TripStatus.PLAN)
+                    || Objects.equals(trip.getTripStatus(), TripEnums.TripStatus.LOADING)
+                    || Objects.equals(trip.getTripStatus(), TripEnums.TripStatus.CLOSED);
+            int sub = dest.getSubStatus() == null ? TripEnums.SubStatus.PENDING : dest.getSubStatus();
+
+            UnloadListPageVO.Row row = new UnloadListPageVO.Row();
+            row.setTripId(trip.getId());
+            row.setTripNo(trip.getTripNo());
+            row.setTripName(trip.getTripName());
+            row.setTripStatus(trip.getTripStatus());
+            row.setTripStatusName(TripEnums.TripStatus.name(trip.getTripStatus()));
+            row.setDestId(dest.getId());
+            row.setSubTripNo(dest.getSubTripNo());
+            row.setDestDeptId(dest.getDestDeptId());
+            row.setDestDeptName(dest.getDestDeptName());
+            row.setSubStatus(sub);
+            row.setSubStatusName(subStatusName(sub));
+            row.setArriveTime(dest.getArriveTime());
+            row.setUnloadTime(dest.getUnloadTime());
+            row.setUnitCount(destUnits.size());
+            row.setQuantity(quantity);
+            row.setWeight(weight);
+            row.setUnloadedCount(done);
+            row.setReadonly(readonly);
+            row.setCanArrive(!readonly && sub < TripEnums.SubStatus.ARRIVED
+                    && trip.getTripStatus() != null && trip.getTripStatus() >= TripEnums.TripStatus.IN_TRANSIT);
+            row.setCanUnload(!readonly && sub < TripEnums.SubStatus.UNLOADED
+                    && trip.getTripStatus() != null && trip.getTripStatus() >= TripEnums.TripStatus.IN_TRANSIT);
+            row.setCanCancelArrive(!readonly && sub == TripEnums.SubStatus.ARRIVED && done == 0);
+            rows.add(row);
+            totalQuantity += quantity;
+            totalWeight = totalWeight.add(weight);
+        }
+
+        rows.sort(listComparator(sortBy, "desc".equalsIgnoreCase(sortOrder)));
+        int pageNo = page == null || page < 1 ? 1 : page;
+        int size = pageSize == null || pageSize < 1 ? 20 : Math.min(pageSize, 100);
+        int from = Math.min((pageNo - 1) * size, rows.size());
+        int to = Math.min(from + size, rows.size());
+
+        UnloadListPageVO vo = new UnloadListPageVO();
+        vo.setRecords(rows.subList(from, to));
+        vo.setTotal(rows.size());
+        vo.setPage(pageNo);
+        vo.setPageSize(size);
+        UnloadListPageVO.Summary summary = new UnloadListPageVO.Summary();
+        summary.setRowCount(rows.size());
+        summary.setQuantity(totalQuantity);
+        summary.setWeight(totalWeight);
+        vo.setSummary(summary);
+        return vo;
+    }
+
+    private UnloadListPageVO emptyList(Integer page, Integer pageSize) {
+        UnloadListPageVO vo = new UnloadListPageVO();
+        vo.setRecords(List.of());
+        vo.setTotal(0);
+        vo.setPage(page == null || page < 1 ? 1 : page);
+        vo.setPageSize(pageSize == null || pageSize < 1 ? 20 : Math.min(pageSize, 100));
+        UnloadListPageVO.Summary summary = new UnloadListPageVO.Summary();
+        vo.setSummary(summary);
+        return vo;
+    }
+
+    private Comparator<UnloadListPageVO.Row> listComparator(String sortBy, boolean desc) {
+        Comparator<UnloadListPageVO.Row> comparator;
+        if ("tripNo".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getTripNo,
+                    Comparator.nullsLast(String::compareTo));
+        } else if ("subTripNo".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getSubTripNo,
+                    Comparator.nullsLast(String::compareTo));
+        } else if ("tripName".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getTripName,
+                    Comparator.nullsLast(String::compareTo));
+        } else if ("destDeptName".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getDestDeptName,
+                    Comparator.nullsLast(String::compareTo));
+        } else if ("subStatus".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getSubStatus,
+                    Comparator.nullsLast(Integer::compareTo));
+        } else if ("arriveTime".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getArriveTime,
+                    Comparator.nullsLast(LocalDateTime::compareTo));
+        } else if ("unloadTime".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getUnloadTime,
+                    Comparator.nullsLast(LocalDateTime::compareTo));
+        } else {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getDestId,
+                    Comparator.nullsLast(Long::compareTo));
+        }
+        return desc ? comparator.reversed() : comparator;
+    }
+
+    private String routeEndTypeName(Integer code) {
+        if (code == null) {
+            return "—";
+        }
+        return code == 2 ? "外转" : "直达";
+    }
+
+    private String subStatusName(Integer status) {
+        if (status == null) {
+            return "未知";
+        }
+        return switch (status) {
+            case TripEnums.SubStatus.PENDING -> "待发车";
+            case TripEnums.SubStatus.IN_TRANSIT -> "在途";
+            case TripEnums.SubStatus.ARRIVED -> "已到站";
+            case TripEnums.SubStatus.UNLOADED -> "完成卸车";
+            default -> "未知";
+        };
     }
 
     /* ---------------- #34 到站 ---------------- */
@@ -745,6 +940,7 @@ public class TripUnloadService {
             ArrivalFeeVO.Unit row = new ArrivalFeeVO.Unit();
             row.setTripWaybillId(unit.getId());
             row.setWaybillNo(unit.getWaybillNo());
+            row.setQuantity(unit.getQuantity());
             row.setWeight(nvl(unit.getWeight()));
             row.setVolume(nvl(unit.getVolume()));
             row.setChargeWeight(chargeWeights.get(unit.getId()));

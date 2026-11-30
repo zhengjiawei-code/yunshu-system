@@ -34,6 +34,7 @@ public class ArrivalFeeVO {
     public static class Unit {
         private Long tripWaybillId;
         private String waybillNo;
+        private Integer quantity;
         private BigDecimal weight;
         private BigDecimal volume;
         private BigDecimal chargeWeight;

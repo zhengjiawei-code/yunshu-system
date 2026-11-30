@@ -483,3 +483,172 @@ export interface TripPrintData {
     validFreight?: number
   }
 }
+
+/* ------------------------------ 到货卸车列表（P3） ------------------------------ */
+
+export interface UnloadListRow {
+  tripId: number
+  tripNo: string
+  tripName?: string
+  tripStatus: number
+  tripStatusName?: string
+  destId: number
+  subTripNo: string
+  destDeptId?: number
+  destDeptName?: string
+  /** 10待发车 20在途 30已到站 40完成卸车 */
+  subStatus: number
+  subStatusName?: string
+  arriveTime?: string
+  unloadTime?: string
+  unitCount?: number
+  quantity?: number
+  weight?: number
+  unloadedCount?: number
+  readonly?: boolean
+  canArrive?: boolean
+  canUnload?: boolean
+  canCancelArrive?: boolean
+}
+
+export interface UnloadListSummary {
+  rowCount: number
+  quantity: number
+  weight: number
+}
+
+export interface UnloadListPage {
+  records: UnloadListRow[]
+  total: number
+  page: number
+  pageSize: number
+  summary: UnloadListSummary
+}
+
+/* ------------------------------ 到站卸车作业页（P4） ------------------------------ */
+
+export interface UnloadTripInfo {
+  tripId: number
+  tripNo: string
+  tripName?: string
+  tripStatus: number
+  tripStatusName?: string
+  tripCategory?: number
+  plateNo?: string
+  driverName?: string
+  originDeptName?: string
+}
+
+export interface UnloadDestInfo {
+  destId: number
+  subTripNo: string
+  destDeptId?: number
+  destDeptName?: string
+  subStatus: number
+  arriveTime?: string
+  unloadTime?: string
+}
+
+export interface UnloadCounts {
+  all: number
+  pending: number
+  done: number
+}
+
+export interface UnloadSummary {
+  unitCount: number
+  quantity: number
+  weight: number
+  volume: number
+}
+
+export interface UnloadRecord {
+  tripWaybillId: number
+  waybillId: number
+  waybillNo: string
+  parentNo?: string
+  isChild?: number
+  status: number
+  statusName?: string
+  deliveryMethod?: number
+  deliveryMethodName?: string
+  routeEndType?: number
+  routeEndTypeName?: string
+  destName?: string
+  goodsName?: string
+  quantity?: number
+  weight?: number
+  volume?: number
+  freightFee?: number
+  deliveryFee?: number
+  collectFee?: number
+  receiverName?: string
+  receiverPhone?: string
+  createTime?: string
+  remark?: string
+  loadStatus?: number
+  unloaded?: boolean
+}
+
+export interface UnloadPage {
+  trip: UnloadTripInfo
+  dest: UnloadDestInfo
+  counts: UnloadCounts
+  summary: UnloadSummary
+  records: UnloadRecord[]
+  total: number
+  page: number
+  pageSize: number
+  feeVisible?: boolean
+  feeEditable?: boolean
+  unloadFeeValid?: boolean
+  otherFeeValid?: boolean
+  arrivalUnloadFee?: number
+  arrivalOtherFee?: number
+  arrivalTransportFee?: number
+  allocMethod?: number
+  allocMethodName?: string
+  canCancelArrive?: boolean
+  canCancelUnload?: boolean
+  readonly?: boolean
+}
+
+/* ------------------------------ 到站费用（#36/#36a） ------------------------------ */
+
+export interface ArrivalFeeUnit {
+  tripWaybillId: number
+  waybillNo: string
+  quantity?: number
+  weight?: number
+  volume?: number
+  chargeWeight?: number
+  basis: number
+  ratio: number
+  /** feeCode → 本票分摊金额 */
+  fees: Record<string, number>
+  allocatedFee: number
+}
+
+export interface ArrivalFeeResult {
+  tripId: number
+  destId: number
+  unloadFee: number
+  otherFee: number
+  total: number
+  unloadFeeValid: boolean
+  otherFeeValid: boolean
+  allocMethod: number
+  allocMethodName?: string
+  units: ArrivalFeeUnit[]
+}
+
+export interface DestActionResult {
+  tripId: number
+  destId: number
+  tripStatus?: number
+  tripStatusName?: string
+  destStatus?: number
+  affectedWaybills?: number
+  affectedUnits?: number
+  invalidFeeCount?: number
+}

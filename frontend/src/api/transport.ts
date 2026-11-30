@@ -1,5 +1,7 @@
 import request from '@/utils/request'
 import type {
+  ArrivalFeeResult,
+  DestActionResult,
   FeePreview,
   LoadedPage,
   LoadResult,
@@ -15,7 +17,9 @@ import type {
   TripPrintData,
   TripSavePayload,
   TripUpdatePayload,
-  TripVehiclePayload
+  TripVehiclePayload,
+  UnloadListPage,
+  UnloadPage
 } from '@/types/transport'
 
 /* ------------------------------ 车次（#1–5） ------------------------------ */
@@ -197,5 +201,88 @@ export function getTripPrint(tripId: number, subTripId?: number) {
     url: `/v1/transport/trip/${tripId}/print`,
     method: 'get',
     params: { subTripId }
+  })
+}
+
+/* ------------------------------ 到货卸车列表 / 作业页（P3/P4） ------------------------------ */
+
+/** 到货卸车列表：一行 = 一个子车次 */
+export function getUnloadList(params: Record<string, unknown>) {
+  return request<UnloadListPage>({ url: '/v1/transport/unload/page', method: 'get', params })
+}
+
+/** 到站卸车作业页（#33） */
+export function getUnloadPage(tripId: number, destId: number, params: Record<string, unknown>) {
+  return request<UnloadPage>({
+    url: `/v1/transport/trip/${tripId}/dests/${destId}/unload`,
+    method: 'get',
+    params
+  })
+}
+
+/** 确认到站（#34） */
+export function arriveTripDest(tripId: number, destId: number, arriveTime?: string) {
+  return request<DestActionResult>({
+    url: `/v1/transport/trip/${tripId}/dests/${destId}/arrive`,
+    method: 'post',
+    data: { arriveTime }
+  })
+}
+
+/** 卸车（#35）：waybillIds 为空表示按 0 票完成 */
+export function unloadTripDest(tripId: number, destId: number, waybillIds: number[]) {
+  return request<DestActionResult>({
+    url: `/v1/transport/trip/${tripId}/dests/${destId}/unload`,
+    method: 'post',
+    data: { waybillIds }
+  })
+}
+
+/** 保存到站卸车费 + 到站其他费（#36） */
+export function saveArrivalFees(
+  tripId: number,
+  destId: number,
+  data: { unloadFee: number; otherFee: number }
+) {
+  return request<ArrivalFeeResult>({
+    url: `/v1/transport/trip/${tripId}/dests/${destId}/arrival-fees`,
+    method: 'put',
+    data
+  })
+}
+
+/** 到站费用预览（#36a，只读不落库） */
+export function previewArrivalFees(
+  tripId: number,
+  destId: number,
+  params: { unloadFee?: number; otherFee?: number }
+) {
+  return request<ArrivalFeeResult>({
+    url: `/v1/transport/trip/${tripId}/dests/${destId}/arrival-fees/preview`,
+    method: 'get',
+    params
+  })
+}
+
+/** 取消到站（#15a） */
+export function cancelArriveTripDest(tripId: number, destId: number, reason: string) {
+  return request<DestActionResult>({
+    url: `/v1/transport/trip/${tripId}/dests/${destId}/cancel-arrive`,
+    method: 'post',
+    data: { reason }
+  })
+}
+
+/** 取消卸车（#16a，运单级） */
+export function cancelUnloadTripDest(
+  tripId: number,
+  destId: number,
+  waybillIds: number[],
+  reason: string
+) {
+  return request<DestActionResult>({
+    url: `/v1/transport/trip/${tripId}/dests/${destId}/cancel-unload`,
+    method: 'post',
+    data: { waybillIds, reason }
   })
 }
