@@ -3,7 +3,7 @@
     <div class="page-content">
       <div class="action-bar">
         <div class="action-left">
-          <span class="list-hint">仅显示母单；运单号有「母」标时可查看子单清单</span>
+          <span class="list-hint">仅显示母单；子单在运单详情「子单」页签查看</span>
         </div>
 
         <div class="action-right">
@@ -177,11 +177,6 @@
       </div>
     </div>
 
-    <waybill-children-dialog
-      v-model:visible="childrenState.visible"
-      :waybill-id="childrenState.id"
-    />
-
     <waybill-void-dialog
       v-model:visible="voidState.visible"
       :waybill-id="voidState.id"
@@ -227,7 +222,6 @@ import {
 } from '@/api/operation'
 import type { ExportTask, WaybillRecord } from '@/types/operation'
 import WaybillCell, { type WaybillCellColumn } from './components/WaybillCell.vue'
-import WaybillChildrenDialog from './components/WaybillChildrenDialog.vue'
 import WaybillVoidDialog from './components/WaybillVoidDialog.vue'
 
 defineOptions({ name: 'OperationWaybill' })
@@ -505,10 +499,6 @@ function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
 
 /* ---------- 行操作 ---------- */
 function onWaybillOpen(row: WaybillRecord) {
-  if (row.hasChildren) {
-    openChildren(row)
-    return
-  }
   goDetail(row)
 }
 
@@ -519,13 +509,6 @@ function goDetail(row: WaybillRecord) {
 function goAmend(row: WaybillRecord) {
   if (!canAmend(row.status)) return
   router.push(`/operation/waybill/${row.id}/amend`)
-}
-
-const childrenState = reactive<{ visible: boolean; id?: number }>({ visible: false, id: undefined })
-
-function openChildren(row: WaybillRecord) {
-  childrenState.id = row.id
-  childrenState.visible = true
 }
 
 const voidState = reactive<{
