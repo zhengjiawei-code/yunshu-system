@@ -12,7 +12,6 @@ import com.yunshu.modules.transport.vo.TripPageVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -160,60 +159,32 @@ public class TripExportProvider implements ExportProvider {
     }
 
     private TripListQuery toQuery(ExportSnapshot snapshot, int page, int pageSize) {
-        TripListQuery query = new TripListQuery();
-        query.setPage(page);
-        query.setPageSize(pageSize);
-        if (snapshot == null) {
-            return query;
-        }
-        query.setSortBy(snapshot.getSortBy());
-        query.setSortOrder(snapshot.getSortOrder());
-        if (snapshot.getFilters() == null) {
-            return query;
-        }
-        snapshot.getFilters().forEach((key, value) -> {
-            if (key == null || value == null) {
-                return;
-            }
-            String normalized = key.startsWith("f_") ? key.substring(2) : key;
-            switch (normalized) {
-                case "tripNo" -> query.setTripNo(value);
-                case "tripName" -> query.setTripName(value);
-                case "plateNo" -> query.setPlateNo(value);
-                case "driverName" -> query.setDriverName(value);
-                case "status", "tripStatus" -> query.setStatus(parseInts(value));
-                case "originDeptId", "originDeptName" -> query.setOriginDeptId(parseLong(value));
-                case "destDeptId", "destDeptName" -> query.setDestDeptId(parseLongs(value));
-                case "vehicleType" -> query.setVehicleType(value);
-                case "planDepartStart" -> query.setPlanDepartStart(value);
-                case "planDepartEnd" -> query.setPlanDepartEnd(value);
-                case "departStart" -> query.setDepartStart(value);
-                case "departEnd" -> query.setDepartEnd(value);
-                case "planArriveStart" -> query.setPlanArriveStart(value);
-                case "planArriveEnd" -> query.setPlanArriveEnd(value);
-                case "actualArriveStart" -> query.setActualArriveStart(value);
-                case "actualArriveEnd" -> query.setActualArriveEnd(value);
-                case "createStart" -> query.setCreateStart(value);
-                case "createEnd" -> query.setCreateEnd(value);
-                case "totalQuantityMin" -> query.setTotalQuantityMin(parseDecimal(value));
-                case "totalQuantityMax" -> query.setTotalQuantityMax(parseDecimal(value));
-                case "totalWeightMin" -> query.setTotalWeightMin(parseDecimal(value));
-                case "totalWeightMax" -> query.setTotalWeightMax(parseDecimal(value));
-                case "totalVolumeMin" -> query.setTotalVolumeMin(parseDecimal(value));
-                case "totalVolumeMax" -> query.setTotalVolumeMax(parseDecimal(value));
-                case "loadRateWeightMin" -> query.setLoadRateWeightMin(parseDecimal(value));
-                case "loadRateWeightMax" -> query.setLoadRateWeightMax(parseDecimal(value));
-                case "totalFreightMin" -> query.setTotalFreightMin(parseDecimal(value));
-                case "totalFreightMax" -> query.setTotalFreightMax(parseDecimal(value));
-                case "totalValidFreightMin" -> query.setTotalValidFreightMin(parseDecimal(value));
-                case "totalValidFreightMax" -> query.setTotalValidFreightMax(parseDecimal(value));
-                case "grossProfitMin" -> query.setGrossProfitMin(parseDecimal(value));
-                case "grossProfitMax" -> query.setGrossProfitMax(parseDecimal(value));
-                default -> {
-                    // 未知筛选键忽略，与列表口径一致
+        Map<String, String> filters = new LinkedHashMap<>();
+        if (snapshot != null && snapshot.getFilters() != null) {
+            snapshot.getFilters().forEach((key, value) -> {
+                if (key == null || value == null) {
+                    return;
                 }
-            }
-        });
+                String normalized = key.startsWith("f_") ? key.substring(2) : key;
+                // 兼容导出快照里的历史别名
+                if ("tripStatus".equals(normalized)) {
+                    normalized = "status";
+                } else if ("originDeptName".equals(normalized)) {
+                    normalized = "originDeptId";
+                } else if ("destDeptName".equals(normalized)) {
+                    normalized = "destDeptId";
+                }
+                filters.put(normalized, value);
+            });
+        }
+        filters.put("page", String.valueOf(page));
+        filters.put("pageSize", String.valueOf(pageSize));
+        // 与列表共用同一套参数解析，新增列筛选自动同步到导出
+        TripListQuery query = TripListQuery.from(filters);
+        if (snapshot != null) {
+            query.setSortBy(snapshot.getSortBy());
+            query.setSortOrder(snapshot.getSortOrder());
+        }
         return query;
     }
 
@@ -222,61 +193,6 @@ public class TripExportProvider implements ExportProvider {
             return DEFAULT_PAGE_SIZE;
         }
         return Math.min(Math.max(pageSize, 100), DEFAULT_PAGE_SIZE);
-    }
-
-    private static List<Integer> parseInts(String value) {
-        List<Integer> result = new ArrayList<>();
-        if (value == null || value.isBlank()) {
-            return result;
-        }
-        for (String part : value.split("[,，]")) {
-            String item = part.trim();
-            if (item.isEmpty()) {
-                continue;
-            }
-            try {
-                result.add(Integer.parseInt(item));
-            } catch (NumberFormatException ignored) {
-                // 非法码值忽略
-            }
-        }
-        return result;
-    }
-
-    private static Long parseLong(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        try {
-            return Long.parseLong(value.trim());
-        } catch (NumberFormatException ex) {
-            return null;
-        }
-    }
-
-    private static List<Long> parseLongs(String value) {
-        List<Long> result = new ArrayList<>();
-        if (value == null || value.isBlank()) {
-            return result;
-        }
-        for (String part : value.split("[,，]")) {
-            Long item = parseLong(part);
-            if (item != null) {
-                result.add(item);
-            }
-        }
-        return result;
-    }
-
-    private static BigDecimal parseDecimal(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        try {
-            return new BigDecimal(value.trim());
-        } catch (NumberFormatException ex) {
-            return null;
-        }
     }
 
     private static String formatDateTime(LocalDateTime value) {

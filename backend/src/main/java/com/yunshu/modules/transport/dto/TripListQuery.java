@@ -88,6 +88,120 @@ public class TripListQuery {
 
     private BigDecimal grossProfitMax;
 
+    private String driverPhone;
+
+    private BigDecimal vehicleLoadMin;
+
+    private BigDecimal vehicleLoadMax;
+
+    private BigDecimal vehicleVolumeMin;
+
+    private BigDecimal vehicleVolumeMax;
+
+    private BigDecimal loadRateVolumeMin;
+
+    private BigDecimal loadRateVolumeMax;
+
+    private BigDecimal totalPrepaidFreightMin;
+
+    private BigDecimal totalPrepaidFreightMax;
+
+    private BigDecimal totalCollectFreightMin;
+
+    private BigDecimal totalCollectFreightMax;
+
+    private BigDecimal totalReturnFreightMin;
+
+    private BigDecimal totalReturnFreightMax;
+
+    private BigDecimal totalMonthlyFreightMin;
+
+    private BigDecimal totalMonthlyFreightMax;
+
+    private BigDecimal totalRebateMin;
+
+    private BigDecimal totalRebateMax;
+
+    private Integer allocMethod;
+
+    private BigDecimal prepaidTransportFeeMin;
+
+    private BigDecimal prepaidTransportFeeMax;
+
+    private BigDecimal returnTransportFeeMin;
+
+    private BigDecimal returnTransportFeeMax;
+
+    private BigDecimal arrivalTransportFeeMin;
+
+    private BigDecimal arrivalTransportFeeMax;
+
+    private BigDecimal prepaidOilCardFeeMin;
+
+    private BigDecimal prepaidOilCardFeeMax;
+
+    private BigDecimal wholeWeighingFeeMin;
+
+    private BigDecimal wholeWeighingFeeMax;
+
+    private BigDecimal wholeInsuranceFeeMin;
+
+    private BigDecimal wholeInsuranceFeeMax;
+
+    private BigDecimal bulkLoadFeeMin;
+
+    private BigDecimal bulkLoadFeeMax;
+
+    private BigDecimal bulkUnloadFeeMin;
+
+    private BigDecimal bulkUnloadFeeMax;
+
+    private BigDecimal bulkOtherFeeMin;
+
+    private BigDecimal bulkOtherFeeMax;
+
+    private BigDecimal arrivalUnloadFeeMin;
+
+    private BigDecimal arrivalUnloadFeeMax;
+
+    private BigDecimal arrivalOtherFeeMin;
+
+    private BigDecimal arrivalOtherFeeMax;
+
+    private BigDecimal totalCostFeeMin;
+
+    private BigDecimal totalCostFeeMax;
+
+    private BigDecimal totalPickupCostMin;
+
+    private BigDecimal totalPickupCostMax;
+
+    private BigDecimal totalDeliveryFeeMin;
+
+    private BigDecimal totalDeliveryFeeMax;
+
+    private BigDecimal totalTransferFeeMin;
+
+    private BigDecimal totalTransferFeeMax;
+
+    private String createByName;
+
+    private String updateStart;
+
+    private String updateEnd;
+
+    private String updateByName;
+
+    private String closeReason;
+
+    private String closeStart;
+
+    private String closeEnd;
+
+    private String closeByName;
+
+    private String remark;
+
     public static TripListQuery from(Map<String, String> params) {
         TripListQuery query = new TripListQuery();
         if (params == null || params.isEmpty()) {
@@ -136,6 +250,63 @@ public class TripListQuery {
                 case "totalValidFreightMax" -> query.setTotalValidFreightMax(parseDecimal(text));
                 case "grossProfitMin" -> query.setGrossProfitMin(parseDecimal(text));
                 case "grossProfitMax" -> query.setGrossProfitMax(parseDecimal(text));
+                case "driverPhone" -> query.setDriverPhone(text);
+                case "vehicleLoadMin" -> query.setVehicleLoadMin(parseDecimal(text));
+                case "vehicleLoadMax" -> query.setVehicleLoadMax(parseDecimal(text));
+                case "vehicleVolumeMin" -> query.setVehicleVolumeMin(parseDecimal(text));
+                case "vehicleVolumeMax" -> query.setVehicleVolumeMax(parseDecimal(text));
+                case "loadRateVolumeMin" -> query.setLoadRateVolumeMin(parseDecimal(text));
+                case "loadRateVolumeMax" -> query.setLoadRateVolumeMax(parseDecimal(text));
+                case "totalPrepaidFreightMin" -> query.setTotalPrepaidFreightMin(parseDecimal(text));
+                case "totalPrepaidFreightMax" -> query.setTotalPrepaidFreightMax(parseDecimal(text));
+                case "totalCollectFreightMin" -> query.setTotalCollectFreightMin(parseDecimal(text));
+                case "totalCollectFreightMax" -> query.setTotalCollectFreightMax(parseDecimal(text));
+                case "totalReturnFreightMin" -> query.setTotalReturnFreightMin(parseDecimal(text));
+                case "totalReturnFreightMax" -> query.setTotalReturnFreightMax(parseDecimal(text));
+                case "totalMonthlyFreightMin" -> query.setTotalMonthlyFreightMin(parseDecimal(text));
+                case "totalMonthlyFreightMax" -> query.setTotalMonthlyFreightMax(parseDecimal(text));
+                case "totalRebateMin" -> query.setTotalRebateMin(parseDecimal(text));
+                case "totalRebateMax" -> query.setTotalRebateMax(parseDecimal(text));
+                case "allocMethod" -> query.setAllocMethod(parseInteger(text));
+                case "prepaidTransportFeeMin" -> query.setPrepaidTransportFeeMin(parseDecimal(text));
+                case "prepaidTransportFeeMax" -> query.setPrepaidTransportFeeMax(parseDecimal(text));
+                case "returnTransportFeeMin" -> query.setReturnTransportFeeMin(parseDecimal(text));
+                case "returnTransportFeeMax" -> query.setReturnTransportFeeMax(parseDecimal(text));
+                case "arrivalTransportFeeMin" -> query.setArrivalTransportFeeMin(parseDecimal(text));
+                case "arrivalTransportFeeMax" -> query.setArrivalTransportFeeMax(parseDecimal(text));
+                case "prepaidOilCardFeeMin" -> query.setPrepaidOilCardFeeMin(parseDecimal(text));
+                case "prepaidOilCardFeeMax" -> query.setPrepaidOilCardFeeMax(parseDecimal(text));
+                case "wholeWeighingFeeMin" -> query.setWholeWeighingFeeMin(parseDecimal(text));
+                case "wholeWeighingFeeMax" -> query.setWholeWeighingFeeMax(parseDecimal(text));
+                case "wholeInsuranceFeeMin" -> query.setWholeInsuranceFeeMin(parseDecimal(text));
+                case "wholeInsuranceFeeMax" -> query.setWholeInsuranceFeeMax(parseDecimal(text));
+                case "bulkLoadFeeMin" -> query.setBulkLoadFeeMin(parseDecimal(text));
+                case "bulkLoadFeeMax" -> query.setBulkLoadFeeMax(parseDecimal(text));
+                case "bulkUnloadFeeMin" -> query.setBulkUnloadFeeMin(parseDecimal(text));
+                case "bulkUnloadFeeMax" -> query.setBulkUnloadFeeMax(parseDecimal(text));
+                case "bulkOtherFeeMin" -> query.setBulkOtherFeeMin(parseDecimal(text));
+                case "bulkOtherFeeMax" -> query.setBulkOtherFeeMax(parseDecimal(text));
+                case "arrivalUnloadFeeMin" -> query.setArrivalUnloadFeeMin(parseDecimal(text));
+                case "arrivalUnloadFeeMax" -> query.setArrivalUnloadFeeMax(parseDecimal(text));
+                case "arrivalOtherFeeMin" -> query.setArrivalOtherFeeMin(parseDecimal(text));
+                case "arrivalOtherFeeMax" -> query.setArrivalOtherFeeMax(parseDecimal(text));
+                case "totalCostFeeMin" -> query.setTotalCostFeeMin(parseDecimal(text));
+                case "totalCostFeeMax" -> query.setTotalCostFeeMax(parseDecimal(text));
+                case "totalPickupCostMin" -> query.setTotalPickupCostMin(parseDecimal(text));
+                case "totalPickupCostMax" -> query.setTotalPickupCostMax(parseDecimal(text));
+                case "totalDeliveryFeeMin" -> query.setTotalDeliveryFeeMin(parseDecimal(text));
+                case "totalDeliveryFeeMax" -> query.setTotalDeliveryFeeMax(parseDecimal(text));
+                case "totalTransferFeeMin" -> query.setTotalTransferFeeMin(parseDecimal(text));
+                case "totalTransferFeeMax" -> query.setTotalTransferFeeMax(parseDecimal(text));
+                case "createByName" -> query.setCreateByName(text);
+                case "updateStart" -> query.setUpdateStart(text);
+                case "updateEnd" -> query.setUpdateEnd(text);
+                case "updateByName" -> query.setUpdateByName(text);
+                case "closeReason" -> query.setCloseReason(text);
+                case "closeStart" -> query.setCloseStart(text);
+                case "closeEnd" -> query.setCloseEnd(text);
+                case "closeByName" -> query.setCloseByName(text);
+                case "remark" -> query.setRemark(text);
                 default -> {
                 }
             }
@@ -181,6 +352,14 @@ public class TripListQuery {
     private static BigDecimal parseDecimal(String value) {
         try {
             return new BigDecimal(value);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private static Integer parseInteger(String value) {
+        try {
+            return Integer.parseInt(value);
         } catch (Exception ex) {
             return null;
         }

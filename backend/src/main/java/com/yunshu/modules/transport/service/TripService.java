@@ -630,6 +630,40 @@ public class TripService {
         applyNumberRange(wrapper, "total_freight", query.getTotalFreightMin(), query.getTotalFreightMax());
         applyNumberRange(wrapper, "total_valid_freight", query.getTotalValidFreightMin(), query.getTotalValidFreightMax());
         applyNumberRange(wrapper, "gross_profit", query.getGrossProfitMin(), query.getGrossProfitMax());
+        applyText(wrapper, "driver_phone", query.getDriverPhone(), null);
+        applyNumberRange(wrapper, "vehicle_load", query.getVehicleLoadMin(), query.getVehicleLoadMax());
+        applyNumberRange(wrapper, "vehicle_volume", query.getVehicleVolumeMin(), query.getVehicleVolumeMax());
+        applyNumberRange(wrapper, "load_rate_volume", query.getLoadRateVolumeMin(), query.getLoadRateVolumeMax());
+        applyNumberRange(wrapper, "total_prepaid_freight", query.getTotalPrepaidFreightMin(), query.getTotalPrepaidFreightMax());
+        applyNumberRange(wrapper, "total_collect_freight", query.getTotalCollectFreightMin(), query.getTotalCollectFreightMax());
+        applyNumberRange(wrapper, "total_return_freight", query.getTotalReturnFreightMin(), query.getTotalReturnFreightMax());
+        applyNumberRange(wrapper, "total_monthly_freight", query.getTotalMonthlyFreightMin(), query.getTotalMonthlyFreightMax());
+        applyNumberRange(wrapper, "total_rebate", query.getTotalRebateMin(), query.getTotalRebateMax());
+        if (query.getAllocMethod() != null) {
+            wrapper.eq("alloc_method", query.getAllocMethod());
+        }
+        applyNumberRange(wrapper, "prepaid_transport_fee", query.getPrepaidTransportFeeMin(), query.getPrepaidTransportFeeMax());
+        applyNumberRange(wrapper, "return_transport_fee", query.getReturnTransportFeeMin(), query.getReturnTransportFeeMax());
+        applyNumberRange(wrapper, "arrival_transport_fee", query.getArrivalTransportFeeMin(), query.getArrivalTransportFeeMax());
+        applyNumberRange(wrapper, "prepaid_oil_card_fee", query.getPrepaidOilCardFeeMin(), query.getPrepaidOilCardFeeMax());
+        applyNumberRange(wrapper, "whole_weighing_fee", query.getWholeWeighingFeeMin(), query.getWholeWeighingFeeMax());
+        applyNumberRange(wrapper, "whole_insurance_fee", query.getWholeInsuranceFeeMin(), query.getWholeInsuranceFeeMax());
+        applyNumberRange(wrapper, "bulk_load_fee", query.getBulkLoadFeeMin(), query.getBulkLoadFeeMax());
+        applyNumberRange(wrapper, "bulk_unload_fee", query.getBulkUnloadFeeMin(), query.getBulkUnloadFeeMax());
+        applyNumberRange(wrapper, "bulk_other_fee", query.getBulkOtherFeeMin(), query.getBulkOtherFeeMax());
+        applyNumberRange(wrapper, "arrival_unload_fee", query.getArrivalUnloadFeeMin(), query.getArrivalUnloadFeeMax());
+        applyNumberRange(wrapper, "arrival_other_fee", query.getArrivalOtherFeeMin(), query.getArrivalOtherFeeMax());
+        applyNumberRange(wrapper, "total_cost_fee", query.getTotalCostFeeMin(), query.getTotalCostFeeMax());
+        applyNumberRange(wrapper, "total_pickup_cost", query.getTotalPickupCostMin(), query.getTotalPickupCostMax());
+        applyNumberRange(wrapper, "total_delivery_fee", query.getTotalDeliveryFeeMin(), query.getTotalDeliveryFeeMax());
+        applyNumberRange(wrapper, "total_transfer_fee", query.getTotalTransferFeeMin(), query.getTotalTransferFeeMax());
+        applyText(wrapper, "create_by_name", query.getCreateByName(), null);
+        applyRange(wrapper, "update_time", query.getUpdateStart(), query.getUpdateEnd());
+        applyText(wrapper, "update_by_name", query.getUpdateByName(), null);
+        applyText(wrapper, "close_reason", query.getCloseReason(), null);
+        applyRange(wrapper, "close_time", query.getCloseStart(), query.getCloseEnd());
+        applyText(wrapper, "close_by_name", query.getCloseByName(), null);
+        applyText(wrapper, "remark", query.getRemark(), null);
     }
 
     private List<Long> resolveDestTripIds(List<Long> destDeptIds) {

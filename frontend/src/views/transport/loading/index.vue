@@ -339,6 +339,7 @@ import type { ExportTask } from '@/types/operation'
 import type { TripDest, TripPageSummary, TripRecord } from '@/types/transport'
 import {
   TRIP_STATUS_OPTIONS,
+  ALLOC_METHOD_OPTIONS,
   allocMethodText,
   tripCategoryText,
   tripStatusTagType,
@@ -396,7 +397,7 @@ const schema = reactive<TripColumn[]>([
   { key: 'planDepartTime', label: '计划发车时间', prop: 'planDepartTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
   { key: 'departTime', label: '发车时间', prop: 'departTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
   { key: 'planArriveTime', label: '计划到站时间', prop: 'planArriveTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
-  { key: 'actualArriveTime', label: '实际到站时间', prop: 'actualArriveTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
+  { key: 'actualArriveTime', label: '到站时间', prop: 'actualArriveTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
   { key: 'plateNo', label: '车牌号', prop: 'plateNo', minWidth: 110, kind: 'text', filterType: 'text', filterMode: 'multi' },
   { key: 'driverName', label: '司机', prop: 'driverName', minWidth: 90, kind: 'text', filterType: 'text' },
   { key: 'vehicleType', label: '车辆型号', prop: 'vehicleType', minWidth: 110, kind: 'text', filterType: 'select' },
@@ -410,38 +411,38 @@ const schema = reactive<TripColumn[]>([
   { key: 'createTime', label: '创建时间', prop: 'createTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
 
   /* 隐藏列池（列设置可勾回） */
-  { key: 'driverPhone', label: '司机电话', prop: 'driverPhone', minWidth: 120, kind: 'text', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'vehicleLoad', label: '车辆载重(kg)', prop: 'vehicleLoad', minWidth: 110, kind: 'quantity', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'vehicleVolume', label: '车辆容积(m³)', prop: 'vehicleVolume', minWidth: 110, kind: 'quantity', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'loadRateVolume', label: '体积装载率', prop: 'loadRateVolume', minWidth: 100, kind: 'loadRate', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'totalPrepaidFreight', label: '现付运费收入', prop: 'totalPrepaidFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'totalCollectFreight', label: '到付运费收入', prop: 'totalCollectFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'totalReturnFreight', label: '回付运费收入', prop: 'totalReturnFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'totalMonthlyFreight', label: '月结运费收入', prop: 'totalMonthlyFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'totalRebate', label: '总返款', prop: 'totalRebate', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'allocMethod', label: '全车分摊方式', prop: 'allocMethod', minWidth: 120, kind: 'alloc', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'prepaidTransportFee', label: '现付运输费', prop: 'prepaidTransportFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'returnTransportFee', label: '回付运输费', prop: 'returnTransportFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'arrivalTransportFee', label: '到站付运输费', prop: 'arrivalTransportFee', minWidth: 120, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'prepaidOilCardFee', label: '现付油卡费', prop: 'prepaidOilCardFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'wholeWeighingFee', label: '整车过磅费', prop: 'wholeWeighingFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'wholeInsuranceFee', label: '整车保险费', prop: 'wholeInsuranceFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'bulkLoadFee', label: '分拨装车费', prop: 'bulkLoadFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'bulkUnloadFee', label: '分拨卸车费', prop: 'bulkUnloadFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'bulkOtherFee', label: '分拨其他费', prop: 'bulkOtherFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'arrivalUnloadFee', label: '到站卸车费', prop: 'arrivalUnloadFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'arrivalOtherFee', label: '到站其他费', prop: 'arrivalOtherFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'totalCostFee', label: '总成本费用', prop: 'totalCostFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'totalPickupCost', label: '总提货费', prop: 'totalPickupCost', minWidth: 100, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'totalDeliveryFee', label: '总派送费', prop: 'totalDeliveryFee', minWidth: 100, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'totalTransferFee', label: '总外转费', prop: 'totalTransferFee', minWidth: 100, kind: 'money', align: 'right', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'createByName', label: '创建人', prop: 'createByName', minWidth: 90, kind: 'text', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'updateTime', label: '更新时间', prop: 'updateTime', minWidth: 150, kind: 'datetime', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'updateByName', label: '更新人', prop: 'updateByName', minWidth: 90, kind: 'text', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'closeReason', label: '关闭原因', prop: 'closeReason', minWidth: 200, kind: 'text', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'closeTime', label: '关闭时间', prop: 'closeTime', minWidth: 150, kind: 'datetime', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'closeByName', label: '关闭人', prop: 'closeByName', minWidth: 90, kind: 'text', filterType: 'none', sortable: false, defaultHidden: true },
-  { key: 'remark', label: '备注', prop: 'remark', minWidth: 200, kind: 'text', filterType: 'none', sortable: false, defaultHidden: true }
+  { key: 'driverPhone', label: '司机电话', prop: 'driverPhone', minWidth: 120, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
+  { key: 'vehicleLoad', label: '车辆载重(kg)', prop: 'vehicleLoad', minWidth: 110, kind: 'quantity', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'vehicleVolume', label: '车辆容积(m³)', prop: 'vehicleVolume', minWidth: 110, kind: 'quantity', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'loadRateVolume', label: '体积装载率', prop: 'loadRateVolume', minWidth: 100, kind: 'loadRate', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'totalPrepaidFreight', label: '现付运费收入', prop: 'totalPrepaidFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'totalCollectFreight', label: '到付运费收入', prop: 'totalCollectFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'totalReturnFreight', label: '回付运费收入', prop: 'totalReturnFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'totalMonthlyFreight', label: '月结运费收入', prop: 'totalMonthlyFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'totalRebate', label: '总返款', prop: 'totalRebate', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'allocMethod', label: '全车分摊方式', prop: 'allocMethod', minWidth: 120, kind: 'alloc', filterType: 'select', filterOptions: ALLOC_METHOD_OPTIONS, sortable: false, defaultHidden: true },
+  { key: 'prepaidTransportFee', label: '现付运输费', prop: 'prepaidTransportFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'returnTransportFee', label: '回付运输费', prop: 'returnTransportFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'arrivalTransportFee', label: '到站付运输费', prop: 'arrivalTransportFee', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'prepaidOilCardFee', label: '现付油卡费', prop: 'prepaidOilCardFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'wholeWeighingFee', label: '整车过磅费', prop: 'wholeWeighingFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'wholeInsuranceFee', label: '整车保险费', prop: 'wholeInsuranceFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'bulkLoadFee', label: '分拨装车费', prop: 'bulkLoadFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'bulkUnloadFee', label: '分拨卸车费', prop: 'bulkUnloadFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'bulkOtherFee', label: '分拨其他费', prop: 'bulkOtherFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'arrivalUnloadFee', label: '到站卸车费', prop: 'arrivalUnloadFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'arrivalOtherFee', label: '到站其他费', prop: 'arrivalOtherFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'totalCostFee', label: '总成本费用', prop: 'totalCostFee', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'totalPickupCost', label: '总提货费', prop: 'totalPickupCost', minWidth: 100, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'totalDeliveryFee', label: '总派送费', prop: 'totalDeliveryFee', minWidth: 100, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'totalTransferFee', label: '总外转费', prop: 'totalTransferFee', minWidth: 100, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'createByName', label: '创建人', prop: 'createByName', minWidth: 90, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
+  { key: 'updateTime', label: '更新时间', prop: 'updateTime', minWidth: 150, kind: 'datetime', filterType: 'daterange', sortable: false, defaultHidden: true },
+  { key: 'updateByName', label: '更新人', prop: 'updateByName', minWidth: 90, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
+  { key: 'closeReason', label: '关闭原因', prop: 'closeReason', minWidth: 200, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
+  { key: 'closeTime', label: '关闭时间', prop: 'closeTime', minWidth: 150, kind: 'datetime', filterType: 'daterange', sortable: false, defaultHidden: true },
+  { key: 'closeByName', label: '关闭人', prop: 'closeByName', minWidth: 90, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
+  { key: 'remark', label: '备注', prop: 'remark', minWidth: 200, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true }
 ])
 
 const {
@@ -644,45 +645,86 @@ function buildFilterParams(): Record<string, string> {
   if (planEnd) params.planDepartEnd = planEnd
 
   // 表头列筛选：同字段以表头为准，其余字段追加
-  const tripNoFilter = textValueOf('tripNo')
-  if (tripNoFilter) params.tripNo = tripNoFilter
-  const tripNameFilter = textValueOf('tripName')
-  if (tripNameFilter) params.tripName = tripNameFilter
+  const TEXT_FILTERS: Record<string, string> = {
+    tripNo: 'tripNo',
+    tripName: 'tripName',
+    plateNo: 'plateNo',
+    driverName: 'driverName',
+    driverPhone: 'driverPhone',
+    createByName: 'createByName',
+    updateByName: 'updateByName',
+    closeReason: 'closeReason',
+    closeByName: 'closeByName',
+    remark: 'remark'
+  }
+  Object.entries(TEXT_FILTERS).forEach(([key, param]) => {
+    const value = textValueOf(key)
+    if (value) params[param] = value
+  })
   const statusFilter = columnFilters.tripStatus
   if (Array.isArray(statusFilter) && statusFilter.length) {
     params.status = statusFilter.join(',')
   } else if (typeof statusFilter === 'string' && statusFilter) {
     params.status = statusFilter
   }
-  const originFilter = columnFilters.originDeptName
-  if (originFilter !== undefined && originFilter !== null && originFilter !== '') {
-    params.originDeptId = String(originFilter)
+  const SELECT_FILTERS: Record<string, string> = {
+    originDeptName: 'originDeptId',
+    vehicleType: 'vehicleType',
+    allocMethod: 'allocMethod'
   }
+  Object.entries(SELECT_FILTERS).forEach(([key, param]) => {
+    const value = columnFilters[key]
+    if (value !== undefined && value !== null && value !== '') params[param] = String(value)
+  })
   const destFilter = columnFilters.destNames
   if (Array.isArray(destFilter) && destFilter.length) params.destDeptId = destFilter.join(',')
-  const plateFilter = textValueOf('plateNo')
-  if (plateFilter) params.plateNo = plateFilter
-  const driverFilter = textValueOf('driverName')
-  if (driverFilter) params.driverName = driverFilter
-  const vehicleTypeFilter = columnFilters.vehicleType
-  if (vehicleTypeFilter !== undefined && vehicleTypeFilter !== null && vehicleTypeFilter !== '') {
-    params.vehicleType = String(vehicleTypeFilter)
+
+  const DATE_FILTERS: Record<string, string> = {
+    planDepartTime: 'planDepart',
+    departTime: 'depart',
+    planArriveTime: 'planArrive',
+    actualArriveTime: 'actualArrive',
+    createTime: 'create',
+    updateTime: 'update',
+    closeTime: 'close'
   }
+  Object.entries(DATE_FILTERS).forEach(([key, prefix]) => applyDateRange(params, key, prefix))
 
-  applyDateRange(params, 'planDepartTime', 'planDepart')
-  applyDateRange(params, 'departTime', 'depart')
-  applyDateRange(params, 'planArriveTime', 'planArrive')
-  applyDateRange(params, 'actualArriveTime', 'actualArrive')
-  applyDateRange(params, 'createTime', 'create')
-  applyNumberRange(params, 'totalQuantity', 'totalQuantity')
-  applyNumberRange(params, 'totalWeight', 'totalWeight')
-  applyNumberRange(params, 'totalVolume', 'totalVolume')
-  applyNumberRange(params, 'loadRate', 'loadRateWeight')
-  applyNumberRange(params, 'totalFreight', 'totalFreight')
-  applyNumberRange(params, 'totalValidFreight', 'totalValidFreight')
-  applyNumberRange(params, 'grossProfit', 'grossProfit')
+  const NUMBER_FILTERS: Record<string, string> = {
+    totalQuantity: 'totalQuantity',
+    totalWeight: 'totalWeight',
+    totalVolume: 'totalVolume',
+    loadRate: 'loadRateWeight',
+    totalFreight: 'totalFreight',
+    totalValidFreight: 'totalValidFreight',
+    grossProfit: 'grossProfit',
+    vehicleLoad: 'vehicleLoad',
+    vehicleVolume: 'vehicleVolume',
+    loadRateVolume: 'loadRateVolume',
+    totalPrepaidFreight: 'totalPrepaidFreight',
+    totalCollectFreight: 'totalCollectFreight',
+    totalReturnFreight: 'totalReturnFreight',
+    totalMonthlyFreight: 'totalMonthlyFreight',
+    totalRebate: 'totalRebate',
+    prepaidTransportFee: 'prepaidTransportFee',
+    returnTransportFee: 'returnTransportFee',
+    arrivalTransportFee: 'arrivalTransportFee',
+    prepaidOilCardFee: 'prepaidOilCardFee',
+    wholeWeighingFee: 'wholeWeighingFee',
+    wholeInsuranceFee: 'wholeInsuranceFee',
+    bulkLoadFee: 'bulkLoadFee',
+    bulkUnloadFee: 'bulkUnloadFee',
+    bulkOtherFee: 'bulkOtherFee',
+    arrivalUnloadFee: 'arrivalUnloadFee',
+    arrivalOtherFee: 'arrivalOtherFee',
+    totalCostFee: 'totalCostFee',
+    totalPickupCost: 'totalPickupCost',
+    totalDeliveryFee: 'totalDeliveryFee',
+    totalTransferFee: 'totalTransferFee'
+  }
+  Object.entries(NUMBER_FILTERS).forEach(([key, prefix]) => applyNumberRange(params, key, prefix))
 
-  const modes = filterModesParam({ tripNo: 'tripNo', plateNo: 'plateNo' }, textModes)
+  const modes = filterModesParam(TEXT_FILTERS, textModes)
   if (Object.keys(modes).length) params.filterModes = JSON.stringify(modes)
   return params
 }
