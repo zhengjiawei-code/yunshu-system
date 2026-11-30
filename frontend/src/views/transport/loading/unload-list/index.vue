@@ -240,9 +240,9 @@ interface UnloadColumn extends ColumnDef {
 
 const router = useRouter()
 
-/** 到站卸车只显示装车配载（20）及之后的车次，下拉同步去掉「车次计划（10）」 */
-const subStatusOptions = SUB_STATUS_OPTIONS.filter((item) => item.value > 10)
-const tripStatusOptions = TRIP_STATUS_OPTIONS.filter((item) => item.value > 10)
+/** 到站卸车有效范围：装车配载（20）≤ 状态 < 已关闭（90），下拉同步去掉「车次计划」和「已关闭」 */
+const subStatusOptions = SUB_STATUS_OPTIONS.filter((item) => item.value > 10 && item.value < 90)
+const tripStatusOptions = TRIP_STATUS_OPTIONS.filter((item) => item.value > 10 && item.value < 90)
 
 /** 后端支持排序的字段（TripUnloadService#listComparator） */
 const SORTABLE_PROPS = new Set([
