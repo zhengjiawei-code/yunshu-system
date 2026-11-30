@@ -499,11 +499,52 @@ export interface UnloadListRow {
   /** 10待发车 20在途 30已到站 40完成卸车 */
   subStatus: number
   subStatusName?: string
+  /** 父车次：始发网点 */
+  originDeptId?: number
+  originDeptName?: string
+  /** 父车次：计划/实际发车 */
+  planDepartTime?: string
+  departTime?: string
+  /** 子车次：计划到站 */
+  planArriveTime?: string
   arriveTime?: string
   unloadTime?: string
+  /** 父车次：车辆与司机 */
+  plateNo?: string
+  driverName?: string
+  driverPhone?: string
+  vehicleType?: string
+  vehicleLoad?: number
+  vehicleVolume?: number
+  /** 子车次汇总（排除大车直送） */
   unitCount?: number
   quantity?: number
   weight?: number
+  volume?: number
+  totalFreight?: number
+  totalValidFreight?: number
+  totalPrepaidFreight?: number
+  totalCollectFreight?: number
+  totalReturnFreight?: number
+  totalMonthlyFreight?: number
+  grossProfit?: number
+  /** 父车次：分摊方式、到站付运输费 */
+  allocMethod?: number
+  arrivalTransportFee?: number
+  /** 子车次：到站卸车费/到站其他费 */
+  arrivalUnloadFee?: number
+  arrivalUnloadFeeValid?: boolean
+  arrivalOtherFee?: number
+  arrivalOtherFeeValid?: boolean
+  arriveByName?: string
+  unloadByName?: string
+  /** 父车次：关闭信息与备注 */
+  closeReason?: string
+  closeTime?: string
+  closeByName?: string
+  remark?: string
+  createTime?: string
+  updateTime?: string
   unloadedCount?: number
   readonly?: boolean
   canArrive?: boolean
@@ -515,6 +556,10 @@ export interface UnloadListSummary {
   rowCount: number
   quantity: number
   weight: number
+  volume: number
+  totalFreight: number
+  totalValidFreight: number
+  grossProfit: number
 }
 
 export interface UnloadListPage {

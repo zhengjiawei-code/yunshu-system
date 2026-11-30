@@ -4,6 +4,7 @@ import com.baomidou.dynamic.datasource.annotation.DS;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.yunshu.common.exception.BizException;
+import com.yunshu.common.filter.TextFilterMode;
 import com.yunshu.modules.operation.constant.WaybillEnums;
 import com.yunshu.modules.operation.entity.BizWaybill;
 import com.yunshu.modules.operation.mapper.BizWaybillMapper;
@@ -16,6 +17,7 @@ import com.yunshu.modules.transport.constant.TripEnums;
 import com.yunshu.modules.transport.dto.ArrivalFeeRequest;
 import com.yunshu.modules.transport.dto.ArriveRequest;
 import com.yunshu.modules.transport.dto.CancelUnloadRequest;
+import com.yunshu.modules.transport.dto.UnloadListQuery;
 import com.yunshu.modules.transport.dto.UnloadRequest;
 import com.yunshu.modules.transport.entity.BizTrip;
 import com.yunshu.modules.transport.entity.BizTripDest;
@@ -37,6 +39,7 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -245,20 +248,29 @@ public class TripUnloadService {
     /* ---------------- P3 到货卸车列表 ---------------- */
 
     @DS("slave")
-    public UnloadListPageVO list(String keyword, Integer subStatus, Long destDeptId,
-                                 Integer page, Integer pageSize, String sortBy, String sortOrder) {
+    public UnloadListPageVO list(UnloadListQuery query) {
+        UnloadListQuery q = query == null ? new UnloadListQuery() : query;
+        int pageNo = q.getPage() < 1 ? 1 : q.getPage();
+        int size = q.getPageSize() < 1 ? 20 : Math.min(q.getPageSize(), 100);
+
         UserOrgService.UserOrg org = userOrgService.current();
-        if (!org.hq() && destDeptId != null && !Objects.equals(destDeptId, org.deptId())) {
-            throw new BizException(403, "无权查看非本站子车次");
+        List<Long> destDeptIds = new ArrayList<>(q.getDestDeptId() == null ? List.of() : q.getDestDeptId());
+        if (!org.hq()) {
+            boolean other = destDeptIds.stream().anyMatch(id -> !Objects.equals(id, org.deptId()));
+            if (other) {
+                throw new BizException(403, "无权查看非本站子车次");
+            }
+            destDeptIds = org.deptId() == null ? new ArrayList<>() : new ArrayList<>(List.of(org.deptId()));
         }
-        Long scopedDept = org.hq() ? destDeptId : org.deptId();
+        List<Integer> subStatusFilter = q.getSubStatus() == null ? List.of() : q.getSubStatus();
+
         List<BizTripDest> dests = destMapper.selectList(Wrappers.<BizTripDest>lambdaQuery()
-                .eq(scopedDept != null, BizTripDest::getDestDeptId, scopedDept)
-                .eq(subStatus != null, BizTripDest::getSubStatus, subStatus)
+                .in(!destDeptIds.isEmpty(), BizTripDest::getDestDeptId, destDeptIds)
+                .in(!subStatusFilter.isEmpty(), BizTripDest::getSubStatus, subStatusFilter)
                 .orderByAsc(BizTripDest::getSubStatus)
                 .orderByDesc(BizTripDest::getId));
         if (dests.isEmpty()) {
-            return emptyList(page, pageSize);
+            return emptyList(pageNo, size);
         }
 
         Set<Long> tripIds = new HashSet<>();
@@ -267,7 +279,6 @@ public class TripUnloadService {
         tripMapper.selectBatchIds(tripIds).forEach(trip -> tripMap.put(trip.getId(), trip));
 
         Set<Long> managed = userOrgService.manageDeptIds(org);
-        String text = StringUtils.hasText(keyword) ? keyword.trim().toLowerCase() : null;
         List<BizTripDest> filtered = new ArrayList<>();
         for (BizTripDest dest : dests) {
             BizTrip trip = tripMap.get(dest.getTripId());
@@ -277,17 +288,10 @@ public class TripUnloadService {
             if (!org.hq() && !managed.contains(trip.getDeptId())) {
                 continue;
             }
-            if (text != null) {
-                boolean match = contains(trip.getTripNo(), text) || contains(trip.getTripName(), text)
-                        || contains(dest.getSubTripNo(), text);
-                if (!match) {
-                    continue;
-                }
-            }
             filtered.add(dest);
         }
         if (filtered.isEmpty()) {
-            return emptyList(page, pageSize);
+            return emptyList(pageNo, size);
         }
 
         List<BizTripWaybill> units = tripWaybillMapper.selectList(Wrappers.<BizTripWaybill>lambdaQuery()
@@ -302,21 +306,42 @@ public class TripUnloadService {
             unitsByDest.computeIfAbsent(unit.getTripDestId(), key -> new ArrayList<>()).add(unit);
         }
 
+        Map<String, TextFilterMode> textModes = TextFilterMode.parse(q.getFilterModes());
         List<UnloadListPageVO.Row> rows = new ArrayList<>();
         long totalQuantity = 0;
         BigDecimal totalWeight = BigDecimal.ZERO;
+        BigDecimal totalVolume = BigDecimal.ZERO;
+        BigDecimal totalFreight = BigDecimal.ZERO;
+        BigDecimal totalValidFreight = BigDecimal.ZERO;
+        BigDecimal totalGross = BigDecimal.ZERO;
         for (BizTripDest dest : filtered) {
             BizTrip trip = tripMap.get(dest.getTripId());
             List<BizTripWaybill> destUnits = unitsByDest.getOrDefault(dest.getId(), List.of());
             int done = 0;
             int quantity = 0;
             BigDecimal weight = BigDecimal.ZERO;
+            BigDecimal volume = BigDecimal.ZERO;
+            BigDecimal freight = BigDecimal.ZERO;
+            BigDecimal validFreight = BigDecimal.ZERO;
+            BigDecimal prepaidFreight = BigDecimal.ZERO;
+            BigDecimal collectFreight = BigDecimal.ZERO;
+            BigDecimal returnFreight = BigDecimal.ZERO;
+            BigDecimal monthlyFreight = BigDecimal.ZERO;
+            BigDecimal gross = BigDecimal.ZERO;
             for (BizTripWaybill unit : destUnits) {
                 if (isDone(waybills.get(unit.getWaybillId()))) {
                     done++;
                 }
                 quantity += unit.getQuantity() == null ? 0 : unit.getQuantity();
                 weight = weight.add(nvl(unit.getWeight()));
+                volume = volume.add(nvl(unit.getVolume()));
+                freight = freight.add(nvl(unit.getTotalFee()));
+                validFreight = validFreight.add(nvl(unit.getValidFreight()));
+                prepaidFreight = prepaidFreight.add(nvl(unit.getPrepaidFee()));
+                collectFreight = collectFreight.add(nvl(unit.getCollectFee()));
+                returnFreight = returnFreight.add(nvl(unit.getReturnFee()));
+                monthlyFreight = monthlyFreight.add(nvl(unit.getMonthlyFee()));
+                gross = gross.add(nvl(unit.getGrossProfit()));
             }
             boolean readonly = Objects.equals(trip.getTripStatus(), TripEnums.TripStatus.PLAN)
                     || Objects.equals(trip.getTripStatus(), TripEnums.TripStatus.LOADING)
@@ -335,26 +360,67 @@ public class TripUnloadService {
             row.setDestDeptName(dest.getDestDeptName());
             row.setSubStatus(sub);
             row.setSubStatusName(TripEnums.SubStatus.name(sub));
+            row.setOriginDeptId(trip.getOriginDeptId());
+            row.setOriginDeptName(trip.getOriginDeptName());
+            row.setPlanDepartTime(trip.getPlanDepartTime());
+            row.setDepartTime(trip.getDepartTime());
+            row.setPlanArriveTime(dest.getPlanArriveTime());
             row.setArriveTime(dest.getArriveTime());
             row.setUnloadTime(dest.getUnloadTime());
+            row.setPlateNo(trip.getPlateNo());
+            row.setDriverName(trip.getDriverName());
+            row.setDriverPhone(trip.getDriverPhone());
+            row.setVehicleType(trip.getVehicleType());
+            row.setVehicleLoad(trip.getVehicleLoad());
+            row.setVehicleVolume(trip.getVehicleVolume());
             row.setUnitCount(destUnits.size());
+            row.setUnloadedCount(done);
             row.setQuantity(quantity);
             row.setWeight(weight);
-            row.setUnloadedCount(done);
+            row.setVolume(volume);
+            row.setTotalFreight(freight);
+            row.setTotalValidFreight(validFreight);
+            row.setTotalPrepaidFreight(prepaidFreight);
+            row.setTotalCollectFreight(collectFreight);
+            row.setTotalReturnFreight(returnFreight);
+            row.setTotalMonthlyFreight(monthlyFreight);
+            row.setGrossProfit(gross);
+            row.setAllocMethod(trip.getAllocMethod());
+            row.setArrivalTransportFee(trip.getArrivalTransportFee());
+            row.setArrivalUnloadFee(dest.getArrivalUnloadFee());
+            row.setArrivalUnloadFeeValid(dest.getArrivalUnloadFeeValid());
+            row.setArrivalOtherFee(dest.getArrivalOtherFee());
+            row.setArrivalOtherFeeValid(dest.getArrivalOtherFeeValid());
+            row.setArriveByName(dest.getArriveByName());
+            row.setUnloadByName(dest.getUnloadByName());
+            row.setCloseReason(trip.getCloseReason());
+            row.setCloseTime(trip.getCloseTime());
+            row.setCloseByName(trip.getCloseByName());
+            row.setRemark(trip.getRemark());
+            row.setCreateTime(dest.getCreateTime());
+            row.setUpdateTime(dest.getUpdateTime());
             row.setReadonly(readonly);
             row.setCanArrive(!readonly && sub < TripEnums.SubStatus.ARRIVED
                     && trip.getTripStatus() != null && trip.getTripStatus() >= TripEnums.TripStatus.IN_TRANSIT);
             row.setCanUnload(!readonly && sub < TripEnums.SubStatus.UNLOADED
                     && trip.getTripStatus() != null && trip.getTripStatus() >= TripEnums.TripStatus.IN_TRANSIT);
             row.setCanCancelArrive(!readonly && sub == TripEnums.SubStatus.ARRIVED && done == 0);
+            if (!matchesQuery(row, q, textModes)) {
+                continue;
+            }
             rows.add(row);
             totalQuantity += quantity;
             totalWeight = totalWeight.add(weight);
+            totalVolume = totalVolume.add(volume);
+            totalFreight = totalFreight.add(freight);
+            totalValidFreight = totalValidFreight.add(validFreight);
+            totalGross = totalGross.add(gross);
         }
 
-        rows.sort(listComparator(sortBy, "desc".equalsIgnoreCase(sortOrder)));
-        int pageNo = page == null || page < 1 ? 1 : page;
-        int size = pageSize == null || pageSize < 1 ? 20 : Math.min(pageSize, 100);
+        rows.sort(listComparator(q.getSortBy(), "desc".equalsIgnoreCase(q.getSortOrder())));
+        if (rows.isEmpty()) {
+            return emptyList(pageNo, size);
+        }
         int from = Math.min((pageNo - 1) * size, rows.size());
         int to = Math.min(from + size, rows.size());
 
@@ -367,6 +433,10 @@ public class TripUnloadService {
         summary.setRowCount(rows.size());
         summary.setQuantity(totalQuantity);
         summary.setWeight(totalWeight);
+        summary.setVolume(totalVolume);
+        summary.setTotalFreight(totalFreight);
+        summary.setTotalValidFreight(totalValidFreight);
+        summary.setGrossProfit(totalGross);
         vo.setSummary(summary);
         return vo;
     }
@@ -393,23 +463,205 @@ public class TripUnloadService {
         } else if ("tripName".equals(sortBy)) {
             comparator = Comparator.comparing(UnloadListPageVO.Row::getTripName,
                     Comparator.nullsLast(String::compareTo));
+        } else if ("tripStatus".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getTripStatus,
+                    Comparator.nullsLast(Integer::compareTo));
+        } else if ("originDeptName".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getOriginDeptName,
+                    Comparator.nullsLast(String::compareTo));
         } else if ("destDeptName".equals(sortBy)) {
             comparator = Comparator.comparing(UnloadListPageVO.Row::getDestDeptName,
                     Comparator.nullsLast(String::compareTo));
         } else if ("subStatus".equals(sortBy)) {
             comparator = Comparator.comparing(UnloadListPageVO.Row::getSubStatus,
                     Comparator.nullsLast(Integer::compareTo));
+        } else if ("planDepartTime".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getPlanDepartTime,
+                    Comparator.nullsLast(LocalDateTime::compareTo));
+        } else if ("departTime".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getDepartTime,
+                    Comparator.nullsLast(LocalDateTime::compareTo));
+        } else if ("planArriveTime".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getPlanArriveTime,
+                    Comparator.nullsLast(LocalDateTime::compareTo));
         } else if ("arriveTime".equals(sortBy)) {
             comparator = Comparator.comparing(UnloadListPageVO.Row::getArriveTime,
                     Comparator.nullsLast(LocalDateTime::compareTo));
         } else if ("unloadTime".equals(sortBy)) {
             comparator = Comparator.comparing(UnloadListPageVO.Row::getUnloadTime,
                     Comparator.nullsLast(LocalDateTime::compareTo));
+        } else if ("plateNo".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getPlateNo,
+                    Comparator.nullsLast(String::compareTo));
+        } else if ("driverName".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getDriverName,
+                    Comparator.nullsLast(String::compareTo));
+        } else if ("vehicleType".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getVehicleType,
+                    Comparator.nullsLast(String::compareTo));
+        } else if ("unitCount".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getUnitCount,
+                    Comparator.nullsLast(Integer::compareTo));
+        } else if ("quantity".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getQuantity,
+                    Comparator.nullsLast(Integer::compareTo));
+        } else if ("weight".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getWeight,
+                    Comparator.nullsLast(BigDecimal::compareTo));
+        } else if ("volume".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getVolume,
+                    Comparator.nullsLast(BigDecimal::compareTo));
+        } else if ("totalFreight".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getTotalFreight,
+                    Comparator.nullsLast(BigDecimal::compareTo));
+        } else if ("totalValidFreight".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getTotalValidFreight,
+                    Comparator.nullsLast(BigDecimal::compareTo));
+        } else if ("grossProfit".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getGrossProfit,
+                    Comparator.nullsLast(BigDecimal::compareTo));
+        } else if ("createTime".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getCreateTime,
+                    Comparator.nullsLast(LocalDateTime::compareTo));
         } else {
             comparator = Comparator.comparing(UnloadListPageVO.Row::getDestId,
                     Comparator.nullsLast(Long::compareTo));
         }
         return desc ? comparator.reversed() : comparator;
+    }
+
+    /** 列筛选（子车次口径）：文本按 filterModes，区间按 Start/End、Min/Max。 */
+    private boolean matchesQuery(UnloadListPageVO.Row row, UnloadListQuery q,
+                                 Map<String, TextFilterMode> modes) {
+        if (q.getTripStatus() != null && !q.getTripStatus().isEmpty()
+                && !q.getTripStatus().contains(row.getTripStatus())) {
+            return false;
+        }
+        if (q.getOriginDeptId() != null && !Objects.equals(q.getOriginDeptId(), row.getOriginDeptId())) {
+            return false;
+        }
+        if (q.getDestDeptId() != null && !q.getDestDeptId().isEmpty()
+                && !q.getDestDeptId().contains(row.getDestDeptId())) {
+            return false;
+        }
+        if (!matchText(row.getTripNo(), q.getTripNo(), modes.get("tripNo"))) {
+            return false;
+        }
+        if (!matchText(row.getSubTripNo(), q.getSubTripNo(), modes.get("subTripNo"))) {
+            return false;
+        }
+        if (!matchText(row.getTripName(), q.getTripName(), modes.get("tripName"))) {
+            return false;
+        }
+        if (!matchText(row.getPlateNo(), q.getPlateNo(), modes.get("plateNo"))) {
+            return false;
+        }
+        if (!matchText(row.getDriverName(), q.getDriverName(), modes.get("driverName"))) {
+            return false;
+        }
+        if (!matchText(row.getDriverPhone(), q.getDriverPhone(), modes.get("driverPhone"))) {
+            return false;
+        }
+        if (!matchText(row.getArriveByName(), q.getArriveByName(), modes.get("arriveByName"))) {
+            return false;
+        }
+        if (!matchText(row.getUnloadByName(), q.getUnloadByName(), modes.get("unloadByName"))) {
+            return false;
+        }
+        if (!matchText(row.getCloseReason(), q.getCloseReason(), modes.get("closeReason"))) {
+            return false;
+        }
+        if (!matchText(row.getCloseByName(), q.getCloseByName(), modes.get("closeByName"))) {
+            return false;
+        }
+        if (!matchText(row.getRemark(), q.getRemark(), modes.get("remark"))) {
+            return false;
+        }
+        if (StringUtils.hasText(q.getVehicleType())
+                && !q.getVehicleType().trim().equals(row.getVehicleType())) {
+            return false;
+        }
+        if (q.getAllocMethod() != null && !Objects.equals(q.getAllocMethod(), row.getAllocMethod())) {
+            return false;
+        }
+        if (StringUtils.hasText(q.getKeyword())) {
+            String text = q.getKeyword().trim().toLowerCase();
+            boolean match = contains(row.getTripNo(), text) || contains(row.getTripName(), text)
+                    || contains(row.getSubTripNo(), text);
+            if (!match) {
+                return false;
+            }
+        }
+        return inRange(row.getPlanDepartTime(), q.getPlanDepartStart(), q.getPlanDepartEnd())
+                && inRange(row.getDepartTime(), q.getDepartStart(), q.getDepartEnd())
+                && inRange(row.getPlanArriveTime(), q.getPlanArriveStart(), q.getPlanArriveEnd())
+                && inRange(row.getArriveTime(), q.getArriveStart(), q.getArriveEnd())
+                && inRange(row.getUnloadTime(), q.getUnloadStart(), q.getUnloadEnd())
+                && inRange(row.getCreateTime(), q.getCreateStart(), q.getCreateEnd())
+                && inRange(row.getUpdateTime(), q.getUpdateStart(), q.getUpdateEnd())
+                && inRange(row.getCloseTime(), q.getCloseStart(), q.getCloseEnd())
+                && inRange(row.getUnitCount() == null ? null : BigDecimal.valueOf(row.getUnitCount()),
+                        q.getUnitCountMin(), q.getUnitCountMax())
+                && inRange(row.getUnloadedCount() == null ? null : BigDecimal.valueOf(row.getUnloadedCount()),
+                        q.getUnloadedCountMin(), q.getUnloadedCountMax())
+                && inRange(row.getQuantity() == null ? null : BigDecimal.valueOf(row.getQuantity()),
+                        q.getQuantityMin(), q.getQuantityMax())
+                && inRange(row.getWeight(), q.getWeightMin(), q.getWeightMax())
+                && inRange(row.getVolume(), q.getVolumeMin(), q.getVolumeMax())
+                && inRange(row.getTotalFreight(), q.getTotalFreightMin(), q.getTotalFreightMax())
+                && inRange(row.getTotalValidFreight(), q.getTotalValidFreightMin(), q.getTotalValidFreightMax())
+                && inRange(row.getGrossProfit(), q.getGrossProfitMin(), q.getGrossProfitMax())
+                && inRange(row.getTotalPrepaidFreight(), q.getTotalPrepaidFreightMin(), q.getTotalPrepaidFreightMax())
+                && inRange(row.getTotalCollectFreight(), q.getTotalCollectFreightMin(), q.getTotalCollectFreightMax())
+                && inRange(row.getTotalReturnFreight(), q.getTotalReturnFreightMin(), q.getTotalReturnFreightMax())
+                && inRange(row.getTotalMonthlyFreight(), q.getTotalMonthlyFreightMin(), q.getTotalMonthlyFreightMax())
+                && inRange(row.getVehicleLoad(), q.getVehicleLoadMin(), q.getVehicleLoadMax())
+                && inRange(row.getVehicleVolume(), q.getVehicleVolumeMin(), q.getVehicleVolumeMax())
+                && inRange(row.getArrivalTransportFee(), q.getArrivalTransportFeeMin(), q.getArrivalTransportFeeMax())
+                && inRange(row.getArrivalUnloadFee(), q.getArrivalUnloadFeeMin(), q.getArrivalUnloadFeeMax())
+                && inRange(row.getArrivalOtherFee(), q.getArrivalOtherFeeMin(), q.getArrivalOtherFeeMax());
+    }
+
+    private boolean matchText(String value, String keyword, TextFilterMode mode) {
+        return TextFilterMode.match(value, keyword, mode);
+    }
+
+    private boolean inRange(LocalDateTime value, String start, String end) {
+        LocalDateTime from = parseStart(start);
+        LocalDateTime to = parseEnd(end);
+        if (from != null && (value == null || value.isBefore(from))) {
+            return false;
+        }
+        return to == null || (value != null && !value.isAfter(to));
+    }
+
+    private boolean inRange(BigDecimal value, BigDecimal min, BigDecimal max) {
+        if (min == null && max == null) {
+            return true;
+        }
+        if (value == null) {
+            return false;
+        }
+        if (min != null && value.compareTo(min) < 0) {
+            return false;
+        }
+        return max == null || value.compareTo(max) <= 0;
+    }
+
+    private LocalDateTime parseStart(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        String text = value.trim();
+        return text.length() <= 10 ? LocalDate.parse(text).atStartOfDay() : LocalDateTime.parse(text, DATE_TIME);
+    }
+
+    private LocalDateTime parseEnd(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        String text = value.trim();
+        return text.length() <= 10 ? LocalDate.parse(text).atTime(23, 59, 59) : LocalDateTime.parse(text, DATE_TIME);
     }
 
     private String routeEndTypeName(Integer code) {

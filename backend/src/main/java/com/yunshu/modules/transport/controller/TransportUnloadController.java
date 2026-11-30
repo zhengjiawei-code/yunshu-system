@@ -5,6 +5,7 @@ import com.yunshu.modules.transport.dto.ArrivalFeeRequest;
 import com.yunshu.modules.transport.dto.ArriveRequest;
 import com.yunshu.modules.transport.dto.CancelUnloadRequest;
 import com.yunshu.modules.transport.dto.ReasonRequest;
+import com.yunshu.modules.transport.dto.UnloadListQuery;
 import com.yunshu.modules.transport.dto.UnloadRequest;
 import com.yunshu.modules.transport.service.TripUnloadService;
 import com.yunshu.modules.transport.vo.ArrivalFeeVO;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.util.Map;
 
 /**
  * 运输管理 · 到站卸车（B4）：卸车页、到站、卸车、到站费用、取消到站/取消卸车。
@@ -39,14 +41,8 @@ public class TransportUnloadController {
 
     @Operation(summary = "到货卸车列表：一行 = 一个子车次，数量排除大车直送")
     @GetMapping("/unload/page")
-    public ApiResult<UnloadListPageVO> list(@RequestParam(required = false) String keyword,
-                                            @RequestParam(required = false) Integer subStatus,
-                                            @RequestParam(required = false) Long destDeptId,
-                                            @RequestParam(required = false) Integer page,
-                                            @RequestParam(required = false) Integer pageSize,
-                                            @RequestParam(required = false) String sortBy,
-                                            @RequestParam(required = false) String sortOrder) {
-        return ApiResult.ok(unloadService.list(keyword, subStatus, destDeptId, page, pageSize, sortBy, sortOrder));
+    public ApiResult<UnloadListPageVO> list(@RequestParam Map<String, String> params) {
+        return ApiResult.ok(unloadService.list(UnloadListQuery.from(params)));
     }
 
     @Operation(summary = "到站卸车页：信息条 + Tab 计数 + 运单列表 + 费用区（排除大车直送）")
