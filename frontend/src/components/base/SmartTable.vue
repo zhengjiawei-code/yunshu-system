@@ -58,21 +58,50 @@ const ColumnNodes = () => {
       }
       const name = (node.type as { name?: string } | null)?.name
       const columnProps = (node.props || {}) as Record<string, unknown>
-      if (name === 'ElTableColumn' && columnProps.prop) {
-        if (columnProps.sortable === undefined) {
-          const key = String(columnProps.prop)
-          const allowed = props.columnSortable?.[key] !== false
-          out.push(cloneVNode(node, { ...columnProps, sortable: allowed ? 'custom' : false }))
+      if (name === 'ElTableColumn') {
+        const opProps = operationColumnProps(columnProps)
+        if (columnProps.prop) {
+          if (columnProps.sortable === undefined) {
+            const key = String(columnProps.prop)
+            const allowed = props.columnSortable?.[key] !== false
+            out.push(
+              cloneVNode(node, {
+                ...columnProps,
+                ...opProps,
+                sortable: allowed ? 'custom' : false
+              })
+            )
+            return
+          }
+          out.push(Object.keys(opProps).length ? cloneVNode(node, { ...columnProps, ...opProps }) : node)
           return
         }
-        out.push(node)
-        return
+        if (Object.keys(opProps).length) {
+          out.push(cloneVNode(node, { ...columnProps, ...opProps }))
+          return
+        }
       }
       out.push(node)
     })
   }
   walk(slots.default?.() || [])
   return applyColumnConfig(out)
+}
+
+/** 合并 class：支持字符串、数组以及原有 className/labelClassName */
+function mergeClass(...values: unknown[]): string {
+  return values
+    .flatMap((value) => (Array.isArray(value) ? value : [value]))
+    .filter((value) => typeof value === 'string' && value.length > 0)
+    .join(' ')
+}
+
+/** 操作列统一识别：label 为「操作」时补全局样式类，页面无需逐页声明 */
+function operationColumnProps(columnProps: Record<string, unknown>): Record<string, unknown> {
+  if (String(columnProps.label || '').trim() !== '操作') return {}
+  const className = mergeClass(columnProps.className, 'smart-op-col')
+  const labelClassName = mergeClass(columnProps.labelClassName, 'smart-op-col-header')
+  return { className, labelClassName }
 }
 
 /** 列的匹配键：prop 优先，无 prop 时用 label（与 useColumnConfig.renderKeyOf 一致） */
@@ -681,5 +710,31 @@ defineExpose({
 :deep(.el-table__body tr.is-current-row > td.el-table__cell),
 :deep(.el-table__body tr.is-selected-row > td.el-table__cell) {
   background-color: var(--el-color-primary-light-9) !important;
+}
+
+/* 全局规范：SmartTable 操作列统一左对齐，按钮间距固定 8px */
+:deep(.smart-op-col-header .cell),
+:deep(.smart-op-col .cell) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+:deep(.smart-op-col .cell) {
+  gap: 8px;
+  white-space: nowrap;
+}
+
+:deep(.smart-op-col .cell > *) {
+  margin-left: 0 !important;
+}
+
+/* 按钮包裹层（如 .row-actions）内部也保持左对齐与统一间距 */
+:deep(.smart-op-col .cell > div) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
 }
 </style>

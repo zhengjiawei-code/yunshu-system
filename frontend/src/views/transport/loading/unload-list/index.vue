@@ -146,9 +146,6 @@
                 >
                   取消到站
                 </el-button>
-                <span v-if="row.readonly" class="row-hint">
-                  {{ row.tripStatus === 90 ? '已关闭' : '只读' }}
-                </span>
               </div>
             </template>
           </el-table-column>
@@ -385,13 +382,6 @@ onMounted(async () => {
 
 .row-actions :deep(.el-button + .el-button) {
   margin-left: 0;
-}
-
-.row-hint {
-  margin-left: 6px;
-  color: var(--color-text-placeholder);
-  font-size: 11.5px;
-  white-space: nowrap;
 }
 
 .table-pager {
