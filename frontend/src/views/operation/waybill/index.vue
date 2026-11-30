@@ -94,7 +94,7 @@
           persist-key="operation:waybill"
           :column-order="columnOrder"
           :column-hidden="hiddenKeys"
-          :column-sortable="sortableMap"
+          :column-sortable="{ ...sortableMap, status: false }"
           class="waybill-table"
           :empty-text="emptyText"
           @sort-change="handleSortChange"
@@ -236,7 +236,7 @@ const router = useRouter()
 /** 默认可见 19 列，列序保持 v1.14 原序（D2）；其余进列池默认隐藏 */
 const schema = reactive<WaybillColumn[]>([
   { key: 'waybillNo', label: '运单号', prop: 'waybillNo', width: 170, filterType: 'text', filterMode: 'multi', locked: true },
-  { key: 'status', label: '状态', prop: 'status', width: 100, filterType: 'select', selectMultiple: true, filterOptions: WAYBILL_STATUS_OPTIONS },
+  { key: 'status', label: '状态', prop: 'status', width: 100, filterType: 'select', selectMultiple: true, filterOptions: WAYBILL_STATUS_OPTIONS, sortable: false },
   { key: 'relatedNo', label: '关联单号', prop: 'relatedNo', width: 150, filterType: 'text', filterMode: 'multi' },
   { key: 'customerName', label: '客户名称', prop: 'customerName', width: 160 },
   { key: 'destName', label: '目的地', prop: 'destName', width: 180 },

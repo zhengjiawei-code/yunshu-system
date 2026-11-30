@@ -28,8 +28,8 @@
       <el-table-column prop="waybillNo" label="子单号" width="180" />
       <el-table-column label="状态" width="110">
         <template #default="{ row }">
-          <el-tag size="small" effect="light" :type="statusTagType(row.status)">
-            {{ statusText(row.status) }}
+          <el-tag size="small" effect="light" :type="statusTagType(row.displayStatus ?? row.status)">
+            {{ statusText(row.displayStatus ?? row.status) }}
           </el-tag>
         </template>
       </el-table-column>

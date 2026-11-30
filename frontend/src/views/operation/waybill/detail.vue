@@ -4,8 +4,8 @@
       <div class="head-left">
         <el-button link :icon="ArrowLeft" @click="goBack">返回</el-button>
         <span class="detail-no">{{ waybill?.waybillNo || '运单详情' }}</span>
-        <el-tag v-if="waybill" size="small" effect="light" :type="statusTagType(waybill.status)">
-          {{ statusText(waybill.status) }}
+        <el-tag v-if="waybill" size="small" effect="light" :type="statusTagType(waybill.displayStatus ?? waybill.status)">
+          {{ statusText(waybill.displayStatus ?? waybill.status) }}
         </el-tag>
         <span v-if="waybill?.isChild === 1" class="chip">子单 · 母单 {{ waybill?.parentNo || '—' }}</span>
         <span v-else-if="detail?.childCount" class="chip">母单 · {{ detail?.childCount }} 个子单</span>

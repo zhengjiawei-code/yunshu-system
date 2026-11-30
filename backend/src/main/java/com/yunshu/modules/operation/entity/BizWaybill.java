@@ -223,6 +223,13 @@ public class BizWaybill {
     @TableField(exist = false)
     private Boolean hasChildren;
 
+    /**
+     * 列表/详情派生字段：已拆母单按全部有效子单最落后进度显示的聚合状态，
+     * 读取时计算、不回写库；前端展示与导出使用，业务判断仍用 status
+     */
+    @TableField(exist = false)
+    private Integer displayStatus;
+
     /* 列表派生字段：车次费用分摊（母单含未作废子单汇总，非库表列） */
 
     @TableField(exist = false)

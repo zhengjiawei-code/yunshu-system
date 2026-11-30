@@ -2,6 +2,7 @@ package com.yunshu.modules.operation.constant;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -30,6 +31,13 @@ public final class WaybillEnums {
         ARRIVED_WAIT_TRANSFER(120, "到站待转"),
         SIGNED(130, "已签收"),
         VOIDED(900, "已作废");
+
+        /** 业务进度顺序：子单聚合取最落后状态，禁止用状态码大小排序；900 作废不参与 */
+        private static final List<Integer> PROGRESS_ORDER = List.of(
+                PENDING_PICKUP.code, PICKED_UP.code, HUB_LOADED.code, HUB_DEPARTED.code,
+                TRANSIT_ARRIVED.code, TRANSIT_UNLOADED.code, TRANSIT_LOADED.code, TRANSIT_DEPARTED.code,
+                TERMINAL_ARRIVED.code, ARRIVED_WAIT_PICKUP.code, ARRIVED_WAIT_DELIVERY.code,
+                ARRIVED_WAIT_TRANSFER.code, SIGNED.code);
 
         private final int code;
         private final String label;
@@ -70,6 +78,23 @@ public final class WaybillEnums {
 
         public static boolean isVoided(Integer code) {
             return code != null && code == VOIDED.code;
+        }
+
+        /** 排名转回状态码；越界返回 null */
+        public static Integer statusOfRank(Integer rank) {
+            if (rank == null || rank < 0 || rank >= PROGRESS_ORDER.size()) {
+                return null;
+            }
+            return PROGRESS_ORDER.get(rank);
+        }
+
+        /** 子单最落后进度的 SQL 片段：MIN(rankCaseSql) 即最落后状态排名 */
+        public static String rankCaseSql() {
+            StringBuilder sql = new StringBuilder("CASE status");
+            for (int i = 0; i < PROGRESS_ORDER.size(); i++) {
+                sql.append(" WHEN ").append(PROGRESS_ORDER.get(i)).append(" THEN ").append(i);
+            }
+            return sql.append(" ELSE 999 END").toString();
         }
     }
 

@@ -241,10 +241,25 @@ public class WaybillService {
                 .filter(log -> Integer.valueOf(WaybillEnums.LogAction.AMEND.getCode()).equals(log.getActionType()))
                 .toList();
         List<WaybillAmendLogVO> amendRecords = amendLogs.stream().map(this::toAmendLogVO).toList();
-        int childCount = isChild(waybill) ? 0 : Math.toIntExact(waybillMapper.selectCount(
-                Wrappers.<BizWaybill>lambdaQuery().eq(BizWaybill::getParentId, waybill.getId())
-                        // 子单号会回收复用，作废墓碑行不计入子单数
-                        .ne(BizWaybill::getStatus, 900)));
+        int childCount = 0;
+        Integer childMinRank = null;
+        if (!isChild(waybill)) {
+            List<Map<String, Object>> childRows = waybillMapper.selectMaps(Wrappers.<BizWaybill>query()
+                    .select("COUNT(*) AS cnt", "MIN(" + WaybillEnums.Status.rankCaseSql() + ") AS minRank")
+                    .eq("parent_id", waybill.getId())
+                    // 子单号会回收复用，作废墓碑行不计入子单数
+                    .ne("status", 900));
+            if (!childRows.isEmpty()) {
+                Map<String, Object> row = childRows.get(0);
+                if (row.get("cnt") instanceof Number count) {
+                    childCount = count.intValue();
+                }
+                if (row.get("minRank") instanceof Number rank) {
+                    childMinRank = rank.intValue();
+                }
+            }
+        }
+        waybill.setDisplayStatus(displayStatus(waybill, childCount, childMinRank));
 
         WaybillDetailVO vo = new WaybillDetailVO();
         vo.setWaybill(waybill);
@@ -254,6 +269,26 @@ public class WaybillService {
         vo.setAmendLogs(amendRecords);
         vo.setChildCount(childCount);
         return vo;
+    }
+
+    /** 展示状态：子单跟随母单作废；已拆母单取有效子单最落后进度；仅读取派生，不回写库 */
+    private Integer displayStatus(BizWaybill waybill, int childCount, Integer childMinRank) {
+        Integer status = waybill.getStatus();
+        if (WaybillEnums.Status.isVoided(status)) {
+            return status;
+        }
+        if (isChild(waybill)) {
+            BizWaybill parent = waybill.getParentId() == null ? null : waybillMapper.selectById(waybill.getParentId());
+            return parent != null && WaybillEnums.Status.isVoided(parent.getStatus())
+                    ? WaybillEnums.Status.VOIDED.getCode() : status;
+        }
+        if (childCount > 0) {
+            Integer aggregated = WaybillEnums.Status.statusOfRank(childMinRank);
+            if (aggregated != null) {
+                return aggregated;
+            }
+        }
+        return status;
     }
 
     /** 改单日志转展示对象：changes 从 after_snapshot 一次解析，旧记录无快照时返回空明细 */

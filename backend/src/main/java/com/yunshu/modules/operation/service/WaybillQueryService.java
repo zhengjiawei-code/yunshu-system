@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yunshu.common.datascope.DataScopeContext;
 import com.yunshu.common.filter.TextFilterMode;
+import com.yunshu.modules.operation.constant.WaybillEnums;
 import com.yunshu.modules.operation.dto.WaybillListQuery;
 import com.yunshu.modules.operation.entity.BizWaybill;
 import com.yunshu.modules.operation.mapper.BizWaybillMapper;
@@ -24,6 +25,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -90,11 +92,12 @@ public class WaybillQueryService {
         Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
         boolean selfOnly = selfOnlyScope();
         FeeFilterIds feeFilter = selfOnly ? null : resolveFeeFilterIds(query.getFilters());
+        StatusFilter statusFilter = resolveStatusFilter(query.getFilters());
 
         QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
         wrapper.eq("is_child", 0);
         applyFeeFilter(wrapper, feeFilter);
-        applyFilters(wrapper, query.getFilters(), modes);
+        applyFilters(wrapper, query.getFilters(), modes, statusFilter);
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
 
         Page<BizWaybill> page = waybillMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);
@@ -109,7 +112,7 @@ public class WaybillQueryService {
         vo.setTotal(page.getTotal());
         vo.setPage(pageNum);
         vo.setPageSize(pageSize);
-        vo.setSummary(summary(query, feeFilter));
+        vo.setSummary(summary(query, feeFilter, statusFilter));
         return vo;
     }
 
@@ -145,6 +148,11 @@ public class WaybillQueryService {
         WaybillChildrenVO vo = new WaybillChildrenVO();
         vo.setParentId(parent.getId());
         vo.setParentNo(parent.getWaybillNo());
+        // 母单作废整票跟随：子单不单独作废，读取时按母单 900 覆盖展示
+        boolean parentVoided = WaybillEnums.Status.isVoided(parent.getStatus());
+        for (BizWaybill child : children) {
+            child.setDisplayStatus(parentVoided ? WaybillEnums.Status.VOIDED.getCode() : child.getStatus());
+        }
         vo.setChildren(children);
         vo.setParentTotals(totals(parent.getQuantity(), parent.getWeight(), parent.getVolume()));
         vo.setChildTotals(totals(quantity, weight, volume));
@@ -152,11 +160,15 @@ public class WaybillQueryService {
     }
 
     private void applyFilters(QueryWrapper<BizWaybill> wrapper, Map<String, String> filters,
-                              Map<String, TextFilterMode> modes) {
+                              Map<String, TextFilterMode> modes, StatusFilter statusFilter) {
         if (filters == null || filters.isEmpty()) {
             return;
         }
         filters.forEach((key, value) -> {
+            if ("status".equals(key)) {
+                applyStatusFilter(wrapper, statusFilter);
+                return;
+            }
             FilterField field = FILTER_FIELDS.get(key);
             if (field == null || !StringUtils.hasText(value)) {
                 return;
@@ -172,6 +184,108 @@ public class WaybillQueryService {
                 }
             }
         });
+    }
+
+    /**
+     * 状态筛选口径：已拆母单按有效子单最落后进度聚合后再匹配，与列表显示保持一致。
+     * 数据权限拦截器禁止 JOIN/子查询，故先用一次分组小查询得到「已拆母单 → 聚合状态」。
+     */
+    private StatusFilter resolveStatusFilter(Map<String, String> filters) {
+        String raw = filters == null ? null : filters.get("status");
+        if (!StringUtils.hasText(raw)) {
+            return null;
+        }
+        List<Integer> progress = new ArrayList<>();
+        boolean includeVoid = false;
+        for (String part : raw.split("[,，]")) {
+            String item = part.trim();
+            if (item.isEmpty()) {
+                continue;
+            }
+            try {
+                int code = Integer.parseInt(item);
+                if (WaybillEnums.Status.isVoided(code)) {
+                    includeVoid = true;
+                } else if (!progress.contains(code)) {
+                    progress.add(code);
+                }
+            } catch (NumberFormatException ignored) {
+                // 非法码值忽略，避免整页报错
+            }
+        }
+        if (progress.isEmpty() && !includeVoid) {
+            return null;
+        }
+        Map<Long, Integer> childStatus = progress.isEmpty() ? Map.of() : aggregatedChildStatus();
+        return new StatusFilter(progress, includeVoid, childStatus);
+    }
+
+    /** 已拆母单 → 有效子单最落后状态；作废母单（900）不参与聚合，按母单自身状态显示 */
+    private Map<Long, Integer> aggregatedChildStatus() {
+        QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
+        wrapper.select("parent_id AS parentId",
+                        "MIN(" + WaybillEnums.Status.rankCaseSql() + ") AS minRank")
+                .eq("is_child", 1)
+                .ne("status", 900)
+                .groupBy("parent_id");
+        Map<Long, Integer> map = new LinkedHashMap<>();
+        for (Map<String, Object> row : waybillMapper.selectMaps(wrapper)) {
+            Object parentId = row.get("parentId");
+            Object minRank = row.get("minRank");
+            if (parentId instanceof Number id && minRank instanceof Number rank) {
+                Integer status = WaybillEnums.Status.statusOfRank(rank.intValue());
+                if (status != null) {
+                    map.put(id.longValue(), status);
+                }
+            }
+        }
+        if (map.isEmpty()) {
+            return map;
+        }
+        QueryWrapper<BizWaybill> voided = new QueryWrapper<>();
+        voided.select("id").eq("status", 900).in("id", map.keySet());
+        for (Map<String, Object> row : waybillMapper.selectMaps(voided)) {
+            Object id = row.get("id");
+            if (id instanceof Number number) {
+                map.remove(number.longValue());
+            }
+        }
+        return map;
+    }
+
+    private void applyStatusFilter(QueryWrapper<BizWaybill> wrapper, StatusFilter filter) {
+        if (filter == null) {
+            return;
+        }
+        if (filter.progress().isEmpty()) {
+            wrapper.eq("status", 900);
+            return;
+        }
+        Set<Long> withChildren = filter.childStatus().keySet();
+        Set<Long> aggregatedMatch = new LinkedHashSet<>();
+        filter.childStatus().forEach((id, status) -> {
+            if (filter.progress().contains(status)) {
+                aggregatedMatch.add(id);
+            }
+        });
+        wrapper.and(w -> {
+            w.nested(x -> {
+                x.in("status", filter.progress());
+                if (!withChildren.isEmpty()) {
+                    x.notIn("id", withChildren);
+                }
+            });
+            if (!aggregatedMatch.isEmpty()) {
+                w.or().in("id", aggregatedMatch);
+            }
+            if (filter.includeVoid()) {
+                w.or().eq("status", 900);
+            }
+        });
+    }
+
+    /** 状态筛选上下文：progress=非作废选中状态；childStatus=已拆母单聚合结果 */
+    private record StatusFilter(List<Integer> progress, boolean includeVoid, Map<Long, Integer> childStatus) {
     }
 
     private void applyText(QueryWrapper<BizWaybill> wrapper, String column, String raw, TextFilterMode mode) {
@@ -277,23 +391,39 @@ public class WaybillQueryService {
             return;
         }
         QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
-        wrapper.select("parent_id AS parentId", "COUNT(*) AS cnt")
+        wrapper.select("parent_id AS parentId", "COUNT(*) AS cnt",
+                        "MIN(" + WaybillEnums.Status.rankCaseSql() + ") AS minRank")
                 .in("parent_id", parentIds)
                 // 子单号会回收复用，作废墓碑行不计入子单数
                 .ne("status", 900)
                 .groupBy("parent_id");
         Map<Long, Integer> counts = new LinkedHashMap<>();
+        Map<Long, Integer> ranks = new LinkedHashMap<>();
         for (Map<String, Object> row : waybillMapper.selectMaps(wrapper)) {
             Object parentId = row.get("parentId");
             Object cnt = row.get("cnt");
-            if (parentId instanceof Number id && cnt instanceof Number number) {
-                counts.put(id.longValue(), number.intValue());
+            Object minRank = row.get("minRank");
+            if (parentId instanceof Number id) {
+                if (cnt instanceof Number number) {
+                    counts.put(id.longValue(), number.intValue());
+                }
+                if (minRank instanceof Number rank) {
+                    ranks.put(id.longValue(), rank.intValue());
+                }
             }
         }
         for (BizWaybill item : records) {
             int count = counts.getOrDefault(item.getId(), 0);
             item.setChildCount(count);
             item.setHasChildren(count > 0);
+            Integer display = item.getStatus();
+            if (count > 0 && !WaybillEnums.Status.isVoided(display)) {
+                Integer aggregated = WaybillEnums.Status.statusOfRank(ranks.get(item.getId()));
+                if (aggregated != null) {
+                    display = aggregated;
+                }
+            }
+            item.setDisplayStatus(display);
         }
     }
 
@@ -547,12 +677,13 @@ public class WaybillQueryService {
         return value == null ? BigDecimal.ZERO : value;
     }
 
-    private Map<String, BigDecimal> summary(WaybillListQuery query, FeeFilterIds feeFilter) {
+    private Map<String, BigDecimal> summary(WaybillListQuery query, FeeFilterIds feeFilter,
+                                           StatusFilter statusFilter) {
         Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
         QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
         wrapper.eq("is_child", 0);
         applyFeeFilter(wrapper, feeFilter);
-        applyFilters(wrapper, query.getFilters(), modes);
+        applyFilters(wrapper, query.getFilters(), modes, statusFilter);
         String[] selects = new String[SUMMARY_FIELDS.length];
         for (int i = 0; i < SUMMARY_FIELDS.length; i++) {
             selects[i] = "IFNULL(SUM(" + SUMMARY_FIELDS[i][0] + "), 0) AS " + SUMMARY_FIELDS[i][1];
@@ -648,7 +779,6 @@ public class WaybillQueryService {
     private static Map<String, String> buildSortFields() {
         Map<String, String> map = new LinkedHashMap<>();
         map.put("waybillNo", "waybill_no");
-        map.put("status", "status");
         map.put("relatedNo", "related_no");
         map.put("customerName", "customer_name");
         map.put("destName", "dest_name");

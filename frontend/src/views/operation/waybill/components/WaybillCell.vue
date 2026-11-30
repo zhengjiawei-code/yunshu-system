@@ -8,9 +8,9 @@
     v-else-if="column.key === 'status'"
     size="small"
     effect="light"
-    :type="statusTagType(row.status)"
+    :type="statusTagType(row.displayStatus ?? row.status)"
   >
-    {{ statusText(Number(value)) }}
+    {{ statusText(row.displayStatus ?? row.status) }}
   </el-tag>
 
   <span v-else-if="column.dict" class="dict">

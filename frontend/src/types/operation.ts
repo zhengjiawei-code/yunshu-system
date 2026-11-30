@@ -188,6 +188,8 @@ export interface WaybillRecord {
   childSeq?: number
   childCount?: number
   hasChildren?: boolean
+  /** 读取时聚合的展示状态：已拆母单取子单最落后进度，母单作废时子单跟随 900 */
+  displayStatus?: number
   bizType?: number
   deptId?: number
   deptName?: string

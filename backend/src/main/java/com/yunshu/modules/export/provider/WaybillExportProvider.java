@@ -37,7 +37,8 @@ public class WaybillExportProvider implements ExportProvider {
     /** 默认导出列（方案 9.1：运单列表常用字段） */
     private static final List<ExportColumn<BizWaybill>> COLUMNS = List.of(
             new ExportColumn<>("waybillNo", "运单号", BizWaybill::getWaybillNo),
-            new ExportColumn<>("status", "状态", w -> WaybillEnums.Status.labelOf(w.getStatus())),
+            new ExportColumn<>("status", "状态", w -> WaybillEnums.Status.labelOf(
+                    w.getDisplayStatus() != null ? w.getDisplayStatus() : w.getStatus())),
             new ExportColumn<>("senderName", "发货人", BizWaybill::getSenderName),
             new ExportColumn<>("receiverName", "收货人", BizWaybill::getReceiverName),
             new ExportColumn<>("receiverPhone", "收货电话", BizWaybill::getReceiverPhone),
