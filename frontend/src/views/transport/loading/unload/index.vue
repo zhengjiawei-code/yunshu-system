@@ -25,18 +25,18 @@
             <span class="info-kv">
               到站卸车费
               <b :class="{ 'is-invalid': pageData.unloadFeeValid === false }">
-                {{ feeText(pageData.arrivalUnloadFee, pageData.unloadFeeValid) }}
+                {{ feeDraftInvalid ? '--' : feeText(pageData.arrivalUnloadFee, pageData.unloadFeeValid) }}
               </b>
             </span>
             <span class="info-kv">
               到站其他费
               <b :class="{ 'is-invalid': pageData.otherFeeValid === false }">
-                {{ feeText(pageData.arrivalOtherFee, pageData.otherFeeValid) }}
+                {{ feeDraftInvalid ? '--' : feeText(pageData.arrivalOtherFee, pageData.otherFeeValid) }}
               </b>
             </span>
           </template>
           <span class="info-kv">
-            到站付运输费 <b>{{ formatMoney(pageData.arrivalTransportFee) }}</b>
+            到站付运输费 <b>{{ feeDraftInvalid ? '--' : formatMoney(pageData.arrivalTransportFee) }}</b>
           </span>
         </div>
         <div class="info-row2">
@@ -75,6 +75,7 @@
             <el-input-number
               v-model="feeDraft.unloadFee"
               class="fee-input"
+              placeholder="请输入"
               :min="0"
               :precision="2"
               :step="100"
@@ -88,6 +89,7 @@
             <el-input-number
               v-model="feeDraft.otherFee"
               class="fee-input"
+              placeholder="请输入"
               :min="0"
               :precision="2"
               :step="100"
@@ -99,7 +101,9 @@
           <div class="fee-field">
             <label>到站付运输费(元)</label>
             <div class="fee-readonly" title="发车页按目的网点录入，只读不可修改">
-              <span class="fee-readonly__value">{{ formatMoney(pageData.arrivalTransportFee) }}</span>
+              <span class="fee-readonly__value">
+                {{ feeDraftInvalid ? '--' : formatMoney(pageData.arrivalTransportFee) }}
+              </span>
               <span class="fee-note">只读</span>
             </div>
           </div>
@@ -109,10 +113,10 @@
           </div>
           <div class="fee-total">
             <label>分摊预览合计</label>
-            <b>{{ formatMoney(feePreview?.total ?? feeTotal) }}</b>
+            <b>{{ feeDraftInvalid ? '--' : formatMoney(feePreview?.total ?? feeTotal) }}</b>
             <span>
-              卸车费 {{ formatMoney(feePreview?.unloadFee ?? feeDraft.unloadFee) }} · 其他费
-              {{ formatMoney(feePreview?.otherFee ?? feeDraft.otherFee) }}
+              卸车费 {{ feeDraftInvalid ? '--' : formatMoney(feePreview?.unloadFee ?? feeDraft.unloadFee) }} · 其他费
+              {{ feeDraftInvalid ? '--' : formatMoney(feePreview?.otherFee ?? feeDraft.otherFee) }}
             </span>
           </div>
           <div class="fee-acts">
@@ -123,7 +127,7 @@
         </div>
 
         <p v-if="feeDraftInvalid" class="fee-alert">
-          原到站费用已失效，当前金额为预填默认值，保存后重新生效。
+          原到站费用已失效，金额已清空，请重新录入，录入后自动保存并重新生效。
         </p>
 
         <div v-if="feeDetailOpen" class="fee-detail">
@@ -389,7 +393,10 @@ const {
 const visibleColumns = computed(() => schema.filter((item) => isVisible(item.key)))
 
 const feeDraftDestId = ref<number | null>(null)
-const feeDraft = reactive({ unloadFee: 0, otherFee: 0 })
+const feeDraft = reactive<{ unloadFee: number | undefined; otherFee: number | undefined }>({
+  unloadFee: undefined,
+  otherFee: undefined
+})
 const feePreview = ref<ArrivalFeeResult | null>(null)
 const feeSaving = ref(false)
 const feeSaveState = ref<'idle' | 'saving' | 'saved' | 'error'>('idle')
@@ -504,10 +511,13 @@ async function loadPage() {
 function initFeeDraft(result: UnloadPage) {
   if (result.feeVisible && feeDraftDestId.value !== result.dest.destId) {
     feeDraftDestId.value = result.dest.destId
-    feeDraft.unloadFee = Number(result.arrivalUnloadFee || 0)
-    feeDraft.otherFee = Number(result.arrivalOtherFee || 0)
+    // 费用已失效：不回显旧金额，清空让用户重新录入
+    const invalid = result.unloadFeeValid === false || result.otherFeeValid === false
+    feeDraft.unloadFee = invalid ? undefined : Number(result.arrivalUnloadFee || 0)
+    feeDraft.otherFee = invalid ? undefined : Number(result.arrivalOtherFee || 0)
     feeDetailOpen.value = false
     feePreview.value = null
+    if (invalid) return
   }
   if (feeEditable.value) {
     void refreshFeePreview()
@@ -576,7 +586,7 @@ const feeSaveText = computed(() => {
 })
 
 async function refreshFeePreview() {
-  if (!feeEditable.value) {
+  if (!feeEditable.value || feeDraftInvalid.value) {
     feePreview.value = null
     return
   }
