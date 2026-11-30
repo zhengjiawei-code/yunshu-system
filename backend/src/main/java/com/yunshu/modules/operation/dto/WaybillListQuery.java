@@ -26,6 +26,9 @@ public class WaybillListQuery {
 
     private String filterModes;
 
+    /** 是否填充车次费用派生列；前端仅在打开费用列时传 true，避免默认隐藏列产生额外查询 */
+    private boolean includeTripFees;
+
     private final Map<String, String> filters = new LinkedHashMap<>();
 
     public static WaybillListQuery from(Map<String, String> params) {
@@ -43,6 +46,7 @@ public class WaybillListQuery {
                 case "sortBy" -> query.setSortBy(value.trim());
                 case "sortOrder" -> query.setSortOrder(value.trim());
                 case "filterModes" -> query.setFilterModes(value);
+                case "includeTripFees" -> query.setIncludeTripFees(Boolean.parseBoolean(value.trim()));
                 default -> {
                     if (key.startsWith("f_") && key.length() > 2) {
                         query.filters.put(key.substring(2), value);

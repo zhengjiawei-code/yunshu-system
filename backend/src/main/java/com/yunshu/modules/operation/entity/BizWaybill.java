@@ -222,4 +222,36 @@ public class BizWaybill {
     /** 列表派生字段：是否存在子单，非库表列 */
     @TableField(exist = false)
     private Boolean hasChildren;
+
+    /* 列表派生字段：车次费用分摊（母单含未作废子单汇总，非库表列） */
+
+    @TableField(exist = false)
+    private BigDecimal tripPrepaidTransportFee;
+
+    @TableField(exist = false)
+    private BigDecimal tripReturnTransportFee;
+
+    @TableField(exist = false)
+    private BigDecimal tripArrivalTransportFee;
+
+    @TableField(exist = false)
+    private BigDecimal tripPrepaidOilCardFee;
+
+    @TableField(exist = false)
+    private BigDecimal tripWholeInsuranceFee;
+
+    @TableField(exist = false)
+    private BigDecimal tripWholeWeighingFee;
+
+    @TableField(exist = false)
+    private BigDecimal tripBulkLoadFee;
+
+    @TableField(exist = false)
+    private BigDecimal tripBulkUnloadFee;
+
+    @TableField(exist = false)
+    private BigDecimal tripArrivalUnloadFee;
+
+    @TableField(exist = false)
+    private BigDecimal tripArrivalOtherFee;
 }

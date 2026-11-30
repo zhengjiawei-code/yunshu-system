@@ -2,12 +2,15 @@ package com.yunshu.modules.operation.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.yunshu.common.datascope.DataScopeContext;
 import com.yunshu.common.filter.TextFilterMode;
 import com.yunshu.modules.operation.dto.WaybillListQuery;
 import com.yunshu.modules.operation.entity.BizWaybill;
 import com.yunshu.modules.operation.mapper.BizWaybillMapper;
 import com.yunshu.modules.operation.vo.WaybillChildrenVO;
 import com.yunshu.modules.operation.vo.WaybillPageVO;
+import com.yunshu.modules.transport.entity.BizTripWaybillFee;
+import com.yunshu.modules.transport.mapper.BizTripWaybillFeeMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -17,9 +20,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 运单列表与子单清单查询（方案第 3–5、12 节）。
@@ -35,6 +42,16 @@ public class WaybillQueryService {
     private static final String DEFAULT_SORT_COLUMN = "create_time";
 
     private final BizWaybillMapper waybillMapper;
+
+    private final BizTripWaybillFeeMapper tripWaybillFeeMapper;
+
+    /** 列表费用列：前端列 key → sys_fee_type.fee_code（取 biz_trip_waybill_fee 分摊结果） */
+    private static final Map<String, String> TRIP_FEE_CODES = buildTripFeeCodes();
+
+    private static final List<String> TRIP_FEE_CODE_LIST = List.copyOf(TRIP_FEE_CODES.values());
+
+    /** 子单归属查询分批大小，避免 IN 列表过长 */
+    private static final int CHILD_QUERY_CHUNK = 500;
 
     /** 列筛选白名单：前端列 key -> 库列 + 类型 */
     private static final Map<String, FilterField> FILTER_FIELDS = buildFilterFields();
@@ -71,22 +88,28 @@ public class WaybillQueryService {
         int pageNum = query.getPage() < 1 ? 1 : query.getPage();
         int pageSize = query.getPageSize() < 1 ? 20 : Math.min(query.getPageSize(), MAX_PAGE_SIZE);
         Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
+        boolean selfOnly = selfOnlyScope();
+        FeeFilterIds feeFilter = selfOnly ? null : resolveFeeFilterIds(query.getFilters());
 
         QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
         wrapper.eq("is_child", 0);
+        applyFeeFilter(wrapper, feeFilter);
         applyFilters(wrapper, query.getFilters(), modes);
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
 
         Page<BizWaybill> page = waybillMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);
         List<BizWaybill> records = page.getRecords();
         fillChildCount(records);
+        if (query.isIncludeTripFees() && !selfOnly) {
+            fillTripFees(records);
+        }
 
         WaybillPageVO vo = new WaybillPageVO();
         vo.setData(records);
         vo.setTotal(page.getTotal());
         vo.setPage(pageNum);
         vo.setPageSize(pageSize);
-        vo.setSummary(summary(query));
+        vo.setSummary(summary(query, feeFilter));
         return vo;
     }
 
@@ -274,10 +297,261 @@ public class WaybillQueryService {
         }
     }
 
-    private Map<String, BigDecimal> summary(WaybillListQuery query) {
+    /* ---------------- 车次费用分摊（列表派生列） ---------------- */
+
+    /**
+     * 填充运单车次费用列：母单行 = 自身 + 未作废子单在全部有效车次上的分摊合计。
+     * 取数口径：biz_trip_waybill_fee（V29），按 fee_code 汇总；费用表按 dept_id 参与数据权限过滤。
+     */
+    private void fillTripFees(List<BizWaybill> records) {
+        if (records == null || records.isEmpty()) {
+            return;
+        }
+        List<Long> parentIds = records.stream().map(BizWaybill::getId).toList();
+        Map<Long, Long> childToParent = childParents(parentIds);
+        List<Long> unitIds = new ArrayList<>(parentIds);
+        unitIds.addAll(childToParent.keySet());
+
+        QueryWrapper<BizTripWaybillFee> wrapper = new QueryWrapper<>();
+        wrapper.select("waybill_id", "fee_code", "amount")
+                .in("waybill_id", unitIds)
+                .in("fee_code", TRIP_FEE_CODE_LIST);
+        Map<Long, Map<String, BigDecimal>> amounts = new HashMap<>();
+        for (BizTripWaybillFee fee : tripWaybillFeeMapper.selectList(wrapper)) {
+            Long rootId = childToParent.getOrDefault(fee.getWaybillId(), fee.getWaybillId());
+            amounts.computeIfAbsent(rootId, key -> new HashMap<>())
+                    .merge(fee.getFeeCode(), nvl(fee.getAmount()), BigDecimal::add);
+        }
+        for (BizWaybill item : records) {
+            Map<String, BigDecimal> byCode = amounts.getOrDefault(item.getId(), Map.of());
+            item.setTripPrepaidTransportFee(byCode.getOrDefault("FEE0010", BigDecimal.ZERO));
+            item.setTripReturnTransportFee(byCode.getOrDefault("FEE0011", BigDecimal.ZERO));
+            item.setTripArrivalTransportFee(byCode.getOrDefault("FEE0012", BigDecimal.ZERO));
+            item.setTripPrepaidOilCardFee(byCode.getOrDefault("FEE0013", BigDecimal.ZERO));
+            item.setTripWholeInsuranceFee(byCode.getOrDefault("FEE0015", BigDecimal.ZERO));
+            item.setTripWholeWeighingFee(byCode.getOrDefault("FEE0014", BigDecimal.ZERO));
+            item.setTripBulkLoadFee(byCode.getOrDefault("FEE0016", BigDecimal.ZERO));
+            item.setTripBulkUnloadFee(byCode.getOrDefault("FEE0017", BigDecimal.ZERO));
+            item.setTripArrivalUnloadFee(byCode.getOrDefault("FEE0019", BigDecimal.ZERO));
+            item.setTripArrivalOtherFee(byCode.getOrDefault("FEE0020", BigDecimal.ZERO));
+        }
+    }
+
+    /** 未作废子单 id → 母单 id；逻辑删除由拦截器处理 */
+    private Map<Long, Long> childParents(Collection<Long> parentIds) {
+        Map<Long, Long> map = new LinkedHashMap<>();
+        if (parentIds == null || parentIds.isEmpty()) {
+            return map;
+        }
+        List<Long> ids = new ArrayList<>(parentIds);
+        for (int start = 0; start < ids.size(); start += CHILD_QUERY_CHUNK) {
+            List<Long> chunk = ids.subList(start, Math.min(start + CHILD_QUERY_CHUNK, ids.size()));
+            QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
+            wrapper.select("id AS id", "parent_id AS parentId")
+                    .eq("is_child", 1)
+                    .ne("status", 900)
+                    .in("parent_id", chunk);
+            for (Map<String, Object> row : waybillMapper.selectMaps(wrapper)) {
+                Object id = row.get("id");
+                Object parentId = row.get("parentId");
+                if (id instanceof Number childId && parentId instanceof Number pid) {
+                    map.put(childId.longValue(), pid.longValue());
+                }
+            }
+        }
+        return map;
+    }
+
+    /** 子单 id → 母单 id（仅传入 id 中属于未作废子单的部分） */
+    private Map<Long, Long> parentByChildIds(Collection<Long> waybillIds) {
+        Map<Long, Long> map = new HashMap<>();
+        if (waybillIds == null || waybillIds.isEmpty()) {
+            return map;
+        }
+        List<Long> ids = new ArrayList<>(waybillIds);
+        for (int start = 0; start < ids.size(); start += CHILD_QUERY_CHUNK) {
+            List<Long> chunk = ids.subList(start, Math.min(start + CHILD_QUERY_CHUNK, ids.size()));
+            QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
+            wrapper.select("id AS id", "parent_id AS parentId")
+                    .eq("is_child", 1)
+                    .ne("status", 900)
+                    .in("id", chunk);
+            for (Map<String, Object> row : waybillMapper.selectMaps(wrapper)) {
+                Object id = row.get("id");
+                Object parentId = row.get("parentId");
+                if (id instanceof Number childId && parentId instanceof Number pid) {
+                    map.put(childId.longValue(), pid.longValue());
+                }
+            }
+        }
+        return map;
+    }
+
+    /**
+     * 费用列表头筛选：按费用表汇总到母单后转成主查询的 id 条件。
+     * 口径说明：无分摊记录的运单在列表显示 0，因此区间包含 0 时必须把“无记录”的运单也纳入；
+     * 用排除法实现（只排除有记录且金额落在区间外的母单），避免全量扫描运单表。
+     * 返回 null 表示本次没有费用筛选；多列同时筛选时 include 取交集、exclude 取并集。
+     */
+    private FeeFilterIds resolveFeeFilterIds(Map<String, String> filters) {
+        if (filters == null || filters.isEmpty()) {
+            return null;
+        }
+        List<String> activeKeys = new ArrayList<>();
+        for (String key : TRIP_FEE_CODES.keySet()) {
+            if (StringUtils.hasText(filters.get(key))) {
+                activeKeys.add(key);
+            }
+        }
+        if (activeKeys.isEmpty()) {
+            return null;
+        }
+        Set<Long> include = null;
+        Set<Long> exclude = new HashSet<>();
+        for (String key : activeKeys) {
+            BigDecimal[] range = parseFeeRange(filters.get(key));
+            if (range == null) {
+                continue;
+            }
+            Map<Long, BigDecimal> sums = feeRootSums(TRIP_FEE_CODES.get(key));
+            if (inRange(BigDecimal.ZERO, range[0], range[1])) {
+                // 区间包含 0：无费用记录的母单默认命中，只需排除金额落区间外的有记录母单
+                sums.forEach((rootId, total) -> {
+                    if (!inRange(total, range[0], range[1])) {
+                        exclude.add(rootId);
+                    }
+                });
+            } else {
+                Set<Long> matched = new HashSet<>();
+                sums.forEach((rootId, total) -> {
+                    if (inRange(total, range[0], range[1])) {
+                        matched.add(rootId);
+                    }
+                });
+                if (include == null) {
+                    include = matched;
+                } else {
+                    include.retainAll(matched);
+                }
+                if (include.isEmpty()) {
+                    return new FeeFilterIds(Set.of(), exclude);
+                }
+            }
+        }
+        return new FeeFilterIds(include, exclude);
+    }
+
+    /** 按费用项汇总到母单（子单归母单），只返回有分摊记录的母单 */
+    private Map<Long, BigDecimal> feeRootSums(String feeCode) {
+        QueryWrapper<BizTripWaybillFee> wrapper = new QueryWrapper<>();
+        wrapper.select("waybill_id", "amount").eq("fee_code", feeCode);
+        List<BizTripWaybillFee> rows = tripWaybillFeeMapper.selectList(wrapper);
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> unitIds = new HashSet<>();
+        for (BizTripWaybillFee row : rows) {
+            if (row.getWaybillId() != null) {
+                unitIds.add(row.getWaybillId());
+            }
+        }
+        Map<Long, Long> parentByChild = parentByChildIds(unitIds);
+        Map<Long, BigDecimal> sums = new HashMap<>();
+        for (BizTripWaybillFee row : rows) {
+            Long rootId = parentByChild.getOrDefault(row.getWaybillId(), row.getWaybillId());
+            if (rootId == null) {
+                continue;
+            }
+            sums.merge(rootId, nvl(row.getAmount()), BigDecimal::add);
+        }
+        return sums;
+    }
+
+    /** 解析费用区间：空值返回 null；单值按等值；~ 分隔为闭区间 */
+    private BigDecimal[] parseFeeRange(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) {
+            return null;
+        }
+        try {
+            if (!value.contains("~")) {
+                BigDecimal single = new BigDecimal(value);
+                return new BigDecimal[]{single, single};
+            }
+            String[] parts = value.split("~", -1);
+            String minText = parts.length > 0 ? parts[0].trim() : "";
+            String maxText = parts.length > 1 ? parts[1].trim() : "";
+            BigDecimal min = minText.isEmpty() ? null : new BigDecimal(minText);
+            BigDecimal max = maxText.isEmpty() ? null : new BigDecimal(maxText);
+            if (min == null && max == null) {
+                return null;
+            }
+            return new BigDecimal[]{min, max};
+        } catch (NumberFormatException ex) {
+            // 非法数值忽略该筛选，避免整页报错
+            return null;
+        }
+    }
+
+    private boolean inRange(BigDecimal value, BigDecimal min, BigDecimal max) {
+        BigDecimal amount = value == null ? BigDecimal.ZERO : value;
+        return (min == null || amount.compareTo(min) >= 0)
+                && (max == null || amount.compareTo(max) <= 0);
+    }
+
+    private void applyFeeFilter(QueryWrapper<BizWaybill> wrapper, FeeFilterIds filter) {
+        if (filter == null) {
+            return;
+        }
+        if (filter.include() != null) {
+            if (filter.include().isEmpty()) {
+                wrapper.in("id", List.of(-1L));
+            } else {
+                wrapper.in("id", filter.include());
+            }
+        }
+        if (!filter.exclude().isEmpty()) {
+            wrapper.notIn("id", filter.exclude());
+        }
+    }
+
+    /** 费用筛选条件：include=null 表示不限制；exclude 为有记录但金额不匹配的母单 */
+    private record FeeFilterIds(Set<Long> include, Set<Long> exclude) {
+    }
+
+    /**
+     * 数据范围“仅本人”时，费用表 biz_trip_waybill_fee 没有 create_by 列可过滤，
+     * 查询会被拦截器拼出不存在的列；此时跳过费用取数，保证运单列表主干不受影响。
+     */
+    private boolean selfOnlyScope() {
+        DataScopeContext context = DataScopeContext.current();
+        return context != null && Integer.valueOf(DataScopeContext.SCOPE_SELF).equals(context.getScope());
+    }
+
+    private static Map<String, String> buildTripFeeCodes() {
+        Map<String, String> map = new LinkedHashMap<>();
+        map.put("tripPrepaidTransportFee", "FEE0010");
+        map.put("tripReturnTransportFee", "FEE0011");
+        map.put("tripArrivalTransportFee", "FEE0012");
+        map.put("tripPrepaidOilCardFee", "FEE0013");
+        map.put("tripWholeInsuranceFee", "FEE0015");
+        map.put("tripWholeWeighingFee", "FEE0014");
+        map.put("tripBulkLoadFee", "FEE0016");
+        map.put("tripBulkUnloadFee", "FEE0017");
+        map.put("tripArrivalUnloadFee", "FEE0019");
+        map.put("tripArrivalOtherFee", "FEE0020");
+        return Map.copyOf(map);
+    }
+
+    private BigDecimal nvl(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private Map<String, BigDecimal> summary(WaybillListQuery query, FeeFilterIds feeFilter) {
         Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
         QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
         wrapper.eq("is_child", 0);
+        applyFeeFilter(wrapper, feeFilter);
         applyFilters(wrapper, query.getFilters(), modes);
         String[] selects = new String[SUMMARY_FIELDS.length];
         for (int i = 0; i < SUMMARY_FIELDS.length; i++) {
