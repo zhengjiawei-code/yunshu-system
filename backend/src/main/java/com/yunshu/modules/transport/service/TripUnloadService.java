@@ -321,9 +321,8 @@ public class TripUnloadService {
         long totalQuantity = 0;
         BigDecimal totalWeight = BigDecimal.ZERO;
         BigDecimal totalVolume = BigDecimal.ZERO;
-        BigDecimal totalFreight = BigDecimal.ZERO;
-        BigDecimal totalValidFreight = BigDecimal.ZERO;
-        BigDecimal totalGross = BigDecimal.ZERO;
+        BigDecimal totalCod = BigDecimal.ZERO;
+        BigDecimal totalCollect = BigDecimal.ZERO;
         BigDecimal totalArrivalTransport = BigDecimal.ZERO;
         BigDecimal totalArrivalUnload = BigDecimal.ZERO;
         BigDecimal totalArrivalOther = BigDecimal.ZERO;
@@ -334,9 +333,8 @@ public class TripUnloadService {
             int quantity = 0;
             BigDecimal weight = BigDecimal.ZERO;
             BigDecimal volume = BigDecimal.ZERO;
-            BigDecimal freight = BigDecimal.ZERO;
-            BigDecimal validFreight = BigDecimal.ZERO;
-            BigDecimal gross = BigDecimal.ZERO;
+            BigDecimal cod = BigDecimal.ZERO;
+            BigDecimal collect = BigDecimal.ZERO;
             for (BizTripWaybill unit : destUnits) {
                 if (isDone(waybills.get(unit.getWaybillId()))) {
                     done++;
@@ -344,9 +342,11 @@ public class TripUnloadService {
                 quantity += unit.getQuantity() == null ? 0 : unit.getQuantity();
                 weight = weight.add(nvl(unit.getWeight()));
                 volume = volume.add(nvl(unit.getVolume()));
-                freight = freight.add(nvl(unit.getTotalFee()));
-                validFreight = validFreight.add(nvl(unit.getValidFreight()));
-                gross = gross.add(nvl(unit.getGrossProfit()));
+                BizWaybill waybill = waybills.get(unit.getWaybillId());
+                if (waybill != null && !WaybillEnums.Status.isVoided(waybill.getStatus())) {
+                    cod = cod.add(nvl(waybill.getCodAmount()));
+                    collect = collect.add(nvl(waybill.getCollectFee()));
+                }
             }
             boolean readonly = Objects.equals(trip.getTripStatus(), TripEnums.TripStatus.PLAN)
                     || Objects.equals(trip.getTripStatus(), TripEnums.TripStatus.LOADING)
@@ -381,9 +381,8 @@ public class TripUnloadService {
             row.setQuantity(quantity);
             row.setWeight(weight);
             row.setVolume(volume);
-            row.setTotalFreight(freight);
-            row.setTotalValidFreight(validFreight);
-            row.setGrossProfit(gross);
+            row.setCodAmount(cod);
+            row.setTotalCollectFreight(collect);
             BigDecimal arrivalTransport = arrivalTransportByDest.getOrDefault(dest.getId(), BigDecimal.ZERO);
             row.setArrivalTransportFee(arrivalTransport);
             row.setArrivalUnloadFee(dest.getArrivalUnloadFee());
@@ -411,9 +410,8 @@ public class TripUnloadService {
             totalQuantity += quantity;
             totalWeight = totalWeight.add(weight);
             totalVolume = totalVolume.add(volume);
-            totalFreight = totalFreight.add(freight);
-            totalValidFreight = totalValidFreight.add(validFreight);
-            totalGross = totalGross.add(gross);
+            totalCod = totalCod.add(cod);
+            totalCollect = totalCollect.add(collect);
             totalArrivalTransport = totalArrivalTransport.add(arrivalTransport);
             totalArrivalUnload = totalArrivalUnload.add(nvl(dest.getArrivalUnloadFee()));
             totalArrivalOther = totalArrivalOther.add(nvl(dest.getArrivalOtherFee()));
@@ -436,9 +434,8 @@ public class TripUnloadService {
         summary.setQuantity(totalQuantity);
         summary.setWeight(totalWeight);
         summary.setVolume(totalVolume);
-        summary.setTotalFreight(totalFreight);
-        summary.setTotalValidFreight(totalValidFreight);
-        summary.setGrossProfit(totalGross);
+        summary.setCodAmount(totalCod);
+        summary.setTotalCollectFreight(totalCollect);
         summary.setArrivalTransportFee(totalArrivalTransport);
         summary.setArrivalUnloadFee(totalArrivalUnload);
         summary.setArrivalOtherFee(totalArrivalOther);
@@ -516,14 +513,11 @@ public class TripUnloadService {
         } else if ("volume".equals(sortBy)) {
             comparator = Comparator.comparing(UnloadListPageVO.Row::getVolume,
                     Comparator.nullsLast(BigDecimal::compareTo));
-        } else if ("totalFreight".equals(sortBy)) {
-            comparator = Comparator.comparing(UnloadListPageVO.Row::getTotalFreight,
+        } else if ("codAmount".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getCodAmount,
                     Comparator.nullsLast(BigDecimal::compareTo));
-        } else if ("totalValidFreight".equals(sortBy)) {
-            comparator = Comparator.comparing(UnloadListPageVO.Row::getTotalValidFreight,
-                    Comparator.nullsLast(BigDecimal::compareTo));
-        } else if ("grossProfit".equals(sortBy)) {
-            comparator = Comparator.comparing(UnloadListPageVO.Row::getGrossProfit,
+        } else if ("totalCollectFreight".equals(sortBy)) {
+            comparator = Comparator.comparing(UnloadListPageVO.Row::getTotalCollectFreight,
                     Comparator.nullsLast(BigDecimal::compareTo));
         } else if ("createTime".equals(sortBy)) {
             comparator = Comparator.comparing(UnloadListPageVO.Row::getCreateTime,
@@ -610,9 +604,8 @@ public class TripUnloadService {
                         q.getQuantityMin(), q.getQuantityMax())
                 && inRange(row.getWeight(), q.getWeightMin(), q.getWeightMax())
                 && inRange(row.getVolume(), q.getVolumeMin(), q.getVolumeMax())
-                && inRange(row.getTotalFreight(), q.getTotalFreightMin(), q.getTotalFreightMax())
-                && inRange(row.getTotalValidFreight(), q.getTotalValidFreightMin(), q.getTotalValidFreightMax())
-                && inRange(row.getGrossProfit(), q.getGrossProfitMin(), q.getGrossProfitMax())
+                && inRange(row.getCodAmount(), q.getCodAmountMin(), q.getCodAmountMax())
+                && inRange(row.getTotalCollectFreight(), q.getTotalCollectFreightMin(), q.getTotalCollectFreightMax())
                 && inRange(row.getArrivalTransportFee(), q.getArrivalTransportFeeMin(), q.getArrivalTransportFeeMax())
                 && inRange(row.getArrivalUnloadFee(), q.getArrivalUnloadFeeMin(), q.getArrivalUnloadFeeMax())
                 && inRange(row.getArrivalOtherFee(), q.getArrivalOtherFeeMin(), q.getArrivalOtherFeeMax());

@@ -11,7 +11,8 @@ import java.util.List;
  *
  * <p>字段口径：车次级信息取父车次（始发网点、计划/实际发车、车牌、司机、车型等）；
  * 到车/卸车时间与末端费用（FEE0012 到站付运输费、FEE0019 到站卸车费、FEE0020 到站其他费）
- * 取子车次；运单数、件数、重量、体积、运费、毛利按该子车次非大车直送配载单元汇总。</p>
+ * 取子车次；运单数、件数、重量、体积、代收款、到付运费按该子车次非大车直送、
+ * 非作废（状态≠900）运单汇总。</p>
  */
 @Data
 public class UnloadListPageVO {
@@ -58,14 +59,15 @@ public class UnloadListPageVO {
         private String driverPhone;
         private String vehicleType;
 
-        /** 子车次汇总（排除大车直送） */
+        /** 子车次汇总（排除大车直送、排除作废运单） */
         private Integer unitCount;
         private Integer quantity;
         private BigDecimal weight;
         private BigDecimal volume;
-        private BigDecimal totalFreight;
-        private BigDecimal totalValidFreight;
-        private BigDecimal grossProfit;
+        /** 代收款合计：biz_waybill.cod_amount 合计 */
+        private BigDecimal codAmount;
+        /** 到付运费：biz_waybill.collect_fee 合计 */
+        private BigDecimal totalCollectFreight;
 
         /** 子车次：到站付运输费(FEE0012)、到站卸车费(FEE0019)、到站其他费(FEE0020) */
         private BigDecimal arrivalTransportFee;
@@ -100,9 +102,8 @@ public class UnloadListPageVO {
         private long quantity;
         private BigDecimal weight = BigDecimal.ZERO;
         private BigDecimal volume = BigDecimal.ZERO;
-        private BigDecimal totalFreight = BigDecimal.ZERO;
-        private BigDecimal totalValidFreight = BigDecimal.ZERO;
-        private BigDecimal grossProfit = BigDecimal.ZERO;
+        private BigDecimal codAmount = BigDecimal.ZERO;
+        private BigDecimal totalCollectFreight = BigDecimal.ZERO;
         private BigDecimal arrivalTransportFee = BigDecimal.ZERO;
         private BigDecimal arrivalUnloadFee = BigDecimal.ZERO;
         private BigDecimal arrivalOtherFee = BigDecimal.ZERO;

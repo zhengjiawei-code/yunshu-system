@@ -105,17 +105,13 @@ public class UnloadListQuery {
 
     private BigDecimal volumeMax;
 
-    private BigDecimal totalFreightMin;
+    private BigDecimal codAmountMin;
 
-    private BigDecimal totalFreightMax;
+    private BigDecimal codAmountMax;
 
-    private BigDecimal totalValidFreightMin;
+    private BigDecimal totalCollectFreightMin;
 
-    private BigDecimal totalValidFreightMax;
-
-    private BigDecimal grossProfitMin;
-
-    private BigDecimal grossProfitMax;
+    private BigDecimal totalCollectFreightMax;
 
     private BigDecimal arrivalTransportFeeMin;
 
@@ -193,12 +189,10 @@ public class UnloadListQuery {
                 case "weightMax" -> query.setWeightMax(parseDecimal(text));
                 case "volumeMin" -> query.setVolumeMin(parseDecimal(text));
                 case "volumeMax" -> query.setVolumeMax(parseDecimal(text));
-                case "totalFreightMin" -> query.setTotalFreightMin(parseDecimal(text));
-                case "totalFreightMax" -> query.setTotalFreightMax(parseDecimal(text));
-                case "totalValidFreightMin" -> query.setTotalValidFreightMin(parseDecimal(text));
-                case "totalValidFreightMax" -> query.setTotalValidFreightMax(parseDecimal(text));
-                case "grossProfitMin" -> query.setGrossProfitMin(parseDecimal(text));
-                case "grossProfitMax" -> query.setGrossProfitMax(parseDecimal(text));
+                case "codAmountMin" -> query.setCodAmountMin(parseDecimal(text));
+                case "codAmountMax" -> query.setCodAmountMax(parseDecimal(text));
+                case "totalCollectFreightMin" -> query.setTotalCollectFreightMin(parseDecimal(text));
+                case "totalCollectFreightMax" -> query.setTotalCollectFreightMax(parseDecimal(text));
                 case "arrivalTransportFeeMin" -> query.setArrivalTransportFeeMin(parseDecimal(text));
                 case "arrivalTransportFeeMax" -> query.setArrivalTransportFeeMax(parseDecimal(text));
                 case "arrivalUnloadFeeMin" -> query.setArrivalUnloadFeeMin(parseDecimal(text));

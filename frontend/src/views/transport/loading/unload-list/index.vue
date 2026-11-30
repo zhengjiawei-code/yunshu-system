@@ -261,15 +261,14 @@ const SORTABLE_PROPS = new Set([
   'quantity',
   'weight',
   'volume',
-  'totalFreight',
-  'totalValidFreight',
-  'grossProfit',
+  'codAmount',
+  'totalCollectFreight',
   'createTime'
 ])
 
 /**
  * 列声明：一行 = 一个子车次（子车次号 + 目的网点）。
- * 车次字段取父车次；到车/卸车时间与费用取子车次；运单数/件数/重量/体积/运费/毛利按子车次汇总。
+ * 车次字段取父车次；到车/卸车时间与费用取子车次；运单数/件数/重量/体积/代收款/到付运费按子车次汇总。
  */
 const schema = reactive<UnloadColumn[]>([
   { key: 'tripNo', label: '车次号', prop: 'tripNo', minWidth: 150, kind: 'link', filterType: 'text', filterMode: 'multi', locked: true },
@@ -290,18 +289,17 @@ const schema = reactive<UnloadColumn[]>([
   { key: 'quantity', label: '件数', prop: 'quantity', minWidth: 88, kind: 'quantity', align: 'right', filterType: 'numberrange', summaryKey: 'quantity' },
   { key: 'weight', label: '重量(kg)', prop: 'weight', minWidth: 104, kind: 'quantity', align: 'right', filterType: 'numberrange', summaryKey: 'weight' },
   { key: 'volume', label: '体积(m³)', prop: 'volume', minWidth: 100, kind: 'quantity', align: 'right', filterType: 'numberrange', summaryKey: 'volume' },
-  { key: 'totalFreight', label: '总运费', prop: 'totalFreight', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'totalFreight' },
-  { key: 'totalValidFreight', label: '总有效运费', prop: 'totalValidFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'totalValidFreight' },
-  { key: 'grossProfit', label: '毛利', prop: 'grossProfit', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'grossProfit' },
   { key: 'arrivalTransportFee', label: '到站付运输费', prop: 'arrivalTransportFee', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'arrivalTransportFee' },
   { key: 'arrivalUnloadFee', label: '到站卸车费', prop: 'arrivalUnloadFee', minWidth: 110, kind: 'fee', align: 'right', filterType: 'numberrange', summaryKey: 'arrivalUnloadFee' },
   { key: 'arrivalOtherFee', label: '到站其他费', prop: 'arrivalOtherFee', minWidth: 110, kind: 'fee', align: 'right', filterType: 'numberrange', summaryKey: 'arrivalOtherFee' },
+  { key: 'codAmount', label: '代收款合计', prop: 'codAmount', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'codAmount' },
   { key: 'createTime', label: '创建时间', prop: 'createTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
 
   /* 隐藏列池（列设置可勾回） */
   { key: 'tripStatus', label: '父车次状态', prop: 'tripStatus', minWidth: 110, kind: 'tripStatus', filterType: 'select', selectMultiple: true, filterOptions: TRIP_STATUS_OPTIONS, sortable: false, defaultHidden: true },
   { key: 'driverPhone', label: '司机电话', prop: 'driverPhone', minWidth: 120, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
   { key: 'unloadedCount', label: '已卸票数', prop: 'unloadedCount', minWidth: 96, kind: 'quantity', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
+  { key: 'totalCollectFreight', label: '到付运费', prop: 'totalCollectFreight', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
   { key: 'arriveByName', label: '到车人', prop: 'arriveByName', minWidth: 90, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
   { key: 'unloadByName', label: '卸车人', prop: 'unloadByName', minWidth: 90, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
   { key: 'updateTime', label: '更新时间', prop: 'updateTime', minWidth: 150, kind: 'datetime', filterType: 'daterange', sortable: false, defaultHidden: true },
@@ -525,9 +523,8 @@ function buildFilterParams(): Record<string, string> {
     quantity: 'quantity',
     weight: 'weight',
     volume: 'volume',
-    totalFreight: 'totalFreight',
-    totalValidFreight: 'totalValidFreight',
-    grossProfit: 'grossProfit',
+    codAmount: 'codAmount',
+    totalCollectFreight: 'totalCollectFreight',
     arrivalTransportFee: 'arrivalTransportFee',
     arrivalUnloadFee: 'arrivalUnloadFee',
     arrivalOtherFee: 'arrivalOtherFee',
