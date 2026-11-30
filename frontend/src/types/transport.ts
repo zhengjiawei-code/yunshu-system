@@ -514,8 +514,6 @@ export interface UnloadListRow {
   driverName?: string
   driverPhone?: string
   vehicleType?: string
-  vehicleLoad?: number
-  vehicleVolume?: number
   /** 子车次汇总（排除大车直送） */
   unitCount?: number
   quantity?: number
@@ -523,15 +521,9 @@ export interface UnloadListRow {
   volume?: number
   totalFreight?: number
   totalValidFreight?: number
-  totalPrepaidFreight?: number
-  totalCollectFreight?: number
-  totalReturnFreight?: number
-  totalMonthlyFreight?: number
   grossProfit?: number
-  /** 父车次：分摊方式、到站付运输费 */
-  allocMethod?: number
+  /** 子车次：到站付运输费(FEE0012)、到站卸车费(FEE0019)、到站其他费(FEE0020) */
   arrivalTransportFee?: number
-  /** 子车次：到站卸车费/到站其他费 */
   arrivalUnloadFee?: number
   arrivalUnloadFeeValid?: boolean
   arrivalOtherFee?: number
@@ -560,6 +552,9 @@ export interface UnloadListSummary {
   totalFreight: number
   totalValidFreight: number
   grossProfit: number
+  arrivalTransportFee: number
+  arrivalUnloadFee: number
+  arrivalOtherFee: number
 }
 
 export interface UnloadListPage {

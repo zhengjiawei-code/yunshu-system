@@ -210,8 +210,6 @@ import { getTripOptions, getUnloadList } from '@/api/transport'
 import type { UnloadListRow, UnloadListSummary } from '@/types/transport'
 import { formatDateTime, formatMoney, formatQuantity } from '@/utils/operationDict'
 import {
-  ALLOC_METHOD_OPTIONS,
-  allocMethodText,
   SUB_STATUS_OPTIONS,
   subStatusTagType,
   subStatusText,
@@ -232,7 +230,6 @@ type UnloadCellKind =
   | 'datetime'
   | 'money'
   | 'quantity'
-  | 'alloc'
   | 'fee'
 
 interface UnloadColumn extends ColumnDef {
@@ -296,22 +293,15 @@ const schema = reactive<UnloadColumn[]>([
   { key: 'totalFreight', label: '总运费', prop: 'totalFreight', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'totalFreight' },
   { key: 'totalValidFreight', label: '总有效运费', prop: 'totalValidFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'totalValidFreight' },
   { key: 'grossProfit', label: '毛利', prop: 'grossProfit', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'grossProfit' },
+  { key: 'arrivalTransportFee', label: '到站付运输费', prop: 'arrivalTransportFee', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'arrivalTransportFee' },
+  { key: 'arrivalUnloadFee', label: '到站卸车费', prop: 'arrivalUnloadFee', minWidth: 110, kind: 'fee', align: 'right', filterType: 'numberrange', summaryKey: 'arrivalUnloadFee' },
+  { key: 'arrivalOtherFee', label: '到站其他费', prop: 'arrivalOtherFee', minWidth: 110, kind: 'fee', align: 'right', filterType: 'numberrange', summaryKey: 'arrivalOtherFee' },
   { key: 'createTime', label: '创建时间', prop: 'createTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
 
   /* 隐藏列池（列设置可勾回） */
   { key: 'tripStatus', label: '父车次状态', prop: 'tripStatus', minWidth: 110, kind: 'tripStatus', filterType: 'select', selectMultiple: true, filterOptions: TRIP_STATUS_OPTIONS, sortable: false, defaultHidden: true },
   { key: 'driverPhone', label: '司机电话', prop: 'driverPhone', minWidth: 120, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
-  { key: 'vehicleLoad', label: '车辆载重(kg)', prop: 'vehicleLoad', minWidth: 110, kind: 'quantity', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
-  { key: 'vehicleVolume', label: '车辆容积(m³)', prop: 'vehicleVolume', minWidth: 110, kind: 'quantity', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
   { key: 'unloadedCount', label: '已卸票数', prop: 'unloadedCount', minWidth: 96, kind: 'quantity', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
-  { key: 'totalPrepaidFreight', label: '现付运费收入', prop: 'totalPrepaidFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
-  { key: 'totalCollectFreight', label: '到付运费收入', prop: 'totalCollectFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
-  { key: 'totalReturnFreight', label: '回付运费收入', prop: 'totalReturnFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
-  { key: 'totalMonthlyFreight', label: '月结运费收入', prop: 'totalMonthlyFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
-  { key: 'allocMethod', label: '全车分摊方式', prop: 'allocMethod', minWidth: 120, kind: 'alloc', filterType: 'select', filterOptions: ALLOC_METHOD_OPTIONS, sortable: false, defaultHidden: true },
-  { key: 'arrivalTransportFee', label: '到站付运输费', prop: 'arrivalTransportFee', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
-  { key: 'arrivalUnloadFee', label: '到站卸车费', prop: 'arrivalUnloadFee', minWidth: 110, kind: 'fee', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
-  { key: 'arrivalOtherFee', label: '到站其他费', prop: 'arrivalOtherFee', minWidth: 110, kind: 'fee', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
   { key: 'arriveByName', label: '到车人', prop: 'arriveByName', minWidth: 90, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
   { key: 'unloadByName', label: '卸车人', prop: 'unloadByName', minWidth: 90, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
   { key: 'updateTime', label: '更新时间', prop: 'updateTime', minWidth: 150, kind: 'datetime', filterType: 'daterange', sortable: false, defaultHidden: true },
@@ -418,8 +408,6 @@ function cellText(def: UnloadColumn, row: UnloadListRow): string {
       return formatMoney(value as number | undefined)
     case 'quantity':
       return formatQuantity(value as number | undefined)
-    case 'alloc':
-      return allocMethodText(row.allocMethod)
     case 'fee': {
       const text = formatMoney(value as number | undefined)
       const valid = row[`${def.key}Valid` as keyof UnloadListRow]
@@ -513,8 +501,7 @@ function buildFilterParams(): Record<string, string> {
   }
   const SELECT_FILTERS: Record<string, string> = {
     originDeptName: 'originDeptId',
-    vehicleType: 'vehicleType',
-    allocMethod: 'allocMethod'
+    vehicleType: 'vehicleType'
   }
   Object.entries(SELECT_FILTERS).forEach(([key, param]) => {
     const value = columnFilters[key]
@@ -541,12 +528,6 @@ function buildFilterParams(): Record<string, string> {
     totalFreight: 'totalFreight',
     totalValidFreight: 'totalValidFreight',
     grossProfit: 'grossProfit',
-    totalPrepaidFreight: 'totalPrepaidFreight',
-    totalCollectFreight: 'totalCollectFreight',
-    totalReturnFreight: 'totalReturnFreight',
-    totalMonthlyFreight: 'totalMonthlyFreight',
-    vehicleLoad: 'vehicleLoad',
-    vehicleVolume: 'vehicleVolume',
     arrivalTransportFee: 'arrivalTransportFee',
     arrivalUnloadFee: 'arrivalUnloadFee',
     arrivalOtherFee: 'arrivalOtherFee',

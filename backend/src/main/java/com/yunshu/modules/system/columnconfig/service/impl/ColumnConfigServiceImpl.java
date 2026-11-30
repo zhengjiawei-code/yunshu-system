@@ -36,6 +36,8 @@ public class ColumnConfigServiceImpl implements ColumnConfigService {
             "transport.loading",
             "transport.loading.pool",
             "transport.loading.loaded",
+            "transport.unload",
+            "transport.unload.list",
             "transport.feeType"
     );
 

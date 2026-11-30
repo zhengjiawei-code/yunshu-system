@@ -63,6 +63,7 @@ public class TripUnloadService {
     private static final int TRUCK_DIRECT = 3;
     private static final int DEPT_TYPE_HUB = 4;
     private static final int DEPT_TYPE_TERMINAL = 5;
+    private static final String FEE_ARRIVAL_TRANSPORT = "FEE0012";
     private static final String FEE_UNLOAD = "FEE0019";
     private static final String FEE_OTHER = "FEE0020";
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -306,6 +307,15 @@ public class TripUnloadService {
             unitsByDest.computeIfAbsent(unit.getTripDestId(), key -> new ArrayList<>()).add(unit);
         }
 
+        // 到站付运输费（FEE0012）自 V36 起按目的网点录入，取本子车次有效费用行合计
+        Map<Long, BigDecimal> arrivalTransportByDest = new HashMap<>();
+        tripFeeMapper.selectList(Wrappers.<BizTripFee>lambdaQuery()
+                        .in(BizTripFee::getTripDestId, filtered.stream().map(BizTripDest::getId).toList())
+                        .eq(BizTripFee::getFeeCode, FEE_ARRIVAL_TRANSPORT)
+                        .eq(BizTripFee::getFeeStatus, 1))
+                .forEach(fee -> arrivalTransportByDest.merge(fee.getTripDestId(),
+                        nvl(fee.getAmount()), BigDecimal::add));
+
         Map<String, TextFilterMode> textModes = TextFilterMode.parse(q.getFilterModes());
         List<UnloadListPageVO.Row> rows = new ArrayList<>();
         long totalQuantity = 0;
@@ -314,6 +324,9 @@ public class TripUnloadService {
         BigDecimal totalFreight = BigDecimal.ZERO;
         BigDecimal totalValidFreight = BigDecimal.ZERO;
         BigDecimal totalGross = BigDecimal.ZERO;
+        BigDecimal totalArrivalTransport = BigDecimal.ZERO;
+        BigDecimal totalArrivalUnload = BigDecimal.ZERO;
+        BigDecimal totalArrivalOther = BigDecimal.ZERO;
         for (BizTripDest dest : filtered) {
             BizTrip trip = tripMap.get(dest.getTripId());
             List<BizTripWaybill> destUnits = unitsByDest.getOrDefault(dest.getId(), List.of());
@@ -323,10 +336,6 @@ public class TripUnloadService {
             BigDecimal volume = BigDecimal.ZERO;
             BigDecimal freight = BigDecimal.ZERO;
             BigDecimal validFreight = BigDecimal.ZERO;
-            BigDecimal prepaidFreight = BigDecimal.ZERO;
-            BigDecimal collectFreight = BigDecimal.ZERO;
-            BigDecimal returnFreight = BigDecimal.ZERO;
-            BigDecimal monthlyFreight = BigDecimal.ZERO;
             BigDecimal gross = BigDecimal.ZERO;
             for (BizTripWaybill unit : destUnits) {
                 if (isDone(waybills.get(unit.getWaybillId()))) {
@@ -337,10 +346,6 @@ public class TripUnloadService {
                 volume = volume.add(nvl(unit.getVolume()));
                 freight = freight.add(nvl(unit.getTotalFee()));
                 validFreight = validFreight.add(nvl(unit.getValidFreight()));
-                prepaidFreight = prepaidFreight.add(nvl(unit.getPrepaidFee()));
-                collectFreight = collectFreight.add(nvl(unit.getCollectFee()));
-                returnFreight = returnFreight.add(nvl(unit.getReturnFee()));
-                monthlyFreight = monthlyFreight.add(nvl(unit.getMonthlyFee()));
                 gross = gross.add(nvl(unit.getGrossProfit()));
             }
             boolean readonly = Objects.equals(trip.getTripStatus(), TripEnums.TripStatus.PLAN)
@@ -371,8 +376,6 @@ public class TripUnloadService {
             row.setDriverName(trip.getDriverName());
             row.setDriverPhone(trip.getDriverPhone());
             row.setVehicleType(trip.getVehicleType());
-            row.setVehicleLoad(trip.getVehicleLoad());
-            row.setVehicleVolume(trip.getVehicleVolume());
             row.setUnitCount(destUnits.size());
             row.setUnloadedCount(done);
             row.setQuantity(quantity);
@@ -380,13 +383,9 @@ public class TripUnloadService {
             row.setVolume(volume);
             row.setTotalFreight(freight);
             row.setTotalValidFreight(validFreight);
-            row.setTotalPrepaidFreight(prepaidFreight);
-            row.setTotalCollectFreight(collectFreight);
-            row.setTotalReturnFreight(returnFreight);
-            row.setTotalMonthlyFreight(monthlyFreight);
             row.setGrossProfit(gross);
-            row.setAllocMethod(trip.getAllocMethod());
-            row.setArrivalTransportFee(trip.getArrivalTransportFee());
+            BigDecimal arrivalTransport = arrivalTransportByDest.getOrDefault(dest.getId(), BigDecimal.ZERO);
+            row.setArrivalTransportFee(arrivalTransport);
             row.setArrivalUnloadFee(dest.getArrivalUnloadFee());
             row.setArrivalUnloadFeeValid(dest.getArrivalUnloadFeeValid());
             row.setArrivalOtherFee(dest.getArrivalOtherFee());
@@ -415,6 +414,9 @@ public class TripUnloadService {
             totalFreight = totalFreight.add(freight);
             totalValidFreight = totalValidFreight.add(validFreight);
             totalGross = totalGross.add(gross);
+            totalArrivalTransport = totalArrivalTransport.add(arrivalTransport);
+            totalArrivalUnload = totalArrivalUnload.add(nvl(dest.getArrivalUnloadFee()));
+            totalArrivalOther = totalArrivalOther.add(nvl(dest.getArrivalOtherFee()));
         }
 
         rows.sort(listComparator(q.getSortBy(), "desc".equalsIgnoreCase(q.getSortOrder())));
@@ -437,6 +439,9 @@ public class TripUnloadService {
         summary.setTotalFreight(totalFreight);
         summary.setTotalValidFreight(totalValidFreight);
         summary.setGrossProfit(totalGross);
+        summary.setArrivalTransportFee(totalArrivalTransport);
+        summary.setArrivalUnloadFee(totalArrivalUnload);
+        summary.setArrivalOtherFee(totalArrivalOther);
         vo.setSummary(summary);
         return vo;
     }
@@ -581,9 +586,6 @@ public class TripUnloadService {
                 && !q.getVehicleType().trim().equals(row.getVehicleType())) {
             return false;
         }
-        if (q.getAllocMethod() != null && !Objects.equals(q.getAllocMethod(), row.getAllocMethod())) {
-            return false;
-        }
         if (StringUtils.hasText(q.getKeyword())) {
             String text = q.getKeyword().trim().toLowerCase();
             boolean match = contains(row.getTripNo(), text) || contains(row.getTripName(), text)
@@ -611,12 +613,6 @@ public class TripUnloadService {
                 && inRange(row.getTotalFreight(), q.getTotalFreightMin(), q.getTotalFreightMax())
                 && inRange(row.getTotalValidFreight(), q.getTotalValidFreightMin(), q.getTotalValidFreightMax())
                 && inRange(row.getGrossProfit(), q.getGrossProfitMin(), q.getGrossProfitMax())
-                && inRange(row.getTotalPrepaidFreight(), q.getTotalPrepaidFreightMin(), q.getTotalPrepaidFreightMax())
-                && inRange(row.getTotalCollectFreight(), q.getTotalCollectFreightMin(), q.getTotalCollectFreightMax())
-                && inRange(row.getTotalReturnFreight(), q.getTotalReturnFreightMin(), q.getTotalReturnFreightMax())
-                && inRange(row.getTotalMonthlyFreight(), q.getTotalMonthlyFreightMin(), q.getTotalMonthlyFreightMax())
-                && inRange(row.getVehicleLoad(), q.getVehicleLoadMin(), q.getVehicleLoadMax())
-                && inRange(row.getVehicleVolume(), q.getVehicleVolumeMin(), q.getVehicleVolumeMax())
                 && inRange(row.getArrivalTransportFee(), q.getArrivalTransportFeeMin(), q.getArrivalTransportFeeMax())
                 && inRange(row.getArrivalUnloadFee(), q.getArrivalUnloadFeeMin(), q.getArrivalUnloadFeeMax())
                 && inRange(row.getArrivalOtherFee(), q.getArrivalOtherFeeMin(), q.getArrivalOtherFeeMax());

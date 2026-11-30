@@ -117,30 +117,6 @@ public class UnloadListQuery {
 
     private BigDecimal grossProfitMax;
 
-    private BigDecimal totalPrepaidFreightMin;
-
-    private BigDecimal totalPrepaidFreightMax;
-
-    private BigDecimal totalCollectFreightMin;
-
-    private BigDecimal totalCollectFreightMax;
-
-    private BigDecimal totalReturnFreightMin;
-
-    private BigDecimal totalReturnFreightMax;
-
-    private BigDecimal totalMonthlyFreightMin;
-
-    private BigDecimal totalMonthlyFreightMax;
-
-    private BigDecimal vehicleLoadMin;
-
-    private BigDecimal vehicleLoadMax;
-
-    private BigDecimal vehicleVolumeMin;
-
-    private BigDecimal vehicleVolumeMax;
-
     private BigDecimal arrivalTransportFeeMin;
 
     private BigDecimal arrivalTransportFeeMax;
@@ -152,8 +128,6 @@ public class UnloadListQuery {
     private BigDecimal arrivalOtherFeeMin;
 
     private BigDecimal arrivalOtherFeeMax;
-
-    private Integer allocMethod;
 
     private String arriveByName;
 
@@ -225,25 +199,12 @@ public class UnloadListQuery {
                 case "totalValidFreightMax" -> query.setTotalValidFreightMax(parseDecimal(text));
                 case "grossProfitMin" -> query.setGrossProfitMin(parseDecimal(text));
                 case "grossProfitMax" -> query.setGrossProfitMax(parseDecimal(text));
-                case "totalPrepaidFreightMin" -> query.setTotalPrepaidFreightMin(parseDecimal(text));
-                case "totalPrepaidFreightMax" -> query.setTotalPrepaidFreightMax(parseDecimal(text));
-                case "totalCollectFreightMin" -> query.setTotalCollectFreightMin(parseDecimal(text));
-                case "totalCollectFreightMax" -> query.setTotalCollectFreightMax(parseDecimal(text));
-                case "totalReturnFreightMin" -> query.setTotalReturnFreightMin(parseDecimal(text));
-                case "totalReturnFreightMax" -> query.setTotalReturnFreightMax(parseDecimal(text));
-                case "totalMonthlyFreightMin" -> query.setTotalMonthlyFreightMin(parseDecimal(text));
-                case "totalMonthlyFreightMax" -> query.setTotalMonthlyFreightMax(parseDecimal(text));
-                case "vehicleLoadMin" -> query.setVehicleLoadMin(parseDecimal(text));
-                case "vehicleLoadMax" -> query.setVehicleLoadMax(parseDecimal(text));
-                case "vehicleVolumeMin" -> query.setVehicleVolumeMin(parseDecimal(text));
-                case "vehicleVolumeMax" -> query.setVehicleVolumeMax(parseDecimal(text));
                 case "arrivalTransportFeeMin" -> query.setArrivalTransportFeeMin(parseDecimal(text));
                 case "arrivalTransportFeeMax" -> query.setArrivalTransportFeeMax(parseDecimal(text));
                 case "arrivalUnloadFeeMin" -> query.setArrivalUnloadFeeMin(parseDecimal(text));
                 case "arrivalUnloadFeeMax" -> query.setArrivalUnloadFeeMax(parseDecimal(text));
                 case "arrivalOtherFeeMin" -> query.setArrivalOtherFeeMin(parseDecimal(text));
                 case "arrivalOtherFeeMax" -> query.setArrivalOtherFeeMax(parseDecimal(text));
-                case "allocMethod" -> query.setAllocMethod(parseInteger(text));
                 case "arriveByName" -> query.setArriveByName(text);
                 case "unloadByName" -> query.setUnloadByName(text);
                 case "closeReason" -> query.setCloseReason(text);
@@ -294,14 +255,6 @@ public class UnloadListQuery {
     private static BigDecimal parseDecimal(String value) {
         try {
             return new BigDecimal(value);
-        } catch (Exception ex) {
-            return null;
-        }
-    }
-
-    private static Integer parseInteger(String value) {
-        try {
-            return Integer.parseInt(value);
         } catch (Exception ex) {
             return null;
         }
