@@ -334,7 +334,7 @@ public class TripUnloadService {
             row.setDestDeptId(dest.getDestDeptId());
             row.setDestDeptName(dest.getDestDeptName());
             row.setSubStatus(sub);
-            row.setSubStatusName(subStatusName(sub));
+            row.setSubStatusName(TripEnums.SubStatus.name(sub));
             row.setArriveTime(dest.getArriveTime());
             row.setUnloadTime(dest.getUnloadTime());
             row.setUnitCount(destUnits.size());
@@ -417,19 +417,6 @@ public class TripUnloadService {
             return "—";
         }
         return code == 2 ? "外转" : "直达";
-    }
-
-    private String subStatusName(Integer status) {
-        if (status == null) {
-            return "未知";
-        }
-        return switch (status) {
-            case TripEnums.SubStatus.PENDING -> "待发车";
-            case TripEnums.SubStatus.IN_TRANSIT -> "在途";
-            case TripEnums.SubStatus.ARRIVED -> "已到站";
-            case TripEnums.SubStatus.UNLOADED -> "完成卸车";
-            default -> "未知";
-        };
     }
 
     /* ---------------- #34 到站 ---------------- */

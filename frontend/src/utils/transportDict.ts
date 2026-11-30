@@ -40,6 +40,35 @@ export function tripStatusTagType(
   return 'primary'
 }
 
+/** 子车次状态 → 主车次状态的同口径码值 */
+const SUB_TO_TRIP_STATUS: Record<number, number> = {
+  10: 10, // 车次计划
+  20: 30, // 车辆在途
+  30: 50, // 车辆到站
+  40: 60 // 完成卸车
+}
+
+/** 子车次状态下拉：文案直接复用主车次状态字典 */
+export const SUB_STATUS_OPTIONS: TripDictOption[] = Object.entries(SUB_TO_TRIP_STATUS).map(
+  ([value, tripStatus]) => ({
+    value: Number(value),
+    label: tripStatusText(tripStatus)
+  })
+)
+
+export function subStatusText(value?: number | null): string {
+  if (value === undefined || value === null) return '—'
+  const tripStatus = SUB_TO_TRIP_STATUS[value]
+  return tripStatus === undefined ? '—' : tripStatusText(tripStatus)
+}
+
+export function subStatusTagType(
+  value?: number | null
+): 'primary' | 'success' | 'info' | 'warning' | 'danger' {
+  if (value === undefined || value === null) return 'info'
+  return tripStatusTagType(SUB_TO_TRIP_STATUS[value] ?? value)
+}
+
 export function tripCategoryText(value?: number | null): string {
   return TRIP_CATEGORY_OPTIONS.find((item) => item.value === value)?.label ?? '—'
 }

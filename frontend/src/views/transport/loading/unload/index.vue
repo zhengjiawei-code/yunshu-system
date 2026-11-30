@@ -7,7 +7,7 @@
         <status-tag
           v-if="pageData"
           :type="subStatusTagType(pageData.dest.subStatus)"
-          :text="destStatusText(pageData.dest.subStatus)"
+          :text="subStatusText(pageData.dest.subStatus)"
         />
         <span v-if="isReadonly" class="readonly-tag">只读查看</span>
       </div>
@@ -17,7 +17,7 @@
           <span class="trip-no mono">{{ pageData.dest.subTripNo || '—' }}</span>
           <status-tag
             :type="subStatusTagType(pageData.dest.subStatus)"
-            :text="destStatusText(pageData.dest.subStatus)"
+            :text="subStatusText(pageData.dest.subStatus)"
           />
           <span class="info-kv">车次名称 <b>{{ pageData.trip.tripName || '—' }}</b></span>
           <span class="info-kv">到车时间 <b>{{ formatDateTime(pageData.dest.arriveTime) }}</b></span>
@@ -331,6 +331,7 @@ import { useColumnConfig } from '@/composables/useColumnConfig'
 import { getUnloadPage, previewArrivalFees, saveArrivalFees } from '@/api/transport'
 import type { ArrivalFeeResult, UnloadRecord, UnloadPage } from '@/types/transport'
 import { formatDateTime, formatMoney, formatQuantity, statusTagType, statusText } from '@/utils/operationDict'
+import { subStatusTagType, subStatusText } from '@/utils/transportDict'
 import UnloadConfirmDialog from './components/UnloadConfirmDialog.vue'
 import CancelUnloadDialog from './components/CancelUnloadDialog.vue'
 
@@ -440,20 +441,6 @@ const emptyText = computed(() => {
   }
   return tab.value === 'done' ? '暂无已卸车运单' : '暂无未卸车运单'
 })
-
-function destStatusText(value?: number): string {
-  if (value === 40) return '完成卸车'
-  if (value === 30) return '已到站'
-  if (value === 20) return '在途'
-  return '待发车'
-}
-
-function subStatusTagType(value?: number): 'primary' | 'success' | 'info' | 'warning' | 'danger' {
-  if (value === 40) return 'success'
-  if (value === 30) return 'primary'
-  if (value === 20) return 'warning'
-  return 'info'
-}
 
 function feeText(value?: number, valid?: boolean): string {
   if (value === undefined || value === null) return '未录入'

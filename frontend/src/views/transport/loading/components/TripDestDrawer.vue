@@ -107,6 +107,7 @@ import StatusTag from '@/components/base/StatusTag.vue'
 import { addTripDest, deleteTripDest, getTripOptions, updateTripDest } from '@/api/transport'
 import type { TripDest, TripRecord } from '@/types/transport'
 import { formatDateTime, formatQuantity } from '@/utils/operationDict'
+import { subStatusTagType, subStatusText } from '@/utils/transportDict'
 
 const props = defineProps<{
   modelValue: boolean
@@ -131,28 +132,6 @@ const editing = ref<TripDest | null>(null)
 const editPlanArrive = ref('')
 
 const usedDeptIds = computed(() => new Set(props.dests.map((item) => item.destDeptId)))
-
-function subStatusText(value?: number | null): string {
-  switch (value) {
-    case 10:
-      return '待发车'
-    case 20:
-      return '在途'
-    case 30:
-      return '已到站'
-    case 40:
-      return '已卸车'
-    default:
-      return '—'
-  }
-}
-
-function subStatusTagType(value?: number | null): 'primary' | 'success' | 'info' | 'warning' {
-  if (value === 30) return 'warning'
-  if (value === 40) return 'success'
-  if (value === 20) return 'primary'
-  return 'info'
-}
 
 async function loadDeptOptions() {
   if (deptOptions.value.length) return

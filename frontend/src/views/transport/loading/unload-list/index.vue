@@ -57,7 +57,7 @@
       <div class="action-bar">
         <div class="action-left">
           <span class="action-hint">
-            未发车车次只能查看只读作业页；已发车未到站点「卸车」先确认到站；取消卸车在作业页「已卸车」Tab 内操作
+            未发车车次只能查看只读作业页；已发车未到站先点「到站」；卸车/取消卸车统一在作业页内操作
           </span>
         </div>
         <div class="action-right">
@@ -124,10 +124,10 @@
           <el-table-column label="重量(kg)" prop="weight" min-width="104" align="right">
             <template #default="{ row }">{{ formatQuantity(row.weight) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="180" fixed="right" align="center">
+          <el-table-column label="操作" width="150" fixed="right" align="center">
             <template #default="{ row }">
               <div class="row-actions">
-                <el-button link type="primary" size="small" @click="openWork(row, true)">查看</el-button>
+                <el-button link type="primary" size="small" @click="openWork(row)">查看</el-button>
                 <el-button
                   v-if="row.canArrive"
                   link
@@ -136,15 +136,6 @@
                   @click="openArrive(row)"
                 >
                   到站
-                </el-button>
-                <el-button
-                  v-if="row.canUnload"
-                  link
-                  type="primary"
-                  size="small"
-                  @click="handleUnload(row)"
-                >
-                  卸车
                 </el-button>
                 <el-button
                   v-if="row.canCancelArrive"
@@ -180,17 +171,11 @@ import StatusTag from '@/components/base/StatusTag.vue'
 import { getTripOptions, getUnloadList } from '@/api/transport'
 import type { UnloadListRow } from '@/types/transport'
 import { formatDateTime, formatQuantity } from '@/utils/operationDict'
+import { SUB_STATUS_OPTIONS, subStatusTagType, subStatusText } from '@/utils/transportDict'
 import ArriveConfirmDialog from './components/ArriveConfirmDialog.vue'
 import CancelArriveDialog from './components/CancelArriveDialog.vue'
 
 defineOptions({ name: 'TransportUnloadList' })
-
-const SUB_STATUS_OPTIONS = [
-  { value: 10, label: '待发车' },
-  { value: 20, label: '在途' },
-  { value: 30, label: '已到站' },
-  { value: 40, label: '完成卸车' }
-]
 
 const router = useRouter()
 const loading = ref(false)
@@ -222,19 +207,7 @@ const cancelArrive = reactive<{ visible: boolean; row: UnloadListRow | null }>({
   visible: false,
   row: null
 })
-/** 从列表点「卸车」但未到站：到站确认后直接进入作业页 */
-const pendingUnload = ref<UnloadListRow | null>(null)
 
-function subStatusText(value?: number): string {
-  return SUB_STATUS_OPTIONS.find((item) => item.value === value)?.label ?? '—'
-}
-
-function subStatusTagType(value?: number): 'primary' | 'success' | 'info' | 'warning' | 'danger' {
-  if (value === 40) return 'success'
-  if (value === 30) return 'primary'
-  if (value === 20) return 'warning'
-  return 'info'
-}
 
 function indexMethod(index: number): number {
   return (page.value - 1) * pageSize.value + index + 1
@@ -308,47 +281,26 @@ function goTripDetail(row: UnloadListRow) {
   router.push({ path: '/transport/loading/detail', query: { id: row.tripId } })
 }
 
-function openWork(row: UnloadListRow, readonly: boolean) {
+function openWork(row: UnloadListRow) {
   router.push({
     path: '/transport/loading/unload',
-    query: {
-      tripId: row.tripId,
-      destId: row.destId,
-      ...(readonly ? { readonly: '1' } : {})
-    }
+    query: { tripId: row.tripId, destId: row.destId }
   })
 }
 
 function openArrive(row: UnloadListRow) {
-  pendingUnload.value = null
   arrive.row = row
   arrive.visible = true
 }
 
 function onArriveDone() {
-  const target = pendingUnload.value
-  pendingUnload.value = null
   ElMessage.success('已确认到站')
-  if (target) {
-    openWork(target, false)
-    return
-  }
   loadPage()
 }
 
 function openCancelArrive(row: UnloadListRow) {
   cancelArrive.row = row
   cancelArrive.visible = true
-}
-
-function handleUnload(row: UnloadListRow) {
-  if (row.subStatus < 30) {
-    pendingUnload.value = row
-    arrive.row = row
-    arrive.visible = true
-    return
-  }
-  openWork(row, false)
 }
 
 onMounted(async () => {

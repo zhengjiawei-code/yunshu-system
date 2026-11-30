@@ -39,7 +39,7 @@ public final class TripEnums {
         }
     }
 
-    /** 子车次状态 */
+    /** 子车次状态：展示文案复用主车次状态字典，避免两套叫法 */
     public static final class SubStatus {
         public static final int PENDING = 10;
         public static final int IN_TRANSIT = 20;
@@ -47,6 +47,19 @@ public final class TripEnums {
         public static final int UNLOADED = 40;
 
         private SubStatus() {
+        }
+
+        public static String name(Integer status) {
+            if (status == null) {
+                return "未知";
+            }
+            return switch (status) {
+                case PENDING -> TripStatus.name(TripStatus.PLAN);
+                case IN_TRANSIT -> TripStatus.name(TripStatus.IN_TRANSIT);
+                case ARRIVED -> TripStatus.name(TripStatus.ARRIVED);
+                case UNLOADED -> TripStatus.name(TripStatus.UNLOADED);
+                default -> "未知";
+            };
         }
     }
 
