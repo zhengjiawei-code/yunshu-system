@@ -1,5 +1,5 @@
 <template>
-  <el-popover placement="bottom-end" :width="panelWidth" trigger="click">
+  <el-popover v-model:visible="panelVisible" placement="bottom-end" :width="panelWidth" trigger="click">
     <template #reference>
       <el-button
         ref="triggerRef"
@@ -29,12 +29,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Setting } from '@element-plus/icons-vue'
 import type { ColumnDef, ColumnItemState } from '@/composables/useColumnConfig'
+import { onColumnConfigSaveResult } from '@/composables/useColumnConfig'
 import ColumnSetting from './ColumnSetting.vue'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     schema: ColumnDef[]
     states: ColumnItemState[]
@@ -63,6 +64,24 @@ function onResize() {
 onMounted(() => window.addEventListener('resize', onResize))
 onBeforeUnmount(() => window.removeEventListener('resize', onResize))
 const panelWidth = computed(() => Math.min(720, viewportWidth.value - 32))
+
+/**
+ * 保存成功自动收起面板：订阅本页列设置实例的保存结果。
+ * 保存失败时保持打开，由接口层给出错误提示，方便用户继续调整。
+ */
+const panelVisible = ref(false)
+let offSaveResult: (() => void) | null = null
+watch(
+  () => props.states,
+  (states) => {
+    offSaveResult?.()
+    offSaveResult = states ? onColumnConfigSaveResult(states, (ok) => {
+      if (ok) panelVisible.value = false
+    }) : null
+  },
+  { immediate: true }
+)
+onBeforeUnmount(() => offSaveResult?.())
 </script>
 
 <style scoped>
