@@ -10,7 +10,7 @@
           @click="openTag(tag)"
         >
           <span class="tag-title">{{ tag.title }}</span>
-          <el-icon v-if="!tag.affix" class="tag-close" @click.stop="closeTag(tag)">
+          <el-icon class="tag-close" @click.stop="closeTag(tag)">
             <Close />
           </el-icon>
         </div>
