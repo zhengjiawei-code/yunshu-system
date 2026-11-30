@@ -1,7 +1,7 @@
 <template>
   <el-table
     ref="tableRef"
-    :key="columnSignature"
+    :key="tableKey"
     v-bind="passAttrs"
     @header-dragend="onHeaderDragend"
     @click.capture="onCellCopyClick"
@@ -173,11 +173,46 @@ const props = withDefaults(
 )
 
 /**
- * el-table 的列顺序由列注册顺序决定，仅调整 vnode 顺序不会重排；
- * 顺序变化时整体重建 el-table，确保列按新顺序注册（列宽会按持久化值重新应用）。
+ * el-table 的列顺序由列注册顺序决定，仅调整 vnode 顺序不会重排。
+ * 因此只在「列注册顺序真的需要变化」时重建 el-table：
+ * - 纯隐藏（新可见序列是旧序列的子序列）：卸载列即可，无需重建整表；
+ * - 新增可见列（含重新勾回）或拖动排序：必须重建，保证注册顺序正确；
+ * - 列是否可排序变化：沿用重建，避免表头排序态与列对象不同步。
+ * 这样可以避免最频繁的「取消勾选」也付出整表销毁/重建的代价。
  */
-const columnSignature = computed(
-  () => `${(props.columnOrder || []).join('|')}#${JSON.stringify(props.columnSortable || {})}`
+const tableKey = ref(0)
+const mountedOrder = ref<string[]>([...(props.columnOrder || [])])
+const mountedSortable = ref(JSON.stringify(props.columnSortable || {}))
+
+/** next 是否为 prev 的子序列（即只发生了隐藏，没有新增与换位） */
+function isSubsequence(prev: string[], next: string[]): boolean {
+  let i = 0
+  for (const key of prev) {
+    if (i < next.length && key === next[i]) i++
+  }
+  return i === next.length
+}
+
+watch(
+  () => [props.columnOrder || [], props.columnSortable || {}] as const,
+  ([order, sortable]) => {
+    const nextOrder = [...order]
+    const nextSortable = JSON.stringify(sortable)
+    const sortableChanged = nextSortable !== mountedSortable.value
+    const pureHide = isSubsequence(mountedOrder.value, nextOrder)
+    mountedOrder.value = nextOrder
+    mountedSortable.value = nextSortable
+    if (sortableChanged || !pureHide) {
+      tableKey.value += 1
+      return
+    }
+    // 纯隐藏：表格已就地卸载该列，只需把缓存列宽与复制按钮补齐
+    nextTick(() => {
+      applyAutoWidth(true)
+      refreshCellCopy()
+    })
+  },
+  { flush: 'pre' }
 )
 
 const MIN_COLUMN_WIDTH = 80
@@ -299,6 +334,12 @@ const passAttrs = computed(() => {
 const decl = new Map<string, { width?: number | string; minWidth?: number | string }>()
 /** 用户手动调整过的列宽 */
 const userWidths = ref<Record<string, number>>(loadWidths())
+/**
+ * 自适应列宽缓存：键为列 key。
+ * 列显隐/排序只是改变可见集合与注册顺序，单元格内容没变，列宽无需重新测量 DOM；
+ * 重建表格后直接复用缓存，避免每次列操作都重排一遍整表。
+ */
+const widthCache = new Map<string, { width?: number; minWidth?: number }>()
 let frame = 0
 let applying = false
 
@@ -349,7 +390,7 @@ function cellContentWidth(el: HTMLElement, font: string, chrome: number) {
   return measureTextWidth(el.textContent || '', font)
 }
 
-function applyAutoWidth() {
+function applyAutoWidth(useCache = false) {
   if (!props.autoWidth || applying) return
   const root = tableRef.value?.$el as HTMLElement | undefined
   const cols = leafColumns()
@@ -399,6 +440,13 @@ function applyAutoWidth() {
     // 页面显式声明 width 的列（排序、状态、操作等）不参与自适应
     if (origin.width !== undefined && origin.width !== null && origin.width !== '') return
 
+    // 列操作（显隐/排序）后复用上次测量结果；内容没变就不必再逐格量 DOM
+    const cached = widthCache.get(key)
+    if (useCache && cached) {
+      targets.push({ col, key, ...cached })
+      return
+    }
+
     let maxText = 0
     bodyRows.forEach((tr) => {
       const cell = (tr as HTMLElement).children[index]?.querySelector('.cell') as HTMLElement | null
@@ -406,20 +454,22 @@ function applyAutoWidth() {
       maxText = Math.max(maxText, cellContentWidth(cell, cellFont, cellChrome))
     })
 
+    const computedWidth = calcAutoColWidth({
+      label: col.label || '',
+      font: cellFont,
+      maxTextWidth: maxText,
+      // 表头含筛选控件的列不能用 DOM 宽度（输入框 100% 宽会形成回环），统一按字段名测量
+      headerContentWidth: 0,
+      pad,
+      headerPad,
+      floor: Number(origin.minWidth) || 0,
+      max: props.autoWidthMax
+    })
+    widthCache.set(key, computedWidth)
     targets.push({
       col,
       key,
-      ...calcAutoColWidth({
-        label: col.label || '',
-        font: cellFont,
-        maxTextWidth: maxText,
-        // 表头含筛选控件的列不能用 DOM 宽度（输入框 100% 宽会形成回环），统一按字段名测量
-        headerContentWidth: 0,
-        pad,
-        headerPad,
-        floor: Number(origin.minWidth) || 0,
-        max: props.autoWidthMax
-      })
+      ...computedWidth
     })
   })
 
@@ -480,6 +530,7 @@ function onHeaderDragend(newWidth: number, _oldWidth: number, column: any) {
 /** 恢复默认列宽：清空用户宽度，所有列重新参与自适应（列设置恢复默认时调用） */
 function resetColumnWidths() {
   userWidths.value = {}
+  widthCache.clear()
   persistWidths()
   nextTick(() => {
     applyAutoWidth()
@@ -539,6 +590,10 @@ function isCopyableColumn(col: any): boolean {
 
 /** 复制文本：单元格展示文本，剔除复制按钮与「母」标记 */
 function copyTextOf(cell: HTMLElement): string {
+  // 绝大多数单元格没有装饰标记，直接取文本，避免每格 cloneNode 的开销
+  if (!cell.querySelector('.parent-badge') && !cell.querySelector(`.${COPY_BTN_CLASS}`)) {
+    return (cell.textContent || '').replace(/\s+/g, ' ').trim()
+  }
   const clone = cell.cloneNode(true) as HTMLElement
   clone.querySelectorAll(`.${COPY_BTN_CLASS}, .parent-badge`).forEach((el) => el.remove())
   return (clone.textContent || '').replace(/\s+/g, ' ').trim()
@@ -640,7 +695,8 @@ function observeCellCopy() {
 function refreshCellCopy() {
   nextTick(() => {
     observeCellCopy()
-    scheduleCellCopy()
+    // 在浏览器绘制前同步补齐，避免表格重建后再多刷一帧
+    fillCellCopyButtons()
   })
 }
 
@@ -663,7 +719,10 @@ onMounted(() => {
   document.addEventListener('click', clearHighlightIfBlank)
   rowHighlightInstances.add(clearOwnHighlight)
   // 字体加载完成后中英文宽度会变化，需重新测量
-  document.fonts?.ready?.then(() => schedule())
+  document.fonts?.ready?.then(() => {
+    widthCache.clear()
+    schedule()
+  })
 })
 
 onActivated(() => {
@@ -686,16 +745,28 @@ onBeforeUnmount(() => {
 watch(
   () => attrs.data,
   () => {
+    // 数据变化后单元格内容可能改变，列宽缓存失效
+    widthCache.clear()
     nextTick(schedule)
     refreshCellCopy()
   }
 )
 
+watch(tableKey, () => {
+  // 重建后列对象是新的：直接套用缓存列宽，再补齐复制按钮，避免多刷一帧
+  nextTick(() => {
+    applyAutoWidth(true)
+    refreshCellCopy()
+  })
+})
+
 watch(
   () => leafColumns().length,
   () => {
-    nextTick(schedule)
-    refreshCellCopy()
+    nextTick(() => {
+      applyAutoWidth(true)
+      refreshCellCopy()
+    })
   }
 )
 
