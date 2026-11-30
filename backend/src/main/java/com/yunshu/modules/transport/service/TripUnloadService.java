@@ -286,6 +286,10 @@ public class TripUnloadService {
             if (trip == null || !Objects.equals(trip.getDeleted(), 0)) {
                 continue;
             }
+            // 到站卸车只承接已进入装车配载（20）及之后的车次，车次计划（10）不出现
+            if (trip.getTripStatus() == null || trip.getTripStatus() < TripEnums.TripStatus.LOADING) {
+                continue;
+            }
             if (!org.hq() && !managed.contains(trip.getDeptId())) {
                 continue;
             }

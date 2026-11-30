@@ -26,7 +26,7 @@
             @change="handleQuery"
           >
             <el-option
-              v-for="item in SUB_STATUS_OPTIONS"
+              v-for="item in subStatusOptions"
               :key="item.value"
               :label="item.label"
               :value="item.value"
@@ -240,6 +240,10 @@ interface UnloadColumn extends ColumnDef {
 
 const router = useRouter()
 
+/** 到站卸车只显示装车配载（20）及之后的车次，下拉同步去掉「车次计划（10）」 */
+const subStatusOptions = SUB_STATUS_OPTIONS.filter((item) => item.value > 10)
+const tripStatusOptions = TRIP_STATUS_OPTIONS.filter((item) => item.value > 10)
+
 /** 后端支持排序的字段（TripUnloadService#listComparator） */
 const SORTABLE_PROPS = new Set([
   'tripNo',
@@ -273,7 +277,7 @@ const SORTABLE_PROPS = new Set([
 const schema = reactive<UnloadColumn[]>([
   { key: 'tripNo', label: '车次号', prop: 'tripNo', minWidth: 150, kind: 'link', filterType: 'text', filterMode: 'multi', locked: true },
   { key: 'subTripNo', label: '子车次号', prop: 'subTripNo', minWidth: 160, kind: 'text', filterType: 'text', filterMode: 'multi', locked: true },
-  { key: 'subStatus', label: '子车次状态', prop: 'subStatus', minWidth: 110, kind: 'subStatus', filterType: 'select', selectMultiple: true, filterOptions: SUB_STATUS_OPTIONS },
+  { key: 'subStatus', label: '子车次状态', prop: 'subStatus', minWidth: 110, kind: 'subStatus', filterType: 'select', selectMultiple: true, filterOptions: subStatusOptions },
   { key: 'tripName', label: '车次名称', prop: 'tripName', minWidth: 140, kind: 'text', filterType: 'text' },
   { key: 'originDeptName', label: '始发网点', prop: 'originDeptName', minWidth: 130, kind: 'text', filterType: 'select' },
   { key: 'destDeptName', label: '目的网点', prop: 'destDeptName', minWidth: 130, kind: 'text', filterType: 'select', selectMultiple: true },
@@ -292,16 +296,16 @@ const schema = reactive<UnloadColumn[]>([
   { key: 'arrivalTransportFee', label: '到站付运输费', prop: 'arrivalTransportFee', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'arrivalTransportFee' },
   { key: 'arrivalUnloadFee', label: '到站卸车费', prop: 'arrivalUnloadFee', minWidth: 110, kind: 'fee', align: 'right', filterType: 'numberrange', summaryKey: 'arrivalUnloadFee' },
   { key: 'arrivalOtherFee', label: '到站其他费', prop: 'arrivalOtherFee', minWidth: 110, kind: 'fee', align: 'right', filterType: 'numberrange', summaryKey: 'arrivalOtherFee' },
+  { key: 'totalCollectFreight', label: '到付运费', prop: 'totalCollectFreight', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'totalCollectFreight' },
   { key: 'codAmount', label: '代收款合计', prop: 'codAmount', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'codAmount' },
   { key: 'createTime', label: '创建时间', prop: 'createTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
 
   /* 隐藏列池（列设置可勾回） */
-  { key: 'tripStatus', label: '父车次状态', prop: 'tripStatus', minWidth: 110, kind: 'tripStatus', filterType: 'select', selectMultiple: true, filterOptions: TRIP_STATUS_OPTIONS, sortable: false, defaultHidden: true },
+  { key: 'tripStatus', label: '父车次状态', prop: 'tripStatus', minWidth: 110, kind: 'tripStatus', filterType: 'select', selectMultiple: true, filterOptions: tripStatusOptions, sortable: false, defaultHidden: true },
   { key: 'driverPhone', label: '司机电话', prop: 'driverPhone', minWidth: 120, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
   { key: 'unloadedCount', label: '已卸票数', prop: 'unloadedCount', minWidth: 96, kind: 'quantity', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
-  { key: 'totalCollectFreight', label: '到付运费', prop: 'totalCollectFreight', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, defaultHidden: true },
-  { key: 'arriveByName', label: '到车人', prop: 'arriveByName', minWidth: 90, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
-  { key: 'unloadByName', label: '卸车人', prop: 'unloadByName', minWidth: 90, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
+  { key: 'arriveByName', label: '到站操作员', prop: 'arriveByName', minWidth: 100, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
+  { key: 'unloadByName', label: '卸车操作员', prop: 'unloadByName', minWidth: 100, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
   { key: 'updateTime', label: '更新时间', prop: 'updateTime', minWidth: 150, kind: 'datetime', filterType: 'daterange', sortable: false, defaultHidden: true },
   { key: 'closeReason', label: '关闭原因', prop: 'closeReason', minWidth: 200, kind: 'text', filterType: 'text', sortable: false, defaultHidden: true },
   { key: 'closeTime', label: '关闭时间', prop: 'closeTime', minWidth: 150, kind: 'datetime', filterType: 'daterange', sortable: false, defaultHidden: true },
@@ -321,7 +325,15 @@ const {
   load: loadColumnConfig,
   save: saveColumnConfig,
   reset: resetColumnConfig
-} = useColumnConfig('transport.unload.list', schema)
+} = useColumnConfig('transport.unload.list', schema, {
+  // 存量配置：到付运费原在隐藏池，v6 迁移兜底改为可见，并移动到代收款合计之前
+  migrationVisibleKeys: ['totalCollectFreight'],
+  // 两步保证「到付运费」紧邻「代收款合计」之前，兼容存量顺序
+  moveAfter: {
+    totalCollectFreight: 'arrivalOtherFee',
+    codAmount: 'totalCollectFreight'
+  }
+})
 
 /** 仅后端白名单字段可排序 */
 const sortableMap = computed(() => {

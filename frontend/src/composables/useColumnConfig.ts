@@ -11,8 +11,30 @@ import {
   DEFAULT_TEXT_MATCH_MODE
 } from '@/utils/textFilter'
 
-/** 筛选控件类型：全平台统一枚举，新增类型必须同步 ColumnFilter 与规范文档 */
-export type FilterType =
+/**
+ * 列设置保存结果订阅：key 为该页面 useColumnConfig 实例的 states 数组。
+ * 列设置面板据此在「保存成功」后自动收起，失败时保留面板并展示接口错误。
+ */
+type ColumnSaveListener = (ok: boolean) => void
+const saveListeners = new WeakMap<object, Set<ColumnSaveListener>>()
+
+export function onColumnConfigSaveResult(
+  states: ColumnItemState[],
+  listener: ColumnSaveListener
+): () => void {
+  let listeners = saveListeners.get(states)
+  if (!listeners) {
+    listeners = new Set()
+    saveListeners.set(states, listeners)
+  }
+  listeners.add(listener)
+  return () => {
+    listeners!.delete(listener)
+    if (!listeners!.size) saveListeners.delete(states)
+  }
+}
+
+/** 筛选控件类型：全平台统一枚举，新增类型必须同步 ColumnFilter 与规范文档 */export type FilterType =
   | 'none'
   | 'text'
   | 'select'
@@ -88,8 +110,9 @@ export type RuntimeTextModes = Partial<Record<string, TextMatchMode>>
  *   同时为 defaultHidden 的新列落一次默认隐藏；
  * 4 页面声明 migrationHiddenKeys 的列，对存量配置做一次默认隐藏迁移（只改显隐，不动顺序/列宽/筛选）。
  * 5 页面声明 migrationFilterKeys 的列，对存量配置做一次筛选能力迁移（补齐新增表头筛选，仅改筛选类型）。
+ * 6 页面声明 migrationVisibleKeys 的列，对存量配置兜底改为可见（原隐藏列转为默认显示）。
  */
-const CONFIG_VERSION = 5
+const CONFIG_VERSION = 6
 const DATE_TYPES: FilterType[] = ['date', 'daterange']
 
 /** 一次性迁移上下文：resetFilters 仅用于 v3 之前的存量配置 */
@@ -99,6 +122,8 @@ interface MigrationContext {
   hideKeys: Set<string>
   /** 页面声明需要一次性恢复筛选能力的列 key（v5） */
   resetFilterKeys: Set<string>
+  /** 页面声明需要一次性改为可见的列 key（v6） */
+  showKeys: Set<string>
 }
 
 function isDateType(type: FilterType): boolean {
@@ -209,10 +234,12 @@ function normalizeState(
 
   return {
     key: def.key,
-    visible: migration
-      && (migration.hideKeys.has(def.key) || (migration.applyDefaultHidden && def.defaultHidden))
-      ? false
-      : saved?.visible !== false,
+    visible: migration && migration.showKeys.has(def.key)
+      ? true
+      : migration && (migration.hideKeys.has(def.key)
+        || (migration.applyDefaultHidden && def.defaultHidden))
+        ? false
+        : saved?.visible !== false,
     sortable: saved?.sortable !== false,
     filterType,
     filterMode,
@@ -226,7 +253,8 @@ function defaultState(def: ColumnDef, hideKeys = new Set<string>()): ColumnItemS
     resetFilters: true,
     applyDefaultHidden: true,
     hideKeys,
-    resetFilterKeys: new Set<string>()
+    resetFilterKeys: new Set<string>(),
+    showKeys: new Set<string>()
   })
 }
 
@@ -236,6 +264,7 @@ function defaultState(def: ColumnDef, hideKeys = new Set<string>()): ColumnItemS
  *
  * migrationHiddenKeys：v3 → v4 一次性迁移时强制隐藏的列（仅改显隐，不动顺序/列宽/筛选）。
  * migrationFilterKeys：v4 → v5 一次性迁移时恢复筛选能力的列（仅改筛选类型，不动顺序/显隐/列宽）。
+ * migrationVisibleKeys：v5 → v6 一次性迁移时改为可见的列（原隐藏列改为默认显示，仅改显隐）。
  * 只应由需要该迁移的页面显式声明，其他页面传空即可保持原状。
  */
 export function useColumnConfig(
@@ -246,6 +275,7 @@ export function useColumnConfig(
     moveAfter?: Record<string, string>
     migrationHiddenKeys?: string[]
     migrationFilterKeys?: string[]
+    migrationVisibleKeys?: string[]
   } = {}
 ) {
   const configurable = computed(() => schema.filter((item) => !item.ignored))
@@ -255,6 +285,7 @@ export function useColumnConfig(
   const moveAfter = options.moveAfter ?? {}
   const migrationHiddenKeys = new Set(options.migrationHiddenKeys ?? [])
   const migrationFilterKeys = new Set(options.migrationFilterKeys ?? [])
+  const migrationVisibleKeys = new Set(options.migrationVisibleKeys ?? [])
   const states = ref<ColumnItemState[]>(
     configurable.value.map((def) => defaultState(def, migrationHiddenKeys))
   )
@@ -267,13 +298,14 @@ export function useColumnConfig(
     const result: ColumnItemState[] = []
     const seen = new Set<string>()
     const savedVersion = saved?.version ?? 0
-    // v3 之前：筛选重置全开；v4 之前：页面声明的迁移列强制隐藏；v5 之前：页面声明的列恢复筛选能力。
-    // 只改对应项，顺序/列宽/其他显隐保持不变。
+    // v3 之前：筛选重置全开；v4 之前：页面声明的迁移列强制隐藏；v5 之前：页面声明的列恢复筛选能力；
+    // v6 之前：页面声明的列兜底改为可见。只改对应项，顺序/列宽/其他显隐保持不变。
     const migration: MigrationContext = {
       resetFilters: !saved || savedVersion < 3,
       applyDefaultHidden: !saved || savedVersion < 4,
       hideKeys: savedVersion < 4 ? migrationHiddenKeys : new Set<string>(),
-      resetFilterKeys: savedVersion < 5 ? migrationFilterKeys : new Set<string>()
+      resetFilterKeys: savedVersion < 5 ? migrationFilterKeys : new Set<string>(),
+      showKeys: savedVersion < 6 ? migrationVisibleKeys : new Set<string>()
     }
     // 先按用户保存的顺序还原；页面新增的列再追加到末尾，保证顺序配置真实生效
     for (const item of saved?.columns || []) {
@@ -350,15 +382,18 @@ export function useColumnConfig(
 
   async function save() {
     saving.value = true
+    let ok = false
     try {
       const payload: ColumnConfigPayload = { version: CONFIG_VERSION, columns: states.value }
       const result = await saveColumnConfig(pageKey, JSON.stringify(payload))
       customized.value = !!result.customized
       ElMessage.success('列设置已保存')
+      ok = true
     } catch {
       // 请求层已提示
     } finally {
       saving.value = false
+      saveListeners.get(states.value)?.forEach((listener) => listener(ok))
     }
   }
 
