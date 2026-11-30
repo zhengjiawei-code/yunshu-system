@@ -8,48 +8,10 @@
             v-model="filters.keyword"
             clearable
             class="filter-input"
-            placeholder="车次号 / 子车次号 / 名称"
+            placeholder="车次号 / 子车次号 / 车次名称 / 车牌号"
             @keyup.enter="handleQuery"
             @clear="handleQuery"
           />
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">子车次状态</span>
-          <el-select
-            v-model="filters.subStatus"
-            multiple
-            collapse-tags
-            collapse-tags-tooltip
-            clearable
-            placeholder="全部"
-            class="filter-select"
-            @change="handleQuery"
-          >
-            <el-option
-              v-for="item in subStatusOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">目的网点</span>
-          <el-select
-            v-model="filters.destDeptId"
-            filterable
-            clearable
-            placeholder="全部"
-            class="filter-select"
-            @change="handleQuery"
-          >
-            <el-option
-              v-for="item in deptOptions"
-              :key="item.id"
-              :label="item.name"
-              :value="item.id"
-            />
-          </el-select>
         </div>
         <div class="filter-actions">
           <el-button type="primary" @click="handleQuery">查询</el-button>
@@ -60,7 +22,7 @@
       <div class="action-bar">
         <div class="action-left">
           <span class="action-hint">
-            未发车车次只能查看只读作业页；已发车未到站先点「到站」；卸车/取消卸车统一在作业页内操作
+            车辆在途点「卸车」会先确认到站；取消卸车请在作业页「已卸车」Tab 内操作
           </span>
         </div>
         <div class="action-right">
@@ -160,7 +122,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="150" fixed="right" align="center">
+          <el-table-column label="操作" :width="opColumnWidth" fixed="right" align="center">
             <template #default="{ row }">
               <div class="row-actions">
                 <el-button link type="primary" size="small" @click="openWork(row)">查看</el-button>
@@ -182,6 +144,15 @@
                 >
                   取消到站
                 </el-button>
+                <el-button
+                  v-if="showUnload(row)"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="openUnload(row)"
+                >
+                  卸车
+                </el-button>
               </div>
             </template>
           </el-table-column>
@@ -195,7 +166,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
@@ -360,12 +331,8 @@ const sortState = reactive<{ sortBy?: string; sortOrder?: 'asc' | 'desc' }>({
 
 const filters = reactive<{
   keyword: string
-  subStatus: number[]
-  destDeptId: number | undefined
 }>({
-  keyword: '',
-  subStatus: [],
-  destDeptId: undefined
+  keyword: ''
 })
 
 const deptOptions = ref<Array<{ id: number; name: string }>>([])
@@ -389,6 +356,17 @@ const cancelArrive = reactive<{ visible: boolean; row: UnloadListRow | null }>({
   visible: false,
   row: null
 })
+
+/** 到站确认后的去向：列表刷新 / 直接进入卸车页 */
+const arriveIntent = ref<'list' | 'unload'>('list')
+
+/** 操作列宽度：按当前行实际按钮内容的宽度测量，避免固定 150px 裁切 */
+const opColumnWidth = ref(150)
+
+/** 车辆在途(20)、车辆到站(30) 才提供卸车入口；完成卸车(40) 不再显示 */
+function showUnload(row: UnloadListRow): boolean {
+  return row.subStatus === 20 || row.subStatus === 30
+}
 
 function filterOptionsOf(def: UnloadColumn): ColumnOption[] | undefined {
   if (def.key === 'originDeptName' || def.key === 'destDeptName') return deptColumnOptions.value
@@ -486,10 +464,8 @@ const TEXT_FILTERS: Record<string, string> = {
 
 function buildFilterParams(): Record<string, string> {
   const params: Record<string, string> = {}
-  // 顶部查询条
+  // 顶部查询条：仅关键字，覆盖车次号/子车次号/车次名称/车牌号
   if (filters.keyword.trim()) params.keyword = filters.keyword.trim()
-  if (filters.subStatus.length) params.subStatus = filters.subStatus.join(',')
-  if (filters.destDeptId) params.destDeptId = String(filters.destDeptId)
 
   // 表头文本筛选：同字段以表头为准
   Object.entries(TEXT_FILTERS).forEach(([key, param]) => {
@@ -573,6 +549,19 @@ async function loadPage() {
   } finally {
     loading.value = false
   }
+  await recalcOpColumnWidth()
+}
+
+/** 按渲染后的按钮实际宽度回写操作列宽（单元格左右 padding 12*2 + 余量 4） */
+async function recalcOpColumnWidth() {
+  await nextTick()
+  const actions = Array.from(document.querySelectorAll('.unload-table-wrap .row-actions')) as HTMLElement[]
+  if (!actions.length) {
+    opColumnWidth.value = 150
+    return
+  }
+  const contentWidth = Math.max(...actions.map((item) => item.scrollWidth))
+  opColumnWidth.value = Math.max(150, Math.ceil((contentWidth + 28) / 10) * 10)
 }
 
 function handleQuery() {
@@ -592,8 +581,6 @@ function onColumnFilterChange() {
 
 function resetFilters() {
   filters.keyword = ''
-  filters.subStatus = []
-  filters.destDeptId = undefined
   initColumnFilters()
   Object.keys(textModes).forEach((key) => delete textModes[key])
   sortState.sortBy = undefined
@@ -653,13 +640,29 @@ function openWork(row: UnloadListRow) {
   })
 }
 
-function openArrive(row: UnloadListRow) {
+function openArrive(row: UnloadListRow, intent: 'list' | 'unload' = 'list') {
+  arriveIntent.value = intent
   arrive.row = row
   arrive.visible = true
 }
 
+/** 车辆在途先确认到站，确认成功后进入卸车页；已到站直接进入 */
+function openUnload(row: UnloadListRow) {
+  if (row.subStatus === 20) {
+    openArrive(row, 'unload')
+    return
+  }
+  openWork(row)
+}
+
 function onArriveDone() {
   ElMessage.success('已确认到站')
+  const row = arrive.row
+  if (arriveIntent.value === 'unload' && row) {
+    arriveIntent.value = 'list'
+    openWork(row)
+    return
+  }
   loadPage()
 }
 
@@ -717,11 +720,7 @@ onMounted(async () => {
 }
 
 .filter-input {
-  width: 220px;
-}
-
-.filter-select {
-  width: 150px;
+  width: 260px;
 }
 
 .filter-actions {

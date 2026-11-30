@@ -589,7 +589,7 @@ public class TripUnloadService {
         if (StringUtils.hasText(q.getKeyword())) {
             String text = q.getKeyword().trim().toLowerCase();
             boolean match = contains(row.getTripNo(), text) || contains(row.getTripName(), text)
-                    || contains(row.getSubTripNo(), text);
+                    || contains(row.getSubTripNo(), text) || contains(row.getPlateNo(), text);
             if (!match) {
                 return false;
             }
