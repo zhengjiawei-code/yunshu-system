@@ -33,7 +33,10 @@ export function setupRouterGuard(router: Router) {
         return { path: to.path, query: to.query, hash: to.hash, replace: true }
       } catch (error) {
         userStore.logout()
-        ElMessage.error('获取用户权限失败，请重新登录')
+        // 请求层已识别登录失效并跳转时，不再重复提示
+        if (!(error as { __authRedirect?: boolean } | null)?.__authRedirect) {
+          ElMessage.error('获取用户权限失败，请重新登录')
+        }
         return { path: '/login', query: { redirect: to.fullPath } }
       }
     }

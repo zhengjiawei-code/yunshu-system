@@ -16,6 +16,30 @@ const service = axios.create({
   headers: { 'Content-Type': 'application/json' }
 })
 
+/** 登录态失效文案：后端在会话缺失时可能返回 401，也可能经业务异常返回 403 */
+const SESSION_INVALID_TEXT = /登录.*(失效|过期|超时)|请重新登录/
+let authRedirecting = false
+
+function isSessionInvalid(code?: number, message?: string): boolean {
+  return code === 401 || SESSION_INVALID_TEXT.test(message || '')
+}
+
+/** 清理本地登录态并直接跳登录页，避免停留在原页面只弹提示 */
+function redirectToLogin(message?: string) {
+  localStorage.removeItem('yunshu_token')
+  const notice = message || '登录已失效，请重新登录'
+  if (location.pathname === '/login') {
+    ElMessage.error(notice)
+    return
+  }
+  if (authRedirecting) return
+  authRedirecting = true
+  // 页面即将整页跳转，提示语带到登录页再展示
+  sessionStorage.setItem('yunshu_auth_notice', notice)
+  const redirect = encodeURIComponent(location.pathname + location.search + location.hash)
+  location.replace(`/login?redirect=${redirect}`)
+}
+
 function normalizeParams(params?: Record<string, unknown>) {
   if (!params) return params
   const result: Record<string, unknown> = {}
@@ -42,21 +66,25 @@ service.interceptors.response.use(
     const body = response.data as ApiResult
     // 文件流等非标准结构直接返回
     if (!body || typeof body.code === 'undefined') return response.data
-    if (body.code === 200) return body.data
+    if (body.code === 200) {
+      authRedirecting = false
+      return body.data
+    }
+    if (isSessionInvalid(body.code, body.message)) {
+      redirectToLogin(body.message)
+      return Promise.reject({ ...body, __toasted: true, __authRedirect: true })
+    }
     ElMessage.error(body.message || '请求失败')
     return Promise.reject({ ...body, __toasted: true })
   },
   (error) => {
     const status = error.response?.status
-    if (status === 401) {
-      localStorage.removeItem('yunshu_token')
-      ElMessage.error('登录已失效，请重新登录')
-      if (location.pathname !== '/login') {
-        location.href = `/login?redirect=${encodeURIComponent(location.pathname + location.search)}`
-      }
-      return Promise.reject(error)
+    const body = error.response?.data as ApiResult | undefined
+    if (isSessionInvalid(status, body?.message)) {
+      redirectToLogin(body?.message)
+      return Promise.reject({ ...body, code: status ?? 401, __toasted: true, __authRedirect: true })
     }
-    const message = error.response?.data?.message || error.message || '网络异常'
+    const message = body?.message || error.message || '网络异常'
     ElMessage.error(message)
     return Promise.reject({ code: status ?? -1, message, __toasted: true })
   }
