@@ -597,6 +597,13 @@ public class TripService {
 
     private void applyFilters(QueryWrapper<BizTrip> wrapper, TripListQuery query, List<Long> destTripIds) {
         Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
+        if (StringUtils.hasText(query.getKeyword())) {
+            String keyword = query.getKeyword().trim();
+            wrapper.and(w -> w.like("trip_no", keyword)
+                    .or().like("trip_name", keyword)
+                    .or().like("plate_no", keyword)
+                    .or().like("driver_name", keyword));
+        }
         applyText(wrapper, "trip_no", query.getTripNo(), TextFilterMode.modeOf(modes, "tripNo"));
         applyText(wrapper, "trip_name", query.getTripName(), TextFilterMode.modeOf(modes, "tripName"));
         applyText(wrapper, "plate_no", query.getPlateNo(), TextFilterMode.modeOf(modes, "plateNo"));

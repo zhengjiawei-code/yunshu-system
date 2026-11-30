@@ -3,95 +3,14 @@
     <div class="page-content">
       <div class="trip-filter-bar">
         <div class="filter-item">
-          <span class="filter-label">车次号</span>
+          <span class="filter-label">关键字</span>
           <el-input
-            v-model="filters.tripNo"
+            v-model="filters.keyword"
             clearable
-            placeholder="请输入"
+            placeholder="车次编号 / 车次名称 / 车牌号 / 司机"
             class="filter-input"
             @keyup.enter="handleQuery"
             @clear="handleQuery"
-          />
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">车次名称</span>
-          <el-input
-            v-model="filters.tripName"
-            clearable
-            placeholder="请输入"
-            class="filter-input"
-            @keyup.enter="handleQuery"
-            @clear="handleQuery"
-          />
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">车次状态</span>
-          <el-select
-            v-model="filters.status"
-            multiple
-            collapse-tags
-            collapse-tags-tooltip
-            clearable
-            placeholder="全部"
-            class="filter-select"
-            @change="handleQuery"
-          >
-            <el-option
-              v-for="item in TRIP_STATUS_OPTIONS"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">始发网点</span>
-          <el-select
-            v-model="filters.originDeptId"
-            filterable
-            clearable
-            placeholder="全部"
-            class="filter-select"
-            @change="handleQuery"
-          >
-            <el-option
-              v-for="item in deptOptions"
-              :key="item.id"
-              :label="item.name"
-              :value="item.id"
-            />
-          </el-select>
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">目的网点</span>
-          <el-select
-            v-model="filters.destDeptId"
-            filterable
-            clearable
-            placeholder="全部"
-            class="filter-select"
-            @change="handleQuery"
-          >
-            <el-option
-              v-for="item in deptOptions"
-              :key="item.id"
-              :label="item.name"
-              :value="item.id"
-            />
-          </el-select>
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">计划发车</span>
-          <el-date-picker
-            v-model="filters.planDepartRange"
-            type="daterange"
-            value-format="YYYY-MM-DD"
-            format="YYYY-MM-DD"
-            range-separator="~"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            class="filter-date"
-            @change="handleQuery"
           />
         </div>
         <div class="filter-actions">
@@ -488,20 +407,8 @@ const sortState = reactive<{ sortBy?: string; sortOrder?: 'asc' | 'desc' }>({
   sortOrder: undefined
 })
 
-const filters = reactive<{
-  tripNo: string
-  tripName: string
-  status: number[]
-  originDeptId: number | undefined
-  destDeptId: number | undefined
-  planDepartRange: string[]
-}>({
-  tripNo: '',
-  tripName: '',
-  status: [],
-  originDeptId: undefined,
-  destDeptId: undefined,
-  planDepartRange: []
+const filters = reactive<{ keyword: string }>({
+  keyword: ''
 })
 
 const deptOptions = ref<Array<{ id: number; name: string }>>([])
@@ -634,17 +541,10 @@ function applyNumberRange(params: Record<string, string>, key: string, prefix: s
 
 function buildFilterParams(): Record<string, string> {
   const params: Record<string, string> = {}
-  // 顶部查询条（保留原有快捷查询）
-  if (filters.tripNo.trim()) params.tripNo = filters.tripNo.trim()
-  if (filters.tripName.trim()) params.tripName = filters.tripName.trim()
-  if (filters.status.length) params.status = filters.status.join(',')
-  if (filters.originDeptId) params.originDeptId = String(filters.originDeptId)
-  if (filters.destDeptId) params.destDeptId = String(filters.destDeptId)
-  const [planStart, planEnd] = filters.planDepartRange || []
-  if (planStart) params.planDepartStart = planStart
-  if (planEnd) params.planDepartEnd = planEnd
+  // 顶部关键字：后端按车次编号/车次名称/车牌号/司机多字段模糊匹配
+  if (filters.keyword.trim()) params.keyword = filters.keyword.trim()
 
-  // 表头列筛选：同字段以表头为准，其余字段追加
+  // 表头列筛选
   const TEXT_FILTERS: Record<string, string> = {
     tripNo: 'tripNo',
     tripName: 'tripName',
@@ -798,12 +698,7 @@ function onColumnFilterChange() {
 }
 
 function resetFilters() {
-  filters.tripNo = ''
-  filters.tripName = ''
-  filters.status = []
-  filters.originDeptId = undefined
-  filters.destDeptId = undefined
-  filters.planDepartRange = []
+  filters.keyword = ''
   initColumnFilters()
   Object.keys(textModes).forEach((key) => delete textModes[key])
   sortState.sortBy = undefined
@@ -1087,15 +982,7 @@ onBeforeUnmount(() => {
 }
 
 .filter-input {
-  width: 150px;
-}
-
-.filter-select {
-  width: 150px;
-}
-
-.filter-date {
-  width: 250px;
+  width: 260px;
 }
 
 .filter-actions {

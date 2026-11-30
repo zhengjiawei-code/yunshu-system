@@ -25,6 +25,9 @@ public class TripListQuery {
 
     private String tripNo;
 
+    /** 顶部关键字：多字段模糊匹配 车次编号/车次名称/车牌号/司机 */
+    private String keyword;
+
     private String tripName;
 
     private List<Integer> status = new ArrayList<>();
@@ -219,6 +222,7 @@ public class TripListQuery {
                 case "sortOrder" -> query.setSortOrder(text);
                 case "filterModes" -> query.setFilterModes(text);
                 case "tripNo" -> query.setTripNo(text);
+                case "keyword" -> query.setKeyword(text);
                 case "tripName" -> query.setTripName(text);
                 case "status", "status[]" -> query.setStatus(parseInts(text));
                 case "originDeptId" -> query.setOriginDeptId(parseLong(text));
