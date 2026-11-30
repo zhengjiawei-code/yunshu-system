@@ -61,6 +61,13 @@
           <span v-else-if="!pageData.feeEditable && !(pageData.counts.all > 0)" class="fee-tag is-warn">
             无可分摊单元
           </span>
+          <span
+            v-if="feeSaveText"
+            class="fee-save-state"
+            :class="{ 'is-error': feeSaveState === 'error' }"
+          >
+            {{ feeSaveText }}
+          </span>
         </div>
         <div class="fee-row">
           <div class="fee-field">
@@ -73,7 +80,7 @@
               :step="100"
               :controls="false"
               :disabled="!feeEditable"
-              @update:model-value="scheduleFeePreview"
+              @update:model-value="onFeeChanged"
             />
           </div>
           <div class="fee-field">
@@ -86,7 +93,7 @@
               :step="100"
               :controls="false"
               :disabled="!feeEditable"
-              @update:model-value="scheduleFeePreview"
+              @update:model-value="onFeeChanged"
             />
           </div>
           <div class="fee-field">
@@ -111,16 +118,6 @@
           <div class="fee-acts">
             <el-button size="small" @click="feeDetailOpen = !feeDetailOpen">
               {{ feeDetailOpen ? '收起逐票明细' : '展开逐票明细' }}
-            </el-button>
-            <el-button
-              v-if="!isReadonly"
-              type="primary"
-              size="small"
-              :loading="feeSaving"
-              :disabled="!feeEditable"
-              @click="saveFees"
-            >
-              保存费用
             </el-button>
           </div>
         </div>
@@ -395,8 +392,11 @@ const feeDraftDestId = ref<number | null>(null)
 const feeDraft = reactive({ unloadFee: 0, otherFee: 0 })
 const feePreview = ref<ArrivalFeeResult | null>(null)
 const feeSaving = ref(false)
+const feeSaveState = ref<'idle' | 'saving' | 'saved' | 'error'>('idle')
+const feeSavedAt = ref('')
 const feeDetailOpen = ref(false)
-let feeTimer: number | undefined
+let feeAutoSaveTimer: number | undefined
+let feeAutoSavePending = false
 
 const unloadDialog = reactive<{ visible: boolean; rows: UnloadRecord[]; zero: boolean }>({
   visible: false,
@@ -514,14 +514,66 @@ function initFeeDraft(result: UnloadPage) {
   }
 }
 
-function scheduleFeePreview() {
-  if (!feeEditable.value) return
-  if (feeTimer) window.clearTimeout(feeTimer)
-  feeTimer = window.setTimeout(() => {
-    feeTimer = undefined
-    void refreshFeePreview()
-  }, 300)
+function onFeeChanged() {
+  scheduleFeeAutoSave()
 }
+
+/** 输入即自动保存：防抖 700ms，落库同时重算分摊与毛利 */
+function scheduleFeeAutoSave() {
+  if (!feeEditable.value) return
+  if (feeAutoSaveTimer) window.clearTimeout(feeAutoSaveTimer)
+  feeAutoSaveTimer = window.setTimeout(() => {
+    feeAutoSaveTimer = undefined
+    void autoSaveFees()
+  }, 700)
+}
+
+async function autoSaveFees() {
+  if (!feeEditable.value) return
+  if (feeSaving.value) {
+    // 保存进行中又改了值：标记待保存，本轮结束后再存一次，保证最后输入一定落库
+    feeAutoSavePending = true
+    return
+  }
+  feeSaving.value = true
+  feeSaveState.value = 'saving'
+  try {
+    const result = await saveArrivalFees(tripId.value, destId.value, {
+      unloadFee: Number(feeDraft.unloadFee || 0),
+      otherFee: Number(feeDraft.otherFee || 0)
+    })
+    feePreview.value = result
+    if (pageData.value) {
+      pageData.value.arrivalUnloadFee = result.unloadFee
+      pageData.value.arrivalOtherFee = result.otherFee
+      pageData.value.unloadFeeValid = result.unloadFeeValid
+      pageData.value.otherFeeValid = result.otherFeeValid
+    }
+    feeSaveState.value = 'saved'
+    feeSavedAt.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+  } catch {
+    feeSaveState.value = 'error'
+  } finally {
+    feeSaving.value = false
+    if (feeAutoSavePending) {
+      feeAutoSavePending = false
+      scheduleFeeAutoSave()
+    }
+  }
+}
+
+const feeSaveText = computed(() => {
+  switch (feeSaveState.value) {
+    case 'saving':
+      return '保存中…'
+    case 'saved':
+      return `已自动保存 ${feeSavedAt.value}`
+    case 'error':
+      return '自动保存失败，修改后重试'
+    default:
+      return ''
+  }
+})
 
 async function refreshFeePreview() {
   if (!feeEditable.value) {
@@ -535,24 +587,6 @@ async function refreshFeePreview() {
     })
   } catch {
     feePreview.value = null
-  }
-}
-
-async function saveFees() {
-  if (!feeEditable.value || feeSaving.value) return
-  feeSaving.value = true
-  try {
-    const result = await saveArrivalFees(tripId.value, destId.value, {
-      unloadFee: Number(feeDraft.unloadFee || 0),
-      otherFee: Number(feeDraft.otherFee || 0)
-    })
-    feePreview.value = result
-    await loadPage()
-    ElMessage.success('到站费用已保存，分摊与毛利已重算')
-  } catch {
-    // 请求层按响应体提示
-  } finally {
-    feeSaving.value = false
   }
 }
 
@@ -629,7 +663,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  if (feeTimer) window.clearTimeout(feeTimer)
+  if (feeAutoSaveTimer) window.clearTimeout(feeAutoSaveTimer)
 })
 </script>
 
@@ -759,6 +793,16 @@ onBeforeUnmount(() => {
 .fee-tag.is-warn {
   color: var(--color-warning);
   background: var(--color-warning-light-9, #fdf6ec);
+}
+
+.fee-save-state {
+  margin-left: auto;
+  color: var(--color-text-placeholder);
+  font-size: var(--font-size-extra-small);
+}
+
+.fee-save-state.is-error {
+  color: var(--color-danger);
 }
 
 .fee-row {
