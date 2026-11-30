@@ -45,10 +45,6 @@
           <breadcrumb />
         </div>
 
-        <div class="header__middle">
-          <tags-view />
-        </div>
-
         <div class="header__right">
           <el-button
             class="header-refresh"
@@ -105,7 +101,6 @@ import { logoutApi } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 import { useTagsStore } from '@/stores/tags'
 import SidebarItem from './components/SidebarItem.vue'
-import TagsView from './components/TagsView.vue'
 import Breadcrumb from './components/Breadcrumb.vue'
 import OrgSwitcher from './components/OrgSwitcher.vue'
 import ProfileDialog from './components/ProfileDialog.vue'
@@ -389,12 +384,8 @@ onBeforeUnmount(() => {
   max-width: 320px;
 }
 
-.header__middle {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  display: flex;
-  align-items: center;
+.header__right {
+  margin-left: auto;
 }
 
 .icon-btn {
