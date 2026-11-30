@@ -54,6 +54,17 @@
             </div>
           </el-tab-pane>
 
+          <el-tab-pane
+            v-if="detail.childCount > 0"
+            label="子单"
+            name="children"
+            lazy
+          >
+            <div class="tab-scroll">
+              <waybill-children-panel :waybill-id="idOfRoute()" />
+            </div>
+          </el-tab-pane>
+
           <el-tab-pane label="运输轨迹" name="track">
             <el-empty description="运输轨迹将在下一阶段开放" :image-size="80" />
           </el-tab-pane>
@@ -138,6 +149,7 @@ import {
   statusText
 } from '@/utils/operationDict'
 import WaybillForm, { type WaybillFormModel } from './components/WaybillForm.vue'
+import WaybillChildrenPanel from './components/WaybillChildrenPanel.vue'
 import WaybillVoidDialog from './components/WaybillVoidDialog.vue'
 
 defineOptions({ name: 'OperationWaybillDetail' })

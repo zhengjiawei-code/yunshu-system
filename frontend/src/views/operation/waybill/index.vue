@@ -153,15 +153,6 @@
                     </el-button>
                   </span>
                 </el-tooltip>
-                <el-button
-                  v-if="row.hasChildren"
-                  link
-                  type="primary"
-                  size="small"
-                  @click="openChildren(row)"
-                >
-                  子单({{ row.childCount }})
-                </el-button>
                 <el-tooltip
                   :disabled="row.status !== 900"
                   content="该运单已作废"
