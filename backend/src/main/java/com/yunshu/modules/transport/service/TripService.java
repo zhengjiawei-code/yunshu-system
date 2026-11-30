@@ -601,13 +601,16 @@ public class TripService {
         applyText(wrapper, "trip_name", query.getTripName(), TextFilterMode.modeOf(modes, "tripName"));
         applyText(wrapper, "plate_no", query.getPlateNo(), TextFilterMode.modeOf(modes, "plateNo"));
         applyText(wrapper, "driver_name", query.getDriverName(), TextFilterMode.modeOf(modes, "driverName"));
+        if (StringUtils.hasText(query.getVehicleType())) {
+            wrapper.eq("vehicle_type", query.getVehicleType().trim());
+        }
         if (query.getStatus() != null && !query.getStatus().isEmpty()) {
             wrapper.in("trip_status", query.getStatus());
         }
         if (query.getOriginDeptId() != null) {
             wrapper.eq("origin_dept_id", query.getOriginDeptId());
         }
-        if (query.getDestDeptId() != null) {
+        if (query.getDestDeptId() != null && !query.getDestDeptId().isEmpty()) {
             // 数据权限拦截器拒绝 WHERE 子查询，改为先查目的网点再按车次 ID 过滤
             if (destTripIds == null || destTripIds.isEmpty()) {
                 wrapper.eq("id", -1L);
@@ -620,15 +623,22 @@ public class TripService {
         applyRange(wrapper, "plan_arrive_time", query.getPlanArriveStart(), query.getPlanArriveEnd());
         applyRange(wrapper, "actual_arrive_time", query.getActualArriveStart(), query.getActualArriveEnd());
         applyRange(wrapper, "create_time", query.getCreateStart(), query.getCreateEnd());
+        applyNumberRange(wrapper, "total_quantity", query.getTotalQuantityMin(), query.getTotalQuantityMax());
+        applyNumberRange(wrapper, "total_weight", query.getTotalWeightMin(), query.getTotalWeightMax());
+        applyNumberRange(wrapper, "total_volume", query.getTotalVolumeMin(), query.getTotalVolumeMax());
+        applyNumberRange(wrapper, "load_rate_weight", query.getLoadRateWeightMin(), query.getLoadRateWeightMax());
+        applyNumberRange(wrapper, "total_freight", query.getTotalFreightMin(), query.getTotalFreightMax());
+        applyNumberRange(wrapper, "total_valid_freight", query.getTotalValidFreightMin(), query.getTotalValidFreightMax());
+        applyNumberRange(wrapper, "gross_profit", query.getGrossProfitMin(), query.getGrossProfitMax());
     }
 
-    private List<Long> resolveDestTripIds(Long destDeptId) {
-        if (destDeptId == null) {
+    private List<Long> resolveDestTripIds(List<Long> destDeptIds) {
+        if (destDeptIds == null || destDeptIds.isEmpty()) {
             return null;
         }
         return destMapper.selectList(Wrappers.<BizTripDest>lambdaQuery()
                         .select(BizTripDest::getTripId)
-                        .eq(BizTripDest::getDestDeptId, destDeptId)
+                        .in(BizTripDest::getDestDeptId, destDeptIds)
                         .groupBy(BizTripDest::getTripId))
                 .stream()
                 .map(BizTripDest::getTripId)
@@ -665,6 +675,15 @@ public class TripService {
         }
         if (to != null) {
             wrapper.le(column, to);
+        }
+    }
+
+    private void applyNumberRange(QueryWrapper<BizTrip> wrapper, String column, BigDecimal min, BigDecimal max) {
+        if (min != null) {
+            wrapper.ge(column, min);
+        }
+        if (max != null) {
+            wrapper.le(column, max);
         }
     }
 

@@ -220,6 +220,22 @@
             :align="def.align"
             :fixed="def.key === 'tripNo' ? 'left' : undefined"
           >
+            <template #header>
+              <div class="col-head">
+                <span class="col-head__label">{{ def.label }}</span>
+                <column-filter
+                  v-if="col(def.key).filterType !== 'none'"
+                  v-model="columnFilters[def.key]"
+                  :type="col(def.key).filterType"
+                  :filter-mode="col(def.key).filterMode"
+                  :select-multiple="col(def.key).selectMultiple ?? false"
+                  :text-mode="textModes[def.key]"
+                  :options="filterOptionsOf(def)"
+                  @update:mode="(mode: TextMatchMode) => (textModes[def.key] = mode)"
+                  @change="onColumnFilterChange"
+                />
+              </div>
+            </template>
             <template #default="{ row }">
               <status-tag
                 v-if="def.kind === 'status'"
@@ -313,8 +329,10 @@ import { Download, Tickets } from '@element-plus/icons-vue'
 import SmartTable from '@/components/base/SmartTable.vue'
 import StatusTag from '@/components/base/StatusTag.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
-import type { ColumnDef, ColumnItemState } from '@/composables/useColumnConfig'
+import ColumnFilter from '@/components/base/ColumnFilter.vue'
+import type { ColumnDef, ColumnItemState, ColumnOption } from '@/composables/useColumnConfig'
 import { useColumnConfig } from '@/composables/useColumnConfig'
+import type { TextMatchMode } from '@/utils/textFilter'
 import { createExportTask, downloadExportTask, getExportTask } from '@/api/operation'
 import { getTripDetail, getTripOptions, getTripPage } from '@/api/transport'
 import type { ExportTask } from '@/types/operation'
@@ -370,26 +388,26 @@ const SORTABLE_PROPS = new Set([
 
 /** 默认可见 20 列（6.2）；宽度仅作为自适应下限，实际列宽由 colWidth 规则计算 */
 const schema = reactive<TripColumn[]>([
-  { key: 'tripNo', label: '车次编号', prop: 'tripNo', minWidth: 150, kind: 'link', filterType: 'none', locked: true },
-  { key: 'tripStatus', label: '车次状态', prop: 'tripStatus', minWidth: 96, kind: 'status', filterType: 'none' },
-  { key: 'tripName', label: '车次名称', prop: 'tripName', minWidth: 140, kind: 'text', filterType: 'none' },
-  { key: 'originDeptName', label: '始发网点', prop: 'originDeptName', minWidth: 130, kind: 'text', filterType: 'none' },
-  { key: 'destNames', label: '目的网点', prop: 'destNames', minWidth: 200, kind: 'destNames', filterType: 'none', sortable: false },
-  { key: 'planDepartTime', label: '计划发车时间', prop: 'planDepartTime', minWidth: 150, kind: 'datetime', filterType: 'none' },
-  { key: 'departTime', label: '发车时间', prop: 'departTime', minWidth: 150, kind: 'datetime', filterType: 'none' },
-  { key: 'planArriveTime', label: '计划到站时间', prop: 'planArriveTime', minWidth: 150, kind: 'datetime', filterType: 'none' },
-  { key: 'actualArriveTime', label: '实际到站时间', prop: 'actualArriveTime', minWidth: 150, kind: 'datetime', filterType: 'none' },
-  { key: 'plateNo', label: '车牌号', prop: 'plateNo', minWidth: 110, kind: 'text', filterType: 'none' },
-  { key: 'driverName', label: '司机', prop: 'driverName', minWidth: 90, kind: 'text', filterType: 'none' },
-  { key: 'vehicleType', label: '车辆型号', prop: 'vehicleType', minWidth: 110, kind: 'text', filterType: 'none' },
-  { key: 'totalQuantity', label: '总数量', prop: 'totalQuantity', minWidth: 80, kind: 'quantity', align: 'right', filterType: 'none', sortable: false, summaryKey: 'quantity' },
-  { key: 'totalWeight', label: '总重量(kg)', prop: 'totalWeight', minWidth: 100, kind: 'quantity', align: 'right', filterType: 'none', sortable: false, summaryKey: 'weight' },
-  { key: 'totalVolume', label: '总体积(m³)', prop: 'totalVolume', minWidth: 100, kind: 'quantity', align: 'right', filterType: 'none', sortable: false, summaryKey: 'volume' },
-  { key: 'loadRate', label: '重量装载率', prop: 'loadRateWeight', minWidth: 130, kind: 'loadRate', align: 'right', filterType: 'none', sortable: false },
-  { key: 'totalFreight', label: '总运费', prop: 'totalFreight', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', summaryKey: 'totalFreight' },
-  { key: 'totalValidFreight', label: '总有效运费', prop: 'totalValidFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'none', sortable: false, summaryKey: 'totalValidFreight' },
-  { key: 'grossProfit', label: '毛利', prop: 'grossProfit', minWidth: 110, kind: 'money', align: 'right', filterType: 'none', summaryKey: 'grossProfit' },
-  { key: 'createTime', label: '创建时间', prop: 'createTime', minWidth: 150, kind: 'datetime', filterType: 'none' },
+  { key: 'tripNo', label: '车次编号', prop: 'tripNo', minWidth: 150, kind: 'link', filterType: 'text', filterMode: 'multi', locked: true },
+  { key: 'tripStatus', label: '车次状态', prop: 'tripStatus', minWidth: 96, kind: 'status', filterType: 'select', selectMultiple: true, filterOptions: TRIP_STATUS_OPTIONS },
+  { key: 'tripName', label: '车次名称', prop: 'tripName', minWidth: 140, kind: 'text', filterType: 'text' },
+  { key: 'originDeptName', label: '始发网点', prop: 'originDeptName', minWidth: 130, kind: 'text', filterType: 'select' },
+  { key: 'destNames', label: '目的网点', prop: 'destNames', minWidth: 200, kind: 'destNames', filterType: 'select', selectMultiple: true, sortable: false },
+  { key: 'planDepartTime', label: '计划发车时间', prop: 'planDepartTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
+  { key: 'departTime', label: '发车时间', prop: 'departTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
+  { key: 'planArriveTime', label: '计划到站时间', prop: 'planArriveTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
+  { key: 'actualArriveTime', label: '实际到站时间', prop: 'actualArriveTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
+  { key: 'plateNo', label: '车牌号', prop: 'plateNo', minWidth: 110, kind: 'text', filterType: 'text', filterMode: 'multi' },
+  { key: 'driverName', label: '司机', prop: 'driverName', minWidth: 90, kind: 'text', filterType: 'text' },
+  { key: 'vehicleType', label: '车辆型号', prop: 'vehicleType', minWidth: 110, kind: 'text', filterType: 'select' },
+  { key: 'totalQuantity', label: '总数量', prop: 'totalQuantity', minWidth: 80, kind: 'quantity', align: 'right', filterType: 'numberrange', sortable: false, summaryKey: 'quantity' },
+  { key: 'totalWeight', label: '总重量(kg)', prop: 'totalWeight', minWidth: 100, kind: 'quantity', align: 'right', filterType: 'numberrange', sortable: false, summaryKey: 'weight' },
+  { key: 'totalVolume', label: '总体积(m³)', prop: 'totalVolume', minWidth: 100, kind: 'quantity', align: 'right', filterType: 'numberrange', sortable: false, summaryKey: 'volume' },
+  { key: 'loadRate', label: '重量装载率', prop: 'loadRateWeight', minWidth: 130, kind: 'loadRate', align: 'right', filterType: 'numberrange', sortable: false },
+  { key: 'totalFreight', label: '总运费', prop: 'totalFreight', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'totalFreight' },
+  { key: 'totalValidFreight', label: '总有效运费', prop: 'totalValidFreight', minWidth: 120, kind: 'money', align: 'right', filterType: 'numberrange', sortable: false, summaryKey: 'totalValidFreight' },
+  { key: 'grossProfit', label: '毛利', prop: 'grossProfit', minWidth: 110, kind: 'money', align: 'right', filterType: 'numberrange', summaryKey: 'grossProfit' },
+  { key: 'createTime', label: '创建时间', prop: 'createTime', minWidth: 150, kind: 'datetime', filterType: 'daterange' },
 
   /* 隐藏列池（列设置可勾回） */
   { key: 'driverPhone', label: '司机电话', prop: 'driverPhone', minWidth: 120, kind: 'text', filterType: 'none', sortable: false, defaultHidden: true },
@@ -431,12 +449,19 @@ const {
   loading: columnLoading,
   saving: columnSaving,
   isVisible,
+  col,
+  filterModesParam,
   columnOrder,
   hiddenKeys,
   load: loadColumnConfig,
   save: saveColumnConfig,
   reset: resetColumnConfig
-} = useColumnConfig('transport.loading', schema)
+} = useColumnConfig('transport.loading', schema, {
+  // v4 → v5：此前这些列没有表头筛选（保存过 filterType=none 的存量配置），一次性恢复为设计方案默认控件
+  migrationFilterKeys: schema
+    .filter((item) => (item.filterType || 'text') !== 'none')
+    .map((item) => item.key)
+})
 
 /** 仅后端白名单字段可排序，避免列设置误开排序后静默按创建时间排序 */
 const sortableMap = computed(() => {
@@ -479,6 +504,32 @@ const filters = reactive<{
 })
 
 const deptOptions = ref<Array<{ id: number; name: string }>>([])
+const vehicleTypeOptions = ref<ColumnOption[]>([])
+
+/** 表头列筛选值：键为列 key；日期区间/数值区间/多选下拉默认空数组 */
+const columnFilters = reactive<Record<string, unknown>>({})
+const textModes = reactive<Record<string, TextMatchMode>>({})
+
+const deptColumnOptions = computed<ColumnOption[]>(() =>
+  deptOptions.value.map((item) => ({ label: item.name, value: item.id }))
+)
+
+function filterOptionsOf(def: TripColumn): ColumnOption[] | undefined {
+  if (def.key === 'originDeptName' || def.key === 'destNames') return deptColumnOptions.value
+  if (def.key === 'vehicleType') return vehicleTypeOptions.value
+  return def.filterOptions
+}
+
+function initColumnFilters() {
+  schema.forEach((item) => {
+    const type = item.filterType || 'text'
+    if (type === 'numberrange' || type === 'daterange' || (type === 'select' && item.selectMultiple)) {
+      columnFilters[item.key] = []
+    } else {
+      columnFilters[item.key] = undefined
+    }
+  })
+}
 
 /** 目的网点/子车次状态按车次懒加载并缓存，列表接口本身不返回目的网点名称 */
 interface DestInfo {
@@ -559,16 +610,80 @@ function indexMethod(index: number): number {
 
 /* ------------------------------ 查询 ------------------------------ */
 
+function textValueOf(key: string): string | undefined {
+  const value = columnFilters[key]
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+function applyDateRange(params: Record<string, string>, key: string, prefix: string) {
+  const value = columnFilters[key]
+  if (!Array.isArray(value)) return
+  const [start, end] = value as Array<string | undefined>
+  if (start) params[`${prefix}Start`] = start
+  if (end) params[`${prefix}End`] = end
+}
+
+function applyNumberRange(params: Record<string, string>, key: string, prefix: string) {
+  const value = columnFilters[key]
+  if (!Array.isArray(value)) return
+  const [min, max] = value as Array<number | undefined>
+  if (min !== undefined && min !== null) params[`${prefix}Min`] = String(min)
+  if (max !== undefined && max !== null) params[`${prefix}Max`] = String(max)
+}
+
 function buildFilterParams(): Record<string, string> {
   const params: Record<string, string> = {}
+  // 顶部查询条（保留原有快捷查询）
   if (filters.tripNo.trim()) params.tripNo = filters.tripNo.trim()
   if (filters.tripName.trim()) params.tripName = filters.tripName.trim()
   if (filters.status.length) params.status = filters.status.join(',')
   if (filters.originDeptId) params.originDeptId = String(filters.originDeptId)
   if (filters.destDeptId) params.destDeptId = String(filters.destDeptId)
-  const [start, end] = filters.planDepartRange || []
-  if (start) params.planDepartStart = start
-  if (end) params.planDepartEnd = end
+  const [planStart, planEnd] = filters.planDepartRange || []
+  if (planStart) params.planDepartStart = planStart
+  if (planEnd) params.planDepartEnd = planEnd
+
+  // 表头列筛选：同字段以表头为准，其余字段追加
+  const tripNoFilter = textValueOf('tripNo')
+  if (tripNoFilter) params.tripNo = tripNoFilter
+  const tripNameFilter = textValueOf('tripName')
+  if (tripNameFilter) params.tripName = tripNameFilter
+  const statusFilter = columnFilters.tripStatus
+  if (Array.isArray(statusFilter) && statusFilter.length) {
+    params.status = statusFilter.join(',')
+  } else if (typeof statusFilter === 'string' && statusFilter) {
+    params.status = statusFilter
+  }
+  const originFilter = columnFilters.originDeptName
+  if (originFilter !== undefined && originFilter !== null && originFilter !== '') {
+    params.originDeptId = String(originFilter)
+  }
+  const destFilter = columnFilters.destNames
+  if (Array.isArray(destFilter) && destFilter.length) params.destDeptId = destFilter.join(',')
+  const plateFilter = textValueOf('plateNo')
+  if (plateFilter) params.plateNo = plateFilter
+  const driverFilter = textValueOf('driverName')
+  if (driverFilter) params.driverName = driverFilter
+  const vehicleTypeFilter = columnFilters.vehicleType
+  if (vehicleTypeFilter !== undefined && vehicleTypeFilter !== null && vehicleTypeFilter !== '') {
+    params.vehicleType = String(vehicleTypeFilter)
+  }
+
+  applyDateRange(params, 'planDepartTime', 'planDepart')
+  applyDateRange(params, 'departTime', 'depart')
+  applyDateRange(params, 'planArriveTime', 'planArrive')
+  applyDateRange(params, 'actualArriveTime', 'actualArrive')
+  applyDateRange(params, 'createTime', 'create')
+  applyNumberRange(params, 'totalQuantity', 'totalQuantity')
+  applyNumberRange(params, 'totalWeight', 'totalWeight')
+  applyNumberRange(params, 'totalVolume', 'totalVolume')
+  applyNumberRange(params, 'loadRate', 'loadRateWeight')
+  applyNumberRange(params, 'totalFreight', 'totalFreight')
+  applyNumberRange(params, 'totalValidFreight', 'totalValidFreight')
+  applyNumberRange(params, 'grossProfit', 'grossProfit')
+
+  const modes = filterModesParam({ tripNo: 'tripNo', plateNo: 'plateNo' }, textModes)
+  if (Object.keys(modes).length) params.filterModes = JSON.stringify(modes)
   return params
 }
 
@@ -634,6 +749,12 @@ function handleQuery() {
   loadPage()
 }
 
+/** 表头列筛选变更：从第 1 页重新查询 */
+function onColumnFilterChange() {
+  page.value = 1
+  loadPage()
+}
+
 function resetFilters() {
   filters.tripNo = ''
   filters.tripName = ''
@@ -641,6 +762,8 @@ function resetFilters() {
   filters.originDeptId = undefined
   filters.destDeptId = undefined
   filters.planDepartRange = []
+  initColumnFilters()
+  Object.keys(textModes).forEach((key) => delete textModes[key])
   sortState.sortBy = undefined
   sortState.sortOrder = undefined
   tableRef.value?.getTable()?.clearSort?.()
@@ -870,6 +993,7 @@ async function downloadTask(task: ExportTask) {
 }
 
 onMounted(async () => {
+  initColumnFilters()
   await loadColumnConfig()
   try {
     const options = await getTripOptions('dept')
@@ -878,6 +1002,14 @@ onMounted(async () => {
       .map((item) => ({ id: item.id, name: item.name as string }))
   } catch {
     // 下拉失败仍可用文本筛选
+  }
+  try {
+    const options = await getTripOptions('vehicleType')
+    vehicleTypeOptions.value = options
+      .filter((item) => !!item.name)
+      .map((item) => ({ label: item.name as string, value: item.name as string }))
+  } catch {
+    // 车辆型号下拉失败不影响其他筛选
   }
   loadPage()
 })
@@ -937,8 +1069,41 @@ onBeforeUnmount(() => {
 }
 
 .trip-table :deep(.el-table__header th) {
-  height: 48px;
+  height: 61px;
   padding: 2px 0;
+}
+
+.trip-table :deep(.el-table__header th .cell) {
+  overflow: visible;
+  line-height: 1.4;
+}
+
+.col-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.col-head__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--font-weight-medium);
+}
+
+.col-head :deep(.el-date-editor) {
+  width: 100%;
+}
+
+.col-head :deep(.el-range-separator) {
+  flex: 0 0 auto;
+  padding: 0 2px;
+}
+
+.col-head :deep(.el-range-input) {
+  font-size: 12px;
 }
 
 .trip-table :deep(.el-table__body td) {

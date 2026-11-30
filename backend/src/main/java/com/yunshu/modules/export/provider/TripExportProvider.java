@@ -12,6 +12,7 @@ import com.yunshu.modules.transport.vo.TripPageVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -182,13 +183,32 @@ public class TripExportProvider implements ExportProvider {
                 case "driverName" -> query.setDriverName(value);
                 case "status", "tripStatus" -> query.setStatus(parseInts(value));
                 case "originDeptId", "originDeptName" -> query.setOriginDeptId(parseLong(value));
-                case "destDeptId", "destDeptName" -> query.setDestDeptId(parseLong(value));
+                case "destDeptId", "destDeptName" -> query.setDestDeptId(parseLongs(value));
+                case "vehicleType" -> query.setVehicleType(value);
                 case "planDepartStart" -> query.setPlanDepartStart(value);
                 case "planDepartEnd" -> query.setPlanDepartEnd(value);
                 case "departStart" -> query.setDepartStart(value);
                 case "departEnd" -> query.setDepartEnd(value);
+                case "planArriveStart" -> query.setPlanArriveStart(value);
+                case "planArriveEnd" -> query.setPlanArriveEnd(value);
+                case "actualArriveStart" -> query.setActualArriveStart(value);
+                case "actualArriveEnd" -> query.setActualArriveEnd(value);
                 case "createStart" -> query.setCreateStart(value);
                 case "createEnd" -> query.setCreateEnd(value);
+                case "totalQuantityMin" -> query.setTotalQuantityMin(parseDecimal(value));
+                case "totalQuantityMax" -> query.setTotalQuantityMax(parseDecimal(value));
+                case "totalWeightMin" -> query.setTotalWeightMin(parseDecimal(value));
+                case "totalWeightMax" -> query.setTotalWeightMax(parseDecimal(value));
+                case "totalVolumeMin" -> query.setTotalVolumeMin(parseDecimal(value));
+                case "totalVolumeMax" -> query.setTotalVolumeMax(parseDecimal(value));
+                case "loadRateWeightMin" -> query.setLoadRateWeightMin(parseDecimal(value));
+                case "loadRateWeightMax" -> query.setLoadRateWeightMax(parseDecimal(value));
+                case "totalFreightMin" -> query.setTotalFreightMin(parseDecimal(value));
+                case "totalFreightMax" -> query.setTotalFreightMax(parseDecimal(value));
+                case "totalValidFreightMin" -> query.setTotalValidFreightMin(parseDecimal(value));
+                case "totalValidFreightMax" -> query.setTotalValidFreightMax(parseDecimal(value));
+                case "grossProfitMin" -> query.setGrossProfitMin(parseDecimal(value));
+                case "grossProfitMax" -> query.setGrossProfitMax(parseDecimal(value));
                 default -> {
                     // 未知筛选键忽略，与列表口径一致
                 }
@@ -229,6 +249,31 @@ public class TripExportProvider implements ExportProvider {
         }
         try {
             return Long.parseLong(value.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static List<Long> parseLongs(String value) {
+        List<Long> result = new ArrayList<>();
+        if (value == null || value.isBlank()) {
+            return result;
+        }
+        for (String part : value.split("[,，]")) {
+            Long item = parseLong(part);
+            if (item != null) {
+                result.add(item);
+            }
+        }
+        return result;
+    }
+
+    private static BigDecimal parseDecimal(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(value.trim());
         } catch (NumberFormatException ex) {
             return null;
         }

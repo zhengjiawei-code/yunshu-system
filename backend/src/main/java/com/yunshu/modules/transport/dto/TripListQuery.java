@@ -2,6 +2,7 @@ package com.yunshu.modules.transport.dto;
 
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,11 +31,14 @@ public class TripListQuery {
 
     private Long originDeptId;
 
-    private Long destDeptId;
+    /** 目的网点可多选，逗号分隔 */
+    private List<Long> destDeptId = new ArrayList<>();
 
     private String plateNo;
 
     private String driverName;
+
+    private String vehicleType;
 
     private String planDepartStart;
 
@@ -56,6 +60,34 @@ public class TripListQuery {
 
     private String createEnd;
 
+    private BigDecimal totalQuantityMin;
+
+    private BigDecimal totalQuantityMax;
+
+    private BigDecimal totalWeightMin;
+
+    private BigDecimal totalWeightMax;
+
+    private BigDecimal totalVolumeMin;
+
+    private BigDecimal totalVolumeMax;
+
+    private BigDecimal loadRateWeightMin;
+
+    private BigDecimal loadRateWeightMax;
+
+    private BigDecimal totalFreightMin;
+
+    private BigDecimal totalFreightMax;
+
+    private BigDecimal totalValidFreightMin;
+
+    private BigDecimal totalValidFreightMax;
+
+    private BigDecimal grossProfitMin;
+
+    private BigDecimal grossProfitMax;
+
     public static TripListQuery from(Map<String, String> params) {
         TripListQuery query = new TripListQuery();
         if (params == null || params.isEmpty()) {
@@ -76,9 +108,10 @@ public class TripListQuery {
                 case "tripName" -> query.setTripName(text);
                 case "status", "status[]" -> query.setStatus(parseInts(text));
                 case "originDeptId" -> query.setOriginDeptId(parseLong(text));
-                case "destDeptId" -> query.setDestDeptId(parseLong(text));
+                case "destDeptId" -> query.setDestDeptId(parseLongs(text));
                 case "plateNo" -> query.setPlateNo(text);
                 case "driverName" -> query.setDriverName(text);
+                case "vehicleType" -> query.setVehicleType(text);
                 case "planDepartStart" -> query.setPlanDepartStart(text);
                 case "planDepartEnd" -> query.setPlanDepartEnd(text);
                 case "departStart" -> query.setDepartStart(text);
@@ -89,6 +122,20 @@ public class TripListQuery {
                 case "actualArriveEnd" -> query.setActualArriveEnd(text);
                 case "createStart" -> query.setCreateStart(text);
                 case "createEnd" -> query.setCreateEnd(text);
+                case "totalQuantityMin" -> query.setTotalQuantityMin(parseDecimal(text));
+                case "totalQuantityMax" -> query.setTotalQuantityMax(parseDecimal(text));
+                case "totalWeightMin" -> query.setTotalWeightMin(parseDecimal(text));
+                case "totalWeightMax" -> query.setTotalWeightMax(parseDecimal(text));
+                case "totalVolumeMin" -> query.setTotalVolumeMin(parseDecimal(text));
+                case "totalVolumeMax" -> query.setTotalVolumeMax(parseDecimal(text));
+                case "loadRateWeightMin" -> query.setLoadRateWeightMin(parseDecimal(text));
+                case "loadRateWeightMax" -> query.setLoadRateWeightMax(parseDecimal(text));
+                case "totalFreightMin" -> query.setTotalFreightMin(parseDecimal(text));
+                case "totalFreightMax" -> query.setTotalFreightMax(parseDecimal(text));
+                case "totalValidFreightMin" -> query.setTotalValidFreightMin(parseDecimal(text));
+                case "totalValidFreightMax" -> query.setTotalValidFreightMax(parseDecimal(text));
+                case "grossProfitMin" -> query.setGrossProfitMin(parseDecimal(text));
+                case "grossProfitMax" -> query.setGrossProfitMax(parseDecimal(text));
                 default -> {
                 }
             }
@@ -107,6 +154,33 @@ public class TripListQuery {
     private static Long parseLong(String value) {
         try {
             return Long.parseLong(value);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private static List<Long> parseLongs(String value) {
+        List<Long> result = new ArrayList<>();
+        if (value == null || value.isBlank()) {
+            return result;
+        }
+        for (String part : value.split("[,，]")) {
+            String item = part.trim();
+            if (item.isEmpty()) {
+                continue;
+            }
+            try {
+                result.add(Long.parseLong(item));
+            } catch (NumberFormatException ignored) {
+                // 非法网点 ID 忽略
+            }
+        }
+        return result;
+    }
+
+    private static BigDecimal parseDecimal(String value) {
+        try {
+            return new BigDecimal(value);
         } catch (Exception ex) {
             return null;
         }
