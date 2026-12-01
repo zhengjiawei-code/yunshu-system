@@ -37,6 +37,7 @@ import com.yunshu.modules.system.region.mapper.SysRegionMapper;
 import com.yunshu.modules.system.user.entity.SysUser;
 import com.yunshu.modules.system.user.mapper.SysUserMapper;
 import com.yunshu.modules.transport.service.TripWaybillSyncService;
+import com.yunshu.modules.transport.service.FeeLedgerService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -77,6 +78,7 @@ public class WaybillService {
     private final WaybillAmountCalculator amountCalculator;
     private final WaybillNoGenerator noGenerator;
     private final TripWaybillSyncService tripWaybillSyncService;
+    private final FeeLedgerService feeLedger;
     private final ObjectMapper objectMapper;
 
     /** 改单可写白名单：payload 里只有这些键会被接受 */
@@ -220,6 +222,7 @@ public class WaybillService {
         waybillMapper.insert(waybill);
         insertNodes(waybill.getId(), route, originDeptId);
         insertGoods(waybill.getId(), originDeptId, request.getGoodsList());
+        feeLedger.replaceWaybillFacts(waybill);
 
         return toSaveVO(waybill);
     }
@@ -358,6 +361,7 @@ public class WaybillService {
         BizWaybill updated = waybillMapper.selectById(waybill.getId());
         writeLog(waybill, WaybillEnums.LogAction.VOID, reason, before, snapshot(updated), context);
         tripWaybillSyncService.onVoid(updated);
+        feeLedger.deleteWaybillLedger(updated.getId());
 
         WaybillVoidVO vo = new WaybillVoidVO();
         vo.setId(updated.getId());
@@ -444,6 +448,8 @@ public class WaybillService {
         after.put("changes", changes);
         writeLog(waybill, WaybillEnums.LogAction.AMEND, reason, before, after, context);
         tripWaybillSyncService.onAmend(updated, fields);
+        feeLedger.replaceWaybillFacts(updated);
+        feeLedger.replaceSnapshotsForWaybill(updated.getId());
 
         WaybillAmendVO vo = new WaybillAmendVO();
         vo.setWaybill(updated);
