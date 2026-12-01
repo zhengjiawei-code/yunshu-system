@@ -379,7 +379,9 @@ public class TransferOutQueryService {
         BigDecimal deliveryFee = BigDecimal.ZERO;
         QueryWrapper<BizWaybill> feeWrapper = feeSummaryWrapper(query);
         if (feeWrapper != null) {
-            Map<String, Object> row = listMapper.selectTransferFeeSummary(feeWrapper);
+            String segment = feeWrapper.getCustomSqlSegment();
+            String onExtra = segment.replaceFirst("^\\s*WHERE\\s*", "");
+            Map<String, Object> row = listMapper.selectTransferFeeSummary(onExtra, feeWrapper);
             if (row != null) {
                 transferFee = toDecimal(row.get("transfer_fee"));
                 deliveryFee = toDecimal(row.get("transfer_delivery_fee"));
