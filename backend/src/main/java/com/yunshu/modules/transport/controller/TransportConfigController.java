@@ -4,6 +4,7 @@ import com.yunshu.common.result.ApiResult;
 import com.yunshu.modules.transport.dto.FeeStatusRequest;
 import com.yunshu.modules.transport.dto.FeeTypeSaveRequest;
 import com.yunshu.modules.transport.dto.FeeTypeUpdateRequest;
+import com.yunshu.modules.transport.dto.GrossFormulaRollbackRequest;
 import com.yunshu.modules.transport.dto.GrossFormulaSaveRequest;
 import com.yunshu.modules.transport.dto.GrossFormulaTrialRequest;
 import com.yunshu.modules.transport.dto.VolumeRatioSaveRequest;
@@ -50,10 +51,11 @@ public class TransportConfigController {
     public ApiResult<FeeTypePageVO> feeTypePage(@RequestParam(required = false) List<Integer> feeCategory,
                                                 @RequestParam(required = false) String feeCode,
                                                 @RequestParam(required = false) String feeName,
+                                                @RequestParam(required = false) String keyword,
                                                 @RequestParam(required = false) Boolean enabled,
                                                 @RequestParam(required = false) Integer page,
                                                 @RequestParam(required = false) Integer pageSize) {
-        return ApiResult.ok(feeTypeService.page(feeCategory, feeCode, feeName, enabled, page, pageSize));
+        return ApiResult.ok(feeTypeService.page(feeCategory, feeCode, feeName, keyword, enabled, page, pageSize));
     }
 
     @Operation(summary = "未启用的费用项目录（新增下拉）")
@@ -106,6 +108,12 @@ public class TransportConfigController {
     @PutMapping("/config/gross-formula")
     public ApiResult<GrossFormulaVO> saveGrossFormula(@RequestBody @Valid GrossFormulaSaveRequest request) {
         return ApiResult.ok(grossFormulaService.save(request));
+    }
+
+    @Operation(summary = "回滚运单毛利公式到历史版本（生成新版本）")
+    @PostMapping("/config/gross-formula/rollback")
+    public ApiResult<GrossFormulaVO> rollbackGrossFormula(@RequestBody @Valid GrossFormulaRollbackRequest request) {
+        return ApiResult.ok(grossFormulaService.rollback(request));
     }
 
     @Operation(summary = "单票试算（不落库）")

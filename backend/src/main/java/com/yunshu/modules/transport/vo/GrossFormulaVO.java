@@ -40,6 +40,9 @@ public class GrossFormulaVO {
         private String updatedBy;
         private String updatedAt;
         private String summary;
+        /** 该版本的公式快照；早期历史无快照时为空，前端不提供回滚 */
+        private List<Item> items;
+        private Boolean rebateDeduct;
     }
 
     @Data

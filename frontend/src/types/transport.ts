@@ -366,16 +366,28 @@ export interface FeeDestTransport {
 }
 
 export interface FeeTypeRow {
-  id?: number
+  id: number | null
   feeCode: string
   feeName: string
-  feeCategory?: number
-  enabled?: boolean
-  profitEnabled?: boolean
-  profitDirection?: number
-  sourceField?: string
-  sortOrder?: number
-  readonly?: boolean
+  /** 1=收入 2=成本 3=代收 4=代付 */
+  feeCategory: number
+  feeCategoryName: string
+  enabled: boolean
+  profitEnabled: boolean
+  /** 1=收入 2=成本；代收/代付为空 */
+  profitDirection?: number | null
+  sourceField?: string | null
+  sortOrder: number
+  remark?: string | null
+  /** 内置收入四项：不可编辑/启停 */
+  readonly: boolean
+}
+
+export interface FeeTypeCounts {
+  income: number
+  cost: number
+  collect: number
+  payable: number
 }
 
 export interface FeeTypePage {
@@ -383,7 +395,7 @@ export interface FeeTypePage {
   total: number
   page: number
   pageSize: number
-  counts?: Record<string, number>
+  counts: FeeTypeCounts
 }
 
 /* ------------------------------ 车辆/费用/日志/打印 ------------------------------ */
@@ -691,4 +703,114 @@ export interface DestActionResult {
   affectedWaybills?: number
   affectedUnits?: number
   invalidFeeCount?: number
+}
+
+/* ------------------------------ 费用类型配置（#26-#30） ------------------------------ */
+
+/** 未配置的费用项目录（新增下拉） */
+export interface FeeTypeCatalogItem {
+  feeCode: string
+  feeName: string
+  feeCategory: number
+  defaultDirection?: number | null
+  configured: boolean
+}
+
+export interface FeeTypeCreatePayload {
+  feeCategory: number
+  feeName: string
+  enabled?: boolean
+  profitEnabled?: boolean
+  sortOrder?: number
+  remark?: string
+}
+
+export interface FeeTypeUpdatePayload {
+  enabled?: boolean
+  profitEnabled?: boolean
+  sortOrder?: number
+  remark?: string
+}
+
+/* ------------------------------ 运单毛利公式（#38-#40） ------------------------------ */
+
+export interface GrossFormulaItem {
+  feeCode: string
+  name: string
+  side: 'add' | 'sub'
+}
+
+export interface GrossFormulaHistory {
+  version: number
+  updatedBy: string
+  updatedAt: string
+  summary: string
+  /** 该版本的公式快照；早期历史可能为空，空则不可回滚 */
+  items?: GrossFormulaItem[] | null
+  rebateDeduct?: boolean | null
+}
+
+export interface GrossFormulaCandidate {
+  feeCode: string
+  feeName: string
+  side: 'add' | 'sub'
+  sourceField?: string | null
+  readonly: boolean
+}
+
+export interface GrossFormula {
+  version: number
+  rebateDeduct: boolean
+  items: GrossFormulaItem[]
+  updatedBy: string
+  updatedAt: string
+  formulaText: string
+  history: GrossFormulaHistory[]
+  incomeCandidates: GrossFormulaCandidate[]
+  costCandidates: GrossFormulaCandidate[]
+}
+
+export interface GrossFormulaSavePayload {
+  version?: number
+  rebateDeduct: boolean
+  items: GrossFormulaItem[]
+  summary?: string
+}
+
+export interface GrossFormulaRollbackPayload {
+  /** 当前版本，用于乐观锁 */
+  version: number
+  /** 目标历史版本 */
+  targetVersion: number
+}
+
+export interface GrossFormulaTrialLine {
+  feeCode: string
+  name: string
+  side: 'add' | 'sub'
+  amount: number
+}
+
+export interface GrossFormulaTrialTripCheck {
+  tripId: number
+  tripGross: number
+  sumTicketGross: number
+  diff: number
+  balanced: boolean
+}
+
+export interface GrossFormulaTrial {
+  tripWaybillId?: number
+  waybillId?: number
+  waybillNo?: string
+  incomeItems: GrossFormulaTrialLine[]
+  rebate: number
+  rebateDeduct: boolean
+  costItems: GrossFormulaTrialLine[]
+  incomeTotal: number
+  rebateTotal: number
+  costTotal: number
+  gross: number
+  formulaText: string
+  tripCheck?: GrossFormulaTrialTripCheck | null
 }

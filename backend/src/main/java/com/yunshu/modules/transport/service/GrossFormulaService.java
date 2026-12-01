@@ -6,6 +6,7 @@ import com.yunshu.common.exception.BizException;
 import com.yunshu.modules.system.user.entity.SysUser;
 import com.yunshu.modules.system.user.mapper.SysUserMapper;
 import com.yunshu.modules.system.dept.service.UserOrgService;
+import com.yunshu.modules.transport.dto.GrossFormulaRollbackRequest;
 import com.yunshu.modules.transport.dto.GrossFormulaSaveRequest;
 import com.yunshu.modules.transport.dto.GrossFormulaTrialRequest;
 import com.yunshu.modules.transport.entity.BizTrip;
@@ -158,6 +159,9 @@ public class GrossFormulaService {
         record.setUpdatedAt(now.format(DATE_TIME));
         record.setSummary(StringUtils.hasText(request.getSummary())
                 ? request.getSummary().trim() : "公式调整（" + items.size() + " 项）");
+        // 快照被替换的版本，供后续版本回滚
+        record.setItems(current.getItems());
+        record.setRebateDeduct(current.getRebateDeduct());
         history.add(record);
         if (current.getHistory() != null) {
             history.addAll(current.getHistory());
@@ -203,6 +207,42 @@ public class GrossFormulaService {
             configMapper.updateById(config);
         }
         return saved;
+    }
+
+    /* ---------------- #39a 版本回滚 ---------------- */
+
+    @Transactional(rollbackFor = Exception.class)
+    public GrossFormulaVO rollback(GrossFormulaRollbackRequest request) {
+        GrossFormulaVO current = current();
+        if (!request.getVersion().equals(current.getVersion())) {
+            throw new BizException(409, "公式已被他人修改，请刷新后重试");
+        }
+        GrossFormulaVO.History target = null;
+        if (current.getHistory() != null) {
+            for (GrossFormulaVO.History history : current.getHistory()) {
+                if (request.getTargetVersion().equals(history.getVersion())) {
+                    target = history;
+                    break;
+                }
+            }
+        }
+        if (target == null || target.getItems() == null || target.getItems().isEmpty()) {
+            throw new BizException(400, "该历史版本没有公式快照，无法回滚");
+        }
+        GrossFormulaSaveRequest saveRequest = new GrossFormulaSaveRequest();
+        saveRequest.setVersion(current.getVersion());
+        saveRequest.setRebateDeduct(target.getRebateDeduct() == null || target.getRebateDeduct());
+        List<GrossFormulaSaveRequest.Item> items = new ArrayList<>();
+        for (GrossFormulaVO.Item item : target.getItems()) {
+            GrossFormulaSaveRequest.Item row = new GrossFormulaSaveRequest.Item();
+            row.setFeeCode(item.getFeeCode());
+            row.setName(item.getName());
+            row.setSide(item.getSide());
+            items.add(row);
+        }
+        saveRequest.setItems(items);
+        saveRequest.setSummary("回滚到 v" + target.getVersion());
+        return save(saveRequest);
     }
 
     /* ---------------- #40 试算 ---------------- */

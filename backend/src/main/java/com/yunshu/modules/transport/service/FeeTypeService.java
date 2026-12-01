@@ -49,14 +49,17 @@ public class FeeTypeService {
 
     /* ---------------- #26 列表 ---------------- */
 
-    public FeeTypePageVO page(List<Integer> feeCategory, String feeCode, String feeName,
+    public FeeTypePageVO page(List<Integer> feeCategory, String feeCode, String feeName, String keyword,
                               Boolean enabled, Integer page, Integer pageSize) {
         List<FeeTypePageVO.Row> rows = new ArrayList<>();
+        String kw = StringUtils.hasText(keyword) ? keyword.trim() : null;
         boolean includeIncome = feeCategory == null || feeCategory.isEmpty() || feeCategory.contains(1);
         if (includeIncome) {
-            int sort = 1;
+            // 与原型一致：收入四项 sort 15-18，和成本项按 sort_order 真正混排
+            int sort = 15;
             for (Map.Entry<String, String> entry : INCOME_NAMES.entrySet()) {
-                if (match(feeCode, entry.getKey()) && match(feeName, entry.getValue())
+                boolean keywordMatched = kw == null || entry.getKey().contains(kw) || entry.getValue().contains(kw);
+                if (match(feeCode, entry.getKey()) && match(feeName, entry.getValue()) && keywordMatched
                         && !Boolean.FALSE.equals(enabled)) {
                     FeeTypePageVO.Row row = new FeeTypePageVO.Row();
                     row.setFeeCode(entry.getKey());
@@ -89,6 +92,10 @@ public class FeeTypeService {
         }
         if (StringUtils.hasText(feeName)) {
             wrapper.like(SysFeeType::getFeeName, feeName.trim());
+        }
+        if (kw != null) {
+            wrapper.and(query -> query.like(SysFeeType::getFeeCode, kw)
+                    .or().like(SysFeeType::getFeeName, kw));
         }
         if (enabled != null) {
             wrapper.eq(SysFeeType::getEnabled, enabled);
