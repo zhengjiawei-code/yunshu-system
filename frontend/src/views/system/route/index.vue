@@ -231,6 +231,26 @@
                   </template>
                 </el-table-column>
 
+                <el-table-column v-if="routeColumnState.volumeWeightRatio" prop="volumeWeightRatio" label="重泡比" min-width="130" align="right" sortable="custom">
+                  <template #header>
+                    <div class="col-head">
+                      <span class="col-head__label">重泡比(1:N)</span>
+                    </div>
+                  </template>
+                  <template #default="{ row }">
+                    <route-field-editor
+                      :row="row"
+                      field="volumeWeightRatio"
+                      type="number"
+                      align="right"
+                      ratio-mode
+                      :editable="row.editable"
+                      :inherit-hint="ratioInheritHint(row)"
+                      @updated="(value) => onRatioUpdated(row, value)"
+                    />
+                  </template>
+                </el-table-column>
+
                 <el-table-column v-if="routeColumnState.contactName" prop="contactName" label="线路联系人" min-width="130">
                   <template #header>
                     <div class="col-head">
@@ -1229,6 +1249,7 @@ import SmartTable from '@/components/base/SmartTable.vue'
 import { isTextMatchMode, type TextMatchMode } from '@/utils/textFilter'
 import RouteFormDrawer from './components/RouteFormDrawer.vue'
 import RouteFieldEditor from './components/RouteFieldEditor.vue'
+import { formatRatioN } from '@/utils/volumeRatio'
 import TransferServiceEditor from './components/TransferServiceEditor.vue'
 import AliasCellEditor from './components/AliasCellEditor.vue'
 import RouteGrantDialog from './components/RouteGrantDialog.vue'
@@ -1253,6 +1274,7 @@ const routeSchema = reactive<ColumnDef[]>([
   { key: 'warehouseArea', label: '库区', prop: 'warehouseArea', filterType: 'text', filterMode: 'single' },
   { key: 'mileage', label: '里程', prop: 'mileage', filterType: 'numberrange', align: 'right' },
   { key: 'transitHours', label: '时效', prop: 'transitHours', filterType: 'numberrange', align: 'right' },
+  { key: 'volumeWeightRatio', label: '重泡比', prop: 'volumeWeightRatio', filterType: 'numberrange', align: 'right' },
   { key: 'contactName', label: '线路联系人', prop: 'contactName', filterType: 'text', filterMode: 'single' },
   { key: 'contactPhone', label: '联系电话', prop: 'contactPhone', filterType: 'text', filterMode: 'single' },
   { key: 'serviceName', label: '线路客服', prop: 'serviceName', filterType: 'text', filterMode: 'single' },
@@ -1904,6 +1926,18 @@ function routeSummary({ columns }: { columns: Array<{ label: string }> }) {
 }
 
 /* ---------- Tab1 统一列设置 ---------- */
+/** 重泡比留空/0 时展示继承提示：线路未配置则继承所属公司生效值 */
+function ratioInheritHint(row: RouteRecord): string {
+  const value = row.effectiveRatio
+  return value != null ? `继承 ${formatRatioN(value)}` : '继承'
+}
+
+/** 重泡比内联保存后重新拉取，确保生效值与后端口径一致 */
+function onRatioUpdated(row: RouteRecord, value: string | number | null) {
+  row.volumeWeightRatio = value === null ? null : Number(value)
+  loadRoutes()
+}
+
 function onRouteStatesUpdate(next: ColumnItemState[]) {
   routeStates.value = next
 }

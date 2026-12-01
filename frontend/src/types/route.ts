@@ -4,6 +4,7 @@ export type RouteEditableField =
   | 'warehouseArea'
   | 'mileage'
   | 'transitHours'
+  | 'volumeWeightRatio'
   | 'contactName'
   | 'contactPhone'
   | 'serviceName'
@@ -24,6 +25,10 @@ export interface RouteRecord {
   warehouseArea?: string
   mileage?: number
   transitHours?: number
+  /** 线路重泡比(kg/m³ 系数，界面按 1:N 录入)：空/0 表示继承所属公司值 */
+  volumeWeightRatio?: number | null
+  /** 线路重泡比生效值：线路值>0 用线路，否则公司值（列表展示用，只读） */
+  effectiveRatio?: number | null
   contactName?: string
   contactPhone?: string
   serviceName?: string
@@ -85,6 +90,7 @@ export interface RouteSavePayload {
   warehouseArea?: string
   mileage?: number
   transitHours?: number
+  volumeWeightRatio?: number | null
   contactName?: string
   contactPhone?: string
   serviceName?: string

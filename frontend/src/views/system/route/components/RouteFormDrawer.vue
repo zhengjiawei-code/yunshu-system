@@ -76,6 +76,19 @@
         />
       </el-form-item>
 
+      <el-form-item label="重泡比(1:N)" prop="ratioN">
+        <el-input-number
+          v-model="form.ratioN"
+          :min="0"
+          :max="1000"
+          :precision="3"
+          :controls="false"
+          placeholder="留空或 0 继承公司值"
+          class="full-width"
+        />
+        <p class="form-hint">1:N 表示 1 吨占 N 个方，如 1:4 填 4；留空或 0 继承所属公司值</p>
+      </el-form-item>
+
       <el-form-item label="线路联系人" prop="contactName">
         <el-input v-model="form.contactName" maxlength="50" placeholder="选填" />
       </el-form-item>
@@ -128,6 +141,8 @@ import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import type { ManageScopeNode } from '@/types/dept'
 import type { RouteRecord, RouteSavePayload } from '@/types/route'
 import { createRoute, getRouteDetail, updateRoute } from '@/api/system/route'
+import { getCompanyRatios } from '@/api/system/volumeRatio'
+import { nToRatio, ratioToN } from '@/utils/volumeRatio'
 import PageDrawer from '@/components/base/PageDrawer.vue'
 
 const props = defineProps<{
@@ -161,6 +176,8 @@ const form = reactive<{
   warehouseArea: string
   mileage?: number
   transitHours?: number
+  volumeWeightRatio?: number | null
+  ratioN?: number | null
   contactName: string
   contactPhone: string
   serviceName: string
@@ -176,6 +193,8 @@ const form = reactive<{
   warehouseArea: '',
   mileage: undefined,
   transitHours: undefined,
+  volumeWeightRatio: undefined,
+  ratioN: undefined,
   contactName: '',
   contactPhone: '',
   serviceName: '',
@@ -213,6 +232,8 @@ function resetForm() {
   form.warehouseArea = ''
   form.mileage = undefined
   form.transitHours = undefined
+  form.volumeWeightRatio = undefined
+  form.ratioN = undefined
   form.contactName = ''
   form.contactPhone = ''
   form.serviceName = ''
@@ -265,6 +286,8 @@ async function fillDetail(id: number) {
     form.warehouseArea = detail.warehouseArea || ''
     form.mileage = detail.mileage ?? undefined
     form.transitHours = detail.transitHours ?? undefined
+    form.volumeWeightRatio = detail.volumeWeightRatio ?? undefined
+    form.ratioN = ratioToN(detail.volumeWeightRatio) ?? undefined
     form.contactName = detail.contactName || ''
     form.contactPhone = detail.contactPhone || ''
     form.serviceName = detail.serviceName || ''
@@ -288,9 +311,25 @@ watch(
     resetForm()
     if (isEdit.value && props.record) {
       await fillDetail(props.record.id)
+    } else {
+      await fillDefaultRatio()
     }
   }
 )
+
+/** 新建默认带出重泡比：分公司取本公司值，总部取平台兜底；可改，清空即跟随公司 */
+async function fillDefaultRatio() {
+  try {
+    const data = await getCompanyRatios()
+    const fallback = data.scopeType === 'COMPANY'
+      ? data.companies[0]?.effectiveRatio
+      : data.platformRatio
+    form.volumeWeightRatio = fallback ?? undefined
+    form.ratioN = ratioToN(fallback) ?? undefined
+  } catch {
+    // 取不到默认值不阻断新建：留空即继承公司值
+  }
+}
 
 async function handleSubmit() {
   if (!formRef.value) return
@@ -311,6 +350,7 @@ async function handleSubmit() {
       warehouseArea: form.warehouseArea.trim() || undefined,
       mileage: form.mileage,
       transitHours: form.transitHours,
+      volumeWeightRatio: form.ratioN ? nToRatio(form.ratioN) : null,
       contactName: form.contactName.trim() || undefined,
       contactPhone: form.contactPhone.trim() || undefined,
       serviceName: form.serviceName.trim() || undefined,

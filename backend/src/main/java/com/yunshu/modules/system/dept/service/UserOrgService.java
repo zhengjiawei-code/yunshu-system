@@ -44,6 +44,10 @@ public class UserOrgService {
     public record UserOrg(Long userId, Long deptId, boolean hq, Long companyId, String companyName) {
     }
 
+    /** 机构 → 所属分公司（id + 名称快照口径）；公司维度唯一取数单位 */
+    public record DeptCompany(Long id, String name) {
+    }
+
     /** 当前登录人所属组织；异常直接抛 403，避免越权 */
     public UserOrg current() {
         DataScopeContext context = DataScopeContext.current();
@@ -109,6 +113,67 @@ public class UserOrgService {
 
     public Map<Long, SysDept> deptMap() {
         return index(allDepts());
+    }
+
+    /**
+     * 机构 → 所属分公司全量映射：一次遍历机构树，逐节点继承最近的分公司/总部。
+     * 供运单分公司字段回填与重泡比兜底取数复用，避免逐票上溯查库。
+     */
+    public Map<Long, DeptCompany> deptCompanyMap() {
+        List<SysDept> all = allDepts();
+        Map<Long, List<SysDept>> children = new HashMap<>();
+        for (SysDept dept : all) {
+            children.computeIfAbsent(dept.getParentId() == null ? 0L : dept.getParentId(),
+                    key -> new ArrayList<>()).add(dept);
+        }
+        Map<Long, DeptCompany> result = new HashMap<>();
+        Set<Long> visited = new HashSet<>();
+        for (SysDept dept : all) {
+            Long parentId = dept.getParentId();
+            if (parentId == null || parentId == 0L) {
+                fillCompany(dept, null, children, result, visited);
+            }
+        }
+        return result;
+    }
+
+    /** 单机构上溯：最近的分公司(dept_type=2)或总部(dept_type=1)；链断/成环返回 null */
+    public DeptCompany companyOfDept(Long deptId, Map<Long, SysDept> deptMap) {
+        if (deptId == null) {
+            return null;
+        }
+        Set<Long> visited = new HashSet<>();
+        SysDept cursor = deptMap.get(deptId);
+        while (cursor != null && visited.add(cursor.getId())) {
+            if (Objects.equals(TYPE_HQ, cursor.getDeptType())
+                    || Objects.equals(TYPE_COMPANY, cursor.getDeptType())) {
+                return new DeptCompany(cursor.getId(), cursor.getDeptName());
+            }
+            Long parentId = cursor.getParentId();
+            if (parentId == null || parentId == 0L) {
+                return new DeptCompany(1L, "总部");
+            }
+            cursor = deptMap.get(parentId);
+        }
+        return null;
+    }
+
+    private void fillCompany(SysDept dept, DeptCompany inherited, Map<Long, List<SysDept>> children,
+                             Map<Long, DeptCompany> out, Set<Long> visited) {
+        if (!visited.add(dept.getId())) {
+            return;
+        }
+        DeptCompany current = inherited;
+        if (Objects.equals(TYPE_HQ, dept.getDeptType())
+                || Objects.equals(TYPE_COMPANY, dept.getDeptType())) {
+            current = new DeptCompany(dept.getId(), dept.getDeptName());
+        }
+        if (current != null) {
+            out.put(dept.getId(), current);
+        }
+        for (SysDept child : children.getOrDefault(dept.getId(), List.of())) {
+            fillCompany(child, current, children, out, visited);
+        }
     }
 
     public Set<Long> sharedLeafIds(Long companyId) {

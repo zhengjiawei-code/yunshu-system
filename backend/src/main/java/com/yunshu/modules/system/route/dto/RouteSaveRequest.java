@@ -26,6 +26,9 @@ public class RouteSaveRequest {
 
     private BigDecimal transitHours;
 
+    /** 线路重泡比(kg/m³)：选填，空/0 表示继承所属公司值 */
+    private BigDecimal volumeWeightRatio;
+
     private String contactName;
 
     private String contactPhone;

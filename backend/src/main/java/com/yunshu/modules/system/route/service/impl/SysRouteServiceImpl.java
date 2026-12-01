@@ -96,7 +96,7 @@ public class SysRouteServiceImpl implements SysRouteService {
             "contactPhone", 20,
             "serviceName", 50,
             "servicePhone", 20);
-    private static final Set<String> ROUTE_NUMBER_FIELDS = Set.of("mileage", "transitHours");
+    private static final Set<String> ROUTE_NUMBER_FIELDS = Set.of("mileage", "transitHours", "volumeWeightRatio");
     private static final BigDecimal ROUTE_NUMBER_MAX = new BigDecimal("99999999.99");
     private static final BigDecimal TRANSFER_HOURS_MAX = new BigDecimal("999999.99");
     private static final BigDecimal TRANSFER_MILEAGE_MAX = new BigDecimal("99999999.99");
@@ -108,6 +108,7 @@ public class SysRouteServiceImpl implements SysRouteService {
     private final SysRegionMapper regionMapper;
     private final SysCarrierMapper carrierMapper;
     private final UserOrgService userOrgService;
+    private final com.yunshu.modules.transport.service.VolumeRatioService volumeRatioService;
 
     /* ==================== 短驳/干线 ==================== */
 
@@ -166,8 +167,9 @@ public class SysRouteServiceImpl implements SysRouteService {
         int to = Math.min(from + pageSize, filtered.size());
 
         RoutePageVO result = new RoutePageVO();
+        BigDecimal fallbackRatio = volumeRatioService.currentCompanyRatio();
         result.setRecords(filtered.subList(from, to).stream()
-                .map(item -> toRouteVO(item, depts, grants.get(item.getId()), names, org)).toList());
+                .map(item -> toRouteVO(item, depts, grants.get(item.getId()), names, org, fallbackRatio)).toList());
         result.setTotal(filtered.size());
         return result;
     }
@@ -178,7 +180,8 @@ public class SysRouteServiceImpl implements SysRouteService {
         UserOrgService.UserOrg org = userOrgService.current();
         SysRoute route = requireVisibleRoute(id, org);
         Map<Long, String> names = resolveUserNames(Set.of(route.getCreateBy() == null ? 0L : route.getCreateBy()));
-        return toRouteVO(route, userOrgService.deptMap(), grantsOf(SCOPE_ROUTE, id), names, org);
+        return toRouteVO(route, userOrgService.deptMap(), grantsOf(SCOPE_ROUTE, id), names, org,
+                volumeRatioService.currentCompanyRatio());
     }
 
     @Override
@@ -220,6 +223,7 @@ public class SysRouteServiceImpl implements SysRouteService {
         route.setWarehouseArea(trim(request.getWarehouseArea()));
         route.setMileage(request.getMileage());
         route.setTransitHours(request.getTransitHours());
+        route.setVolumeWeightRatio(scale2(request.getVolumeWeightRatio()));
         route.setContactName(trim(request.getContactName()));
         route.setContactPhone(trim(request.getContactPhone()));
         route.setServiceName(trim(request.getServiceName()));
@@ -281,6 +285,7 @@ public class SysRouteServiceImpl implements SysRouteService {
                 .set(SysRoute::getWarehouseArea, trim(request.getWarehouseArea()))
                 .set(SysRoute::getMileage, request.getMileage())
                 .set(SysRoute::getTransitHours, request.getTransitHours())
+                .set(SysRoute::getVolumeWeightRatio, scale2(request.getVolumeWeightRatio()))
                 .set(SysRoute::getContactName, trim(request.getContactName()))
                 .set(SysRoute::getContactPhone, trim(request.getContactPhone()))
                 .set(SysRoute::getServiceName, trim(request.getServiceName()))
@@ -323,6 +328,8 @@ public class SysRouteServiceImpl implements SysRouteService {
             BigDecimal value = parseRouteNumber(field, request.getValue());
             if ("mileage".equals(field)) {
                 update.set(SysRoute::getMileage, value);
+            } else if ("volumeWeightRatio".equals(field)) {
+                update.set(SysRoute::getVolumeWeightRatio, value);
             } else {
                 update.set(SysRoute::getTransitHours, value);
             }
@@ -1618,6 +1625,7 @@ public class SysRouteServiceImpl implements SysRouteService {
             case "warehouseArea" -> "库区";
             case "mileage" -> "里程";
             case "transitHours" -> "时效";
+            case "volumeWeightRatio" -> "重泡比";
             case "contactName" -> "线路联系人";
             case "contactPhone" -> "联系电话";
             case "serviceName" -> "线路客服";
@@ -1707,7 +1715,7 @@ public class SysRouteServiceImpl implements SysRouteService {
     /* ==================== 内部：VO 组装 ==================== */
 
     private RouteVO toRouteVO(SysRoute item, Map<Long, SysDept> depts, List<SysRouteCompany> grants,
-                             Map<Long, String> names, UserOrgService.UserOrg org) {
+                             Map<Long, String> names, UserOrgService.UserOrg org, BigDecimal fallbackRatio) {
         RouteVO vo = new RouteVO();
         vo.setId(item.getId());
         vo.setRouteCode(item.getRouteCode());
@@ -1720,6 +1728,9 @@ public class SysRouteServiceImpl implements SysRouteService {
         vo.setWarehouseArea(item.getWarehouseArea());
         vo.setMileage(item.getMileage());
         vo.setTransitHours(item.getTransitHours());
+        vo.setVolumeWeightRatio(item.getVolumeWeightRatio());
+        vo.setEffectiveRatio(item.getVolumeWeightRatio() == null || item.getVolumeWeightRatio().signum() <= 0
+                ? fallbackRatio : item.getVolumeWeightRatio());
         vo.setContactName(item.getContactName());
         vo.setContactPhone(item.getContactPhone());
         vo.setServiceName(item.getServiceName());

@@ -26,6 +26,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { updateRouteField, updateTransferField } from '@/api/system/route'
+import { formatRatioN, nToRatio, ratioToN, validateRatioN } from '@/utils/volumeRatio'
 import type {
   RouteEditableField,
   RouteRecord,
@@ -48,12 +49,18 @@ const props = withDefaults(
     type?: 'text' | 'number'
     maxlength?: number
     align?: 'left' | 'right'
+    /** 空值展示文案：如重泡比留空/0 显示「继承全局(333)」 */
+    inheritHint?: string
+    /** 1:N 模式：展示与录入均按「1:N」，提交时换算回 kg/m³ 系数 */
+    ratioMode?: boolean
   }>(),
   {
     target: 'route',
     type: 'text',
     maxlength: undefined,
-    align: 'left'
+    align: 'left',
+    inheritHint: undefined,
+    ratioMode: false
   }
 )
 
@@ -72,8 +79,17 @@ const currentValue = computed(() => {
 })
 
 const displayText = computed(() => {
-  if (currentValue.value === null) return '—'
-  if (props.type === 'number') return Number(currentValue.value).toFixed(2)
+  if (currentValue.value === null) return props.inheritHint ?? '—'
+  if (props.ratioMode) {
+    const num = Number(currentValue.value)
+    return num > 0 ? formatRatioN(num) : (props.inheritHint ?? '—')
+  }
+  if (props.type === 'number') {
+    const num = Number(currentValue.value)
+    // 重泡比 0 等同于留空：展示继承提示
+    if (props.inheritHint && num === 0) return props.inheritHint
+    return num.toFixed(2)
+  }
   return String(currentValue.value)
 })
 
@@ -82,6 +98,7 @@ const fieldLabel = computed(() => {
     warehouseArea: '库区',
     mileage: '里程',
     transitHours: '时效',
+    volumeWeightRatio: '重泡比',
     contactName: '线路联系人',
     contactPhone: '联系电话',
     serviceName: '线路客服',
@@ -92,7 +109,12 @@ const fieldLabel = computed(() => {
 
 function startEdit() {
   if (!props.editable || editing.value) return
-  draft.value = currentValue.value === null ? '' : String(currentValue.value)
+  if (props.ratioMode) {
+    const n = ratioToN(currentValue.value as number | null)
+    draft.value = n === null ? '' : String(n)
+  } else {
+    draft.value = currentValue.value === null ? '' : String(currentValue.value)
+  }
   editing.value = true
   nextTick(() => inputRef.value?.focus())
 }
@@ -107,6 +129,38 @@ async function commit() {
   // Enter 触发后紧跟 blur 时避免重复提交
   if (!editing.value || saving.value) return
   const raw = draft.value.trim()
+
+  // 1:N 模式：录入 N，提交前换算为 kg/m³ 系数；空或 0 表示继承
+  if (props.ratioMode) {
+    const invalid = validateRatioN(raw)
+    if (invalid) {
+      ElMessage.warning(invalid)
+      cancel()
+      return
+    }
+    const ratio = raw === '' || Number(raw) === 0 ? null : nToRatio(raw)
+    const current = currentValue.value === null ? null : Number(Number(currentValue.value).toFixed(2))
+    if (ratio === current) {
+      cancel()
+      return
+    }
+    saving.value = true
+    try {
+      const saved = await updateRouteField(props.row.id, props.field as RouteEditableField,
+        ratio === null ? '' : String(ratio))
+      emit('updated', saved === null || saved === '' ? null : Number(saved))
+      ElMessage.success('已保存')
+      editing.value = false
+    } catch (error) {
+      const err = error as { message?: string; __toasted?: boolean }
+      if (!err.__toasted) ElMessage.error(err.message || '保存失败')
+      editing.value = false
+      draft.value = ''
+    } finally {
+      saving.value = false
+    }
+    return
+  }
 
   let nextText = raw
   let nextValue: string | number | null = raw || null

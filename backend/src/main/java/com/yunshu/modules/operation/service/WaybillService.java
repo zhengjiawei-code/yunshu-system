@@ -121,6 +121,11 @@ public class WaybillService {
         waybill.setStatus(20);
         waybill.setDeptId(originDeptId);
         waybill.setDeptName(originDept.getDeptName());
+        // 所属分公司：按始发网点上溯最近分公司（总部兜底），开单时固化，后续不随机构树调整回溯
+        UserOrgService.DeptCompany company = userOrgService.companyOfDept(originDeptId,
+                userOrgService.deptMap());
+        waybill.setCompanyDeptId(company == null ? null : company.id());
+        waybill.setCompanyName(company == null ? "" : company.name());
         waybill.setSalesId(request.getSalesId());
         if (request.getSalesId() != null) {
             SysUser sales = userMapper.selectById(request.getSalesId());

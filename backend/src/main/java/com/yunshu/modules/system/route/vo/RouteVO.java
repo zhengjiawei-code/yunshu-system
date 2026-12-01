@@ -30,6 +30,12 @@ public class RouteVO {
 
     private BigDecimal transitHours;
 
+    /** 线路重泡比(kg/m³)：空/0 表示继承公司值 */
+    private BigDecimal volumeWeightRatio;
+
+    /** 生效重泡比：线路值>0 用线路，否则取当前账号所属公司值 */
+    private BigDecimal effectiveRatio;
+
     private String contactName;
 
     private String contactPhone;
