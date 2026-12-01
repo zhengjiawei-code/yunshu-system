@@ -24,7 +24,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return
-          if (id.includes('element-plus') || id.includes('@element-plus')) return 'element-plus'
+          // 图标包不并入 element-plus 公共块：仅图标选择器动态加载全量图标
+          if (id.includes('@element-plus/icons-vue')) return
+          if (id.includes('element-plus')) return 'element-plus'
           if (id.includes('vue-router') || id.includes('pinia') || id.includes('/vue/')) return 'vue-vendor'
           return 'vendor'
         }
