@@ -63,6 +63,7 @@ public class TripSplitService {
     private final TripSummaryService summaryService;
     private final TripFeeService tripFeeService;
     private final GrossFormulaService grossFormulaService;
+    private final FeeLedgerService feeLedger;
     private final TripLogService tripLogService;
     private final UserOrgService userOrgService;
     private final SysUserMapper userMapper;
@@ -111,10 +112,12 @@ public class TripSplitService {
         vo.setChildSeq(childSeq);
         BizWaybill child = buildChild(parent, vo.getChild(), childSeq, q);
         waybillMapper.insert(child);
+        feeLedger.replaceWaybillFacts(child);
         copyRouteNodes(parent.getId(), child.getId());
         BizTripWaybill tw = buildTripWaybill(child, trip, next.dest, next.node, q,
                 parent.getQuantity(), parent.getStatus());
         tripWaybillMapper.insert(tw);
+        feeLedger.replaceSnapshotForUnit(tw);
 
         // 同一子车次下同母单的多个子单自动合并，保留最早子单号
         MergeResult merged = mergeSameDestChildren(trip, parent, next.dest, child, tw);
@@ -132,6 +135,12 @@ public class TripSplitService {
         }
         summaryService.recalc(tripId);
         tripFeeService.reallocateIfConfigured(tripId);
+        feeLedger.replaceWaybillFacts(parent);
+        feeLedger.replaceWaybillFacts(resultChild);
+        feeLedger.replaceSnapshotsForWaybill(parent.getId());
+        if (!Objects.equals(parent.getId(), resultChild.getId())) {
+            feeLedger.replaceSnapshotsForWaybill(resultChild.getId());
+        }
 
         int remaining = Math.max(agg.remainingQuantity - q, 0);
         boolean promoted = Objects.equals(resultChild.getId(), parent.getId());

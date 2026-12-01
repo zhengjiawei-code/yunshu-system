@@ -81,6 +81,7 @@ public class TripLoadService {
     private final TripFeeService tripFeeService;
     private final TripSplitService splitService;
     private final GrossFormulaService grossFormulaService;
+    private final FeeLedgerService feeLedger;
     private final TripLogService tripLogService;
     private final UserOrgService userOrgService;
     private final SysUserMapper userMapper;
@@ -621,6 +622,7 @@ public class TripLoadService {
 
         BizTripWaybill tw = snapshot(wb, trip, dest, next);
         tripWaybillMapper.insert(tw);
+        feeLedger.replaceSnapshotForUnit(tw);
 
         int rows = waybillMapper.update(null, new UpdateWrapper<BizWaybill>()
                 .eq("id", waybillId)
@@ -658,6 +660,7 @@ public class TripLoadService {
         if (rows == 0) {
             throw new BizException(409, "配载明细已被他人修改，请刷新");
         }
+        feeLedger.deleteSnapshotForUnit(tw.getId());
         int restored;
         if (Objects.equals(tw.getIsChild(), 1)) {
             // 撤销子单配载：作废子单，件数/金额自动回归母单余额

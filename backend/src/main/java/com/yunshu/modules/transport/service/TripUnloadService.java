@@ -21,11 +21,9 @@ import com.yunshu.modules.transport.dto.UnloadListQuery;
 import com.yunshu.modules.transport.dto.UnloadRequest;
 import com.yunshu.modules.transport.entity.BizTrip;
 import com.yunshu.modules.transport.entity.BizTripDest;
-import com.yunshu.modules.transport.entity.BizTripFee;
 import com.yunshu.modules.transport.entity.BizTripWaybill;
 import com.yunshu.modules.transport.entity.SysFeeType;
 import com.yunshu.modules.transport.mapper.BizTripDestMapper;
-import com.yunshu.modules.transport.mapper.BizTripFeeMapper;
 import com.yunshu.modules.transport.mapper.BizTripMapper;
 import com.yunshu.modules.transport.mapper.BizTripWaybillMapper;
 import com.yunshu.modules.transport.vo.ArrivalFeeVO;
@@ -75,7 +73,7 @@ public class TripUnloadService {
     private final BizTripMapper tripMapper;
     private final BizTripDestMapper destMapper;
     private final BizTripWaybillMapper tripWaybillMapper;
-    private final BizTripFeeMapper tripFeeMapper;
+    private final FeeLedgerService feeLedger;
     private final BizWaybillMapper waybillMapper;
     private final SysDeptMapper deptMapper;
     private final SysUserMapper userMapper;
@@ -315,10 +313,7 @@ public class TripUnloadService {
 
         // 到站付运输费（FEE0012）自 V36 起按目的网点录入，取本子车次有效费用行合计
         Map<Long, BigDecimal> arrivalTransportByDest = new HashMap<>();
-        tripFeeMapper.selectList(Wrappers.<BizTripFee>lambdaQuery()
-                        .in(BizTripFee::getTripDestId, filtered.stream().map(BizTripDest::getId).toList())
-                        .eq(BizTripFee::getFeeCode, FEE_ARRIVAL_TRANSPORT)
-                        .eq(BizTripFee::getFeeStatus, 1))
+        feeLedger.destFactsByIds(filtered.stream().map(BizTripDest::getId).toList(), FEE_ARRIVAL_TRANSPORT)
                 .forEach(fee -> arrivalTransportByDest.merge(fee.getTripDestId(),
                         nvl(fee.getAmount()), BigDecimal::add));
 
@@ -852,12 +847,10 @@ public class TripUnloadService {
         if (unloadType == null || otherType == null) {
             throw new BizException(400, "到站费用项未配置（FEE0019/FEE0020）");
         }
-        tripFeeMapper.upsertDestLevel(tripId, destId, unloadType.getFeeCode(), unloadType.getFeeName(),
-                unloadFee, unloadType.getProfitEnabled(), unloadType.getProfitDirection(),
-                unloadType.getSortOrder(), scope.trip().getDeptId(), org.userId());
-        tripFeeMapper.upsertDestLevel(tripId, destId, otherType.getFeeCode(), otherType.getFeeName(),
-                otherFee, otherType.getProfitEnabled(), otherType.getProfitDirection(),
-                otherType.getSortOrder(), scope.trip().getDeptId(), org.userId());
+        Map<String, BigDecimal> destAmounts = new LinkedHashMap<>();
+        destAmounts.put(FEE_UNLOAD, unloadFee);
+        destAmounts.put(FEE_OTHER, otherFee);
+        feeLedger.replaceDestFacts(scope.trip(), destId, destAmounts, types, org.userId());
 
         destMapper.update(null, new UpdateWrapper<BizTripDest>()
                 .eq("id", destId)
@@ -1195,12 +1188,7 @@ public class TripUnloadService {
     }
 
     private int invalidateDestFees(Long tripId, Long destId, String reason) {
-        int updated = tripFeeMapper.update(null, new UpdateWrapper<BizTripFee>()
-                .eq("trip_id", tripId)
-                .eq("trip_dest_id", destId)
-                .in("fee_code", FEE_UNLOAD, FEE_OTHER)
-                .set("fee_status", 2)
-                .set("invalid_reason", reason));
+        int updated = feeLedger.invalidateDestFacts(tripId, destId, List.of(FEE_UNLOAD, FEE_OTHER), reason);
         destMapper.update(null, new UpdateWrapper<BizTripDest>()
                 .eq("id", destId)
                 .set("arrival_unload_fee_valid", false)
