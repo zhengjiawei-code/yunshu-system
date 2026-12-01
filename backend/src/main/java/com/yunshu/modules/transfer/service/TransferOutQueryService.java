@@ -269,6 +269,12 @@ public class TransferOutQueryService {
 
     private void applyFilters(QueryWrapper<BizWaybill> wrapper, Map<String, String> filters,
                               Map<String, TextFilterMode> modes) {
+        applyFilters(wrapper, filters, modes, "");
+    }
+
+    /** prefix 用于 JOIN 查询时给运单列加别名（如 w.），普通单表查询传空串 */
+    private void applyFilters(QueryWrapper<BizWaybill> wrapper, Map<String, String> filters,
+                              Map<String, TextFilterMode> modes, String prefix) {
         if (filters == null || filters.isEmpty()) {
             return;
         }
@@ -278,11 +284,12 @@ public class TransferOutQueryService {
                 return;
             }
             String raw = value.trim();
+            String column = prefix + field.column();
             switch (field.type()) {
-                case TEXT -> applyText(wrapper, field.column(), raw, TextFilterMode.modeOf(modes, key));
-                case ENUM_MULTI -> applyMulti(wrapper, field.column(), raw);
-                case NUMBER_RANGE -> applyNumberRange(wrapper, field.column(), raw);
-                case DATETIME_RANGE -> applyDateRange(wrapper, field.column(), raw);
+                case TEXT -> applyText(wrapper, column, raw, TextFilterMode.modeOf(modes, key));
+                case ENUM_MULTI -> applyMulti(wrapper, column, raw);
+                case NUMBER_RANGE -> applyNumberRange(wrapper, column, raw);
+                case DATETIME_RANGE -> applyDateRange(wrapper, column, raw);
                 default -> {
                 }
             }
@@ -368,19 +375,43 @@ public class TransferOutQueryService {
 
     private Map<String, BigDecimal> summary(TransferOutListQuery query) {
         Map<String, BigDecimal> summary = new LinkedHashMap<>(sqlSummary(query));
-        List<Long> ids = filteredWaybillIds(query);
         BigDecimal transferFee = BigDecimal.ZERO;
         BigDecimal deliveryFee = BigDecimal.ZERO;
-        if (!ids.isEmpty()) {
-            for (Map<String, BigDecimal> amounts : feeLedger.waybillDirectCosts(ids).values()) {
-                transferFee = transferFee.add(nvl(amounts.get(FeeLedgerService.TRANSFER_FEE)));
-                deliveryFee = deliveryFee.add(nvl(amounts.get(FeeLedgerService.TRANSFER_DELIVERY_FEE)));
+        QueryWrapper<BizWaybill> feeWrapper = feeSummaryWrapper(query);
+        if (feeWrapper != null) {
+            Map<String, Object> row = listMapper.selectTransferFeeSummary(feeWrapper);
+            if (row != null) {
+                transferFee = toDecimal(row.get("transfer_fee"));
+                deliveryFee = toDecimal(row.get("transfer_delivery_fee"));
             }
         }
         summary.put("transferFee", transferFee);
         summary.put("transferDeliveryFee", deliveryFee);
         summary.put("transferTotal", transferFee.add(deliveryFee));
         return summary;
+    }
+
+    /** 与列表筛选一致的运单条件（列名加 w.），费用条件固定在 JOIN 后的 WHERE */
+    private QueryWrapper<BizWaybill> feeSummaryWrapper(TransferOutListQuery query) {
+        Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
+        QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
+        wrapper.apply("f.row_type = 2 AND f.fee_level = 1 AND f.fee_status = 1 AND f.deleted = 0")
+                .apply("w.deleted = 0")
+                .eq("w.route_end_type", ROUTE_TRANSFER)
+                .and(w -> w.eq("w.status", WAIT_TRANSFER)
+                        .in("w.transfer_status", TRANSFER_WAITING, TRANSFER_DONE)
+                        .or()
+                        .eq("w.status", SIGNED)
+                        .eq("w.transfer_status", TRANSFER_SIGNED));
+        List<Long> recordMatchedIds = recordMatchedIds(query.getFilters(), modes);
+        if (recordMatchedIds != null) {
+            if (recordMatchedIds.isEmpty()) {
+                return null;
+            }
+            wrapper.in("w.id", recordMatchedIds);
+        }
+        applyFilters(wrapper, query.getFilters(), modes, "w.");
+        return wrapper;
     }
 
     private Map<String, BigDecimal> sqlSummary(TransferOutListQuery query) {
@@ -406,28 +437,6 @@ public class TransferOutQueryService {
             summary.put(field[1], toDecimal(row.get(field[1])));
         }
         return summary;
-    }
-
-    /** 当前筛选条件下的全部运单 ID，用于台账费用合计 */
-    private List<Long> filteredWaybillIds(TransferOutListQuery query) {
-        Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
-        QueryWrapper<BizWaybill> wrapper = fixedWrapper();
-        applyFilters(wrapper, query.getFilters(), modes);
-        List<Long> recordMatchedIds = recordMatchedIds(query.getFilters(), modes);
-        if (recordMatchedIds != null) {
-            if (recordMatchedIds.isEmpty()) {
-                return List.of();
-            }
-            wrapper.in("id", recordMatchedIds);
-        }
-        wrapper.select("id");
-        List<Long> ids = new ArrayList<>();
-        for (BizWaybill waybill : waybillMapper.selectList(wrapper)) {
-            if (waybill.getId() != null) {
-                ids.add(waybill.getId());
-            }
-        }
-        return ids;
     }
 
     private Map<String, BigDecimal> zeroSummary() {
@@ -456,10 +465,6 @@ public class TransferOutQueryService {
         } catch (NumberFormatException ex) {
             return BigDecimal.ZERO;
         }
-    }
-
-    private BigDecimal nvl(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO : value;
     }
 
     private String trimToNull(String value) {
