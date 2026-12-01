@@ -34,11 +34,16 @@ export function updateFeeType(id: number, data: FeeTypeUpdatePayload) {
   return request<void>({ url: `/v1/system/fee-type/${id}`, method: 'put', data })
 }
 
-/** 启用/停用（#30） */
+/** 启用/停用（#30，仅自定义项） */
 export function changeFeeTypeStatus(id: number, enabled: boolean) {
   return request<void>({
     url: `/v1/system/fee-type/${id}/status`,
     method: 'put',
     data: { enabled }
   })
+}
+
+/** 删除费用类型（仅自定义项） */
+export function deleteFeeType(id: number) {
+  return request<void>({ url: `/v1/system/fee-type/${id}`, method: 'delete' })
 }

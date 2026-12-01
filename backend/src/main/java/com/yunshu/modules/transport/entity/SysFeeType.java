@@ -33,6 +33,9 @@ public class SysFeeType {
     /** 1=收入(加项) 2=成本(减项)；代收/代付为空 */
     private Integer profitDirection;
 
+    /** 是否系统内置：1=内置（不可启停/删除），0=自定义 */
+    private Boolean isBuiltin;
+
     private String sourceField;
 
     private Integer sortOrder;

@@ -376,6 +376,8 @@ export interface FeeTypeRow {
   profitEnabled: boolean
   /** 1=收入 2=成本；代收/代付为空 */
   profitDirection?: number | null
+  /** 是否系统内置：内置项不可启停/删除 */
+  isBuiltin: boolean
   sourceField?: string | null
   sortOrder: number
   remark?: string | null

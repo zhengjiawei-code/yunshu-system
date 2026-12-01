@@ -55,8 +55,8 @@ public class FeeTypeService {
         String kw = StringUtils.hasText(keyword) ? keyword.trim() : null;
         boolean includeIncome = feeCategory == null || feeCategory.isEmpty() || feeCategory.contains(1);
         if (includeIncome) {
-            // 与原型一致：收入四项 sort 15-18，和成本项按 sort_order 真正混排
-            int sort = 15;
+            // 排序口径：收入 1-4，成本 5 起连续，代收/代付顺延
+            int sort = 1;
             for (Map.Entry<String, String> entry : INCOME_NAMES.entrySet()) {
                 boolean keywordMatched = kw == null || entry.getKey().contains(kw) || entry.getValue().contains(kw);
                 if (match(feeCode, entry.getKey()) && match(feeName, entry.getValue()) && keywordMatched
@@ -73,6 +73,7 @@ public class FeeTypeService {
                     row.setSortOrder(sort++);
                     row.setRemark("内置收入项，只读");
                     row.setReadonly(true);
+                    row.setIsBuiltin(true);
                     rows.add(row);
                 }
             }
@@ -158,6 +159,7 @@ public class FeeTypeService {
         type.setFeeCode(nextCode(category));
         type.setFeeName(name);
         type.setFeeCategory(category);
+        type.setIsBuiltin(false);
         type.setEnabled(request.getEnabled() == null || request.getEnabled());
         if (category == 3 || category == 4) {
             type.setProfitEnabled(false);
@@ -191,9 +193,13 @@ public class FeeTypeService {
     @Transactional(rollbackFor = Exception.class)
     public void update(Long id, FeeTypeUpdateRequest request) {
         SysFeeType type = requireType(id);
+        if (Boolean.TRUE.equals(type.getIsBuiltin()) && request.getEnabled() != null
+                && !Objects.equals(request.getEnabled(), type.getEnabled())) {
+            throw new BizException(400, "系统内置费用项不支持启停");
+        }
         UpdateWrapper<SysFeeType> update = new UpdateWrapper<>();
         update.eq("id", id);
-        if (request.getEnabled() != null) {
+        if (request.getEnabled() != null && !Boolean.TRUE.equals(type.getIsBuiltin())) {
             update.set("enabled", request.getEnabled());
         }
         if (request.getSortOrder() != null) {
@@ -214,10 +220,24 @@ public class FeeTypeService {
 
     @Transactional(rollbackFor = Exception.class)
     public void changeStatus(Long id, FeeStatusRequest request) {
-        requireType(id);
+        SysFeeType type = requireType(id);
+        if (Boolean.TRUE.equals(type.getIsBuiltin())) {
+            throw new BizException(400, "系统内置费用项不支持启停");
+        }
         feeTypeMapper.update(null, new UpdateWrapper<SysFeeType>()
                 .eq("id", id)
                 .set("enabled", request.getEnabled()));
+    }
+
+    /* ---------------- #30-1 删除（仅自定义项） ---------------- */
+
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(Long id) {
+        SysFeeType type = requireType(id);
+        if (Boolean.TRUE.equals(type.getIsBuiltin())) {
+            throw new BizException(400, "系统内置费用项不支持删除");
+        }
+        feeTypeMapper.deleteById(id);
     }
 
     /* ---------------- 内部 ---------------- */
@@ -231,11 +251,10 @@ public class FeeTypeService {
     }
 
     private String nextCode(int category) {
+        List<String> codes = feeTypeMapper.selectAllFeeCodes();
         if (category == 1) {
             int max = 4;
-            for (SysFeeType type : feeTypeMapper.selectList(Wrappers.<SysFeeType>lambdaQuery()
-                    .eq(SysFeeType::getFeeCategory, 1))) {
-                String code = type.getFeeCode();
+            for (String code : codes) {
                 if (code != null && code.startsWith("INC")) {
                     try {
                         max = Math.max(max, Integer.parseInt(code.substring(3)));
@@ -247,10 +266,8 @@ public class FeeTypeService {
             return String.format("INC%02d", max + 1);
         }
         int max = 25;
-        for (SysFeeType type : feeTypeMapper.selectList(Wrappers.<SysFeeType>lambdaQuery()
-                .likeRight(SysFeeType::getFeeCode, "FEE"))) {
-            String code = type.getFeeCode();
-            if (code != null && code.length() == 7) {
+        for (String code : codes) {
+            if (code != null && code.length() == 7 && code.startsWith("FEE")) {
                 try {
                     max = Math.max(max, Integer.parseInt(code.substring(3)));
                 } catch (NumberFormatException ignored) {
@@ -291,6 +308,7 @@ public class FeeTypeService {
         row.setEnabled(type.getEnabled());
         row.setProfitEnabled(type.getProfitEnabled());
         row.setProfitDirection(type.getProfitDirection());
+        row.setIsBuiltin(Boolean.TRUE.equals(type.getIsBuiltin()));
         row.setSourceField(type.getSourceField());
         row.setSortOrder(type.getSortOrder());
         row.setRemark(type.getRemark());

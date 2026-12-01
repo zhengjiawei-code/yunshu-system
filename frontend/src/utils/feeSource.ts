@@ -17,7 +17,10 @@ export const FEE_SOURCE_LABELS: Record<string, string> = {
   'biz_trip_dest.arrival_other_fee': '到站.到站其他费',
   'biz_trip.total_pickup_cost': '车次.提货成本',
   'biz_trip.total_delivery_fee': '车次.派送费',
-  'biz_trip.total_transfer_fee': '车次.外转费'
+  'biz_trip.total_delivery_other_fee': '车次.派送其他费（预留）',
+  'biz_trip.total_transfer_fee': '车次.外转费',
+  'biz_trip.total_transfer_delivery_fee': '车次.外转送货费（预留）',
+  'biz_trip.total_transfer_other_fee': '车次.外转其他费（预留）'
 }
 
 export function feeSourceLabel(source?: string | null) {

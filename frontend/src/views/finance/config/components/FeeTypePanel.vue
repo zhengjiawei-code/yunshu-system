@@ -27,7 +27,7 @@
         </div>
       </div>
       <div class="filter-field">
-        <span class="filter-label">启用状态</span>
+        <span class="filter-label">状态</span>
         <el-select v-model="enabledFilter" clearable placeholder="全部" class="filter-select">
           <el-option label="启用" :value="true" />
           <el-option label="停用" :value="false" />
@@ -52,7 +52,7 @@
         </span>
       </div>
       <div class="action-right">
-        <span class="action-tip">停用后历史数据保留，新配载不再展示</span>
+        <span class="action-tip">系统内置项不可启停；自定义项可启停、编辑、删除</span>
         <column-setting-trigger
           :schema="schema"
           :states="states"
@@ -115,16 +115,18 @@
               :text="row.profitEnabled ? '是' : '否'"
             />
             <template v-else-if="def.key === 'enabled'">
-              <status-tag v-if="row.readonly" type="primary" text="启用" />
-              <div v-else class="enable-cell">
-                <el-switch
-                  v-model="row.enabled"
-                  class="enable-switch"
-                  :loading="statusLoadingCode === row.feeCode"
-                  @change="onToggleEnabled(row)"
-                />
-                <span class="enable-text">{{ row.enabled ? '启用' : '停用' }}</span>
-              </div>
+              <status-tag
+                v-if="row.isBuiltin"
+                :type="row.enabled ? 'primary' : 'info'"
+                :text="row.enabled ? '启用' : '停用'"
+              />
+              <el-switch
+                v-else
+                v-model="row.enabled"
+                class="enable-switch"
+                :loading="statusLoadingCode === row.feeCode"
+                @change="onToggleEnabled(row)"
+              />
             </template>
             <span v-else-if="def.key === 'feeCode'" class="mono">{{ row.feeCode }}</span>
             <span v-else-if="def.key === 'feeName'" class="cell-strong">{{ row.feeName }}</span>
@@ -140,15 +142,18 @@
 
         <el-table-column label="操作" width="84" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button
-              v-if="!row.readonly && canEdit"
-              link
-              type="primary"
-              size="small"
-              @click="openEdit(row)"
-            >
-              编辑
-            </el-button>
+            <div v-if="!row.readonly && canEdit" class="op-actions">
+              <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button
+                v-if="!row.isBuiltin"
+                link
+                type="danger"
+                size="small"
+                @click="handleDelete(row)"
+              >
+                删除
+              </el-button>
+            </div>
             <span v-else class="cell-muted">—</span>
           </template>
         </el-table-column>
@@ -193,7 +198,7 @@
         <el-form-item label="费用编码">
           <el-input :model-value="form.feeCode || '保存后自动生成'" class="mono" disabled />
         </el-form-item>
-        <el-form-item label="启用">
+        <el-form-item v-if="!form.isBuiltin" label="启用">
           <el-switch v-model="form.enabled" />
         </el-form-item>
         <el-form-item label="参与毛利">
@@ -227,7 +232,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import SmartTable from '@/components/base/SmartTable.vue'
 import StatusTag from '@/components/base/StatusTag.vue'
@@ -239,6 +244,7 @@ import { feeSourceLabel } from '@/utils/feeSource'
 import {
   changeFeeTypeStatus,
   createFeeType,
+  deleteFeeType,
   getFeeTypePage,
   updateFeeType
 } from '@/api/system/feeType'
@@ -260,10 +266,10 @@ const schema = reactive<ColumnDef[]>([
   { key: 'sortOrder', label: '排序', prop: 'sortOrder', width: 64, align: 'center', filterType: 'none', sortable: false },
   { key: 'feeCode', label: '费用编码', prop: 'feeCode', width: 110, filterType: 'none', sortable: false, locked: true },
   { key: 'feeName', label: '费用名称', prop: 'feeName', minWidth: 126, filterType: 'none', sortable: false },
-  { key: 'feeCategory', label: '费用类型', prop: 'feeCategory', width: 76, align: 'center', filterType: 'none', sortable: false, locked: true },
+  { key: 'feeCategory', label: '费用类型', prop: 'feeCategory', width: 88, align: 'center', filterType: 'none', sortable: false, locked: true },
   { key: 'sourceField', label: '取数来源', prop: 'sourceField', minWidth: 140, filterType: 'none', sortable: false },
-  { key: 'profitEnabled', label: '参与毛利', prop: 'profitEnabled', width: 80, align: 'center', filterType: 'none', sortable: false },
-  { key: 'enabled', label: '启用', prop: 'enabled', width: 112, align: 'center', filterType: 'none', sortable: false, locked: true },
+  { key: 'profitEnabled', label: '参与毛利', prop: 'profitEnabled', width: 96, align: 'center', filterType: 'none', sortable: false },
+  { key: 'enabled', label: '启用', prop: 'enabled', width: 88, align: 'center', filterType: 'none', sortable: false, locked: true },
   { key: 'remark', label: '备注', prop: 'remark', minWidth: 115, filterType: 'none', sortable: false }
 ])
 
@@ -315,7 +321,8 @@ const form = reactive({
   enabled: true,
   profitEnabled: true,
   sortOrder: 999,
-  remark: ''
+  remark: '',
+  isBuiltin: false
 })
 
 const profitLocked = computed(() => form.feeCategory === 3 || form.feeCategory === 4)
@@ -414,6 +421,7 @@ function resetForm() {
   form.profitEnabled = true
   form.sortOrder = 999
   form.remark = ''
+  form.isBuiltin = false
   formRef.value?.clearValidate()
 }
 
@@ -434,6 +442,7 @@ function openEdit(row: FeeTypeRow) {
   form.profitEnabled = row.profitEnabled
   form.sortOrder = row.sortOrder
   form.remark = row.remark || ''
+  form.isBuiltin = row.isBuiltin
   dialogVisible.value = true
 }
 
@@ -458,7 +467,7 @@ async function handleSubmit() {
       ElMessage.success('费用类型已新增')
     } else if (form.id) {
       await updateFeeType(form.id, {
-        enabled: form.enabled,
+        ...(form.isBuiltin ? {} : { enabled: form.enabled }),
         profitEnabled: profitLocked.value ? false : form.profitEnabled,
         sortOrder: form.sortOrder,
         remark: form.remark.trim()
@@ -471,6 +480,26 @@ async function handleSubmit() {
     // 请求层已提示
   } finally {
     saving.value = false
+  }
+}
+
+async function handleDelete(row: FeeTypeRow) {
+  if (!row.id) return
+  try {
+    await ElMessageBox.confirm(
+      `确定删除自定义费用项「${row.feeName}」吗？删除后不可恢复。`,
+      '删除费用类型',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await deleteFeeType(row.id)
+    ElMessage.success('费用类型已删除')
+    await loadPage()
+  } catch {
+    // 请求层已提示
   }
 }
 
@@ -554,16 +583,15 @@ onMounted(async () => {
   white-space: nowrap;
 }
 
-.enable-cell {
+.op-actions {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 4px;
 }
 
-.enable-text {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-extra-small);
-  white-space: nowrap;
+.op-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .count-hint {
@@ -583,6 +611,10 @@ onMounted(async () => {
 
 .fee-type-table-wrap :deep(.el-table .cell) {
   padding: 0 10px;
+}
+
+.fee-type-table-wrap :deep(.el-table__header .cell) {
+  white-space: nowrap;
 }
 
 .fee-type-table-wrap :deep(.remark-col .cell) {

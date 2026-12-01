@@ -20,6 +20,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -78,11 +79,18 @@ public class TransportConfigController {
         return ApiResult.ok();
     }
 
-    @Operation(summary = "费用类型启用/停用")
+    @Operation(summary = "费用类型启用/停用（仅自定义项）")
     @PutMapping("/fee-type/{id}/status")
     public ApiResult<Void> changeFeeTypeStatus(@PathVariable Long id,
                                                @RequestBody @Valid FeeStatusRequest request) {
         feeTypeService.changeStatus(id, request);
+        return ApiResult.ok();
+    }
+
+    @Operation(summary = "删除费用类型（仅自定义项）")
+    @DeleteMapping("/fee-type/{id}")
+    public ApiResult<Void> deleteFeeType(@PathVariable Long id) {
+        feeTypeService.delete(id);
         return ApiResult.ok();
     }
 

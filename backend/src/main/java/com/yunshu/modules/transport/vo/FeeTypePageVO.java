@@ -28,6 +28,8 @@ public class FeeTypePageVO {
         private Boolean enabled;
         private Boolean profitEnabled;
         private Integer profitDirection;
+        /** 是否系统内置：内置项不可启停/删除 */
+        private Boolean isBuiltin;
         private String sourceField;
         private Integer sortOrder;
         private String remark;
