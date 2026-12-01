@@ -88,7 +88,7 @@ onBeforeUnmount(() => offSaveResult?.())
 /* 图标按钮：正方形，宽高对齐相邻按钮尺寸，确保同一行同一高度 */
 .column-setting-trigger {
   padding: 0;
-  width: var(--el-component-size);
+  width: var(--button-size-default);
 }
 
 .column-setting-trigger.el-button--small {
