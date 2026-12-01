@@ -2548,10 +2548,10 @@ watch(
 }
 
 .dest-add {
-  height: 28px;
+  height: var(--button-height-default);
   padding: 0 10px;
   border: 1px dashed var(--color-border-base);
-  border-radius: var(--radius-sm);
+  border-radius: var(--button-radius);
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
@@ -2682,7 +2682,7 @@ watch(
 
 .transfer-btn {
   width: 40px;
-  height: 30px;
+  height: var(--button-height-default);
   margin: 0;
   padding: 0;
   font-size: 16px;

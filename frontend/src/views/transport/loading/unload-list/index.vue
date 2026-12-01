@@ -552,7 +552,7 @@ async function loadPage() {
   await recalcOpColumnWidth()
 }
 
-/** 按渲染后的按钮实际宽度回写操作列宽（单元格左右 padding 12*2 + 余量 4） */
+/** 按渲染后的按钮实际宽度回写操作列宽（宽度 = 内容宽 + 单元格固定占位 + 余量 4） */
 async function recalcOpColumnWidth() {
   await nextTick()
   const actions = Array.from(document.querySelectorAll('.unload-table-wrap .row-actions')) as HTMLElement[]
@@ -560,8 +560,12 @@ async function recalcOpColumnWidth() {
     opColumnWidth.value = 150
     return
   }
+  const first = actions[0]
+  const td = first.closest('td')
+  // 固定右列会额外占用左右留白，按当前渲染值动态取占位，避免写死 padding 造成裁切
+  const overhead = td ? td.getBoundingClientRect().width - first.clientWidth : 28
   const contentWidth = Math.max(...actions.map((item) => item.scrollWidth))
-  opColumnWidth.value = Math.max(150, Math.ceil((contentWidth + 28) / 10) * 10)
+  opColumnWidth.value = Math.max(150, Math.ceil((contentWidth + overhead + 4) / 10) * 10)
 }
 
 function handleQuery() {
