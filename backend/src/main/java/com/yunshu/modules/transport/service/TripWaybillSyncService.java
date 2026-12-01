@@ -22,19 +22,15 @@ import java.util.Set;
 
 /**
  * 运单改单/作废与配载的联动：同一事务刷新配载快照与车次汇总。
- * 改单只允许改收货信息等非数量金额字段；作废整票时若存在已装车子单则拒绝。
+ * 改单只对母单开放，子单禁止改单；已拆单母单只锁件数，重量、体积、费用可改。
+ * 作废整票时若存在已装车子单则拒绝。
  */
 @Service
 @RequiredArgsConstructor
 @DS("master")
 public class TripWaybillSyncService {
 
-    private static final Set<String> LOCKED_FIELDS = Set.of(
-            "quantity", "weight", "volume",
-            "freightFee", "deliveryFee", "pickupFee", "otherFee", "receiptFee", "makeBillFee",
-            "insuranceFee", "cashBack", "oweBack", "codAmount",
-            "prepaidFee", "collectFee", "monthlyFee", "returnFee",
-            "payMethod", "deliveryMethod", "goodsList");
+    private static final Set<String> SPLIT_LOCKED_FIELDS = Set.of("quantity");
 
     private final BizTripWaybillMapper tripWaybillMapper;
     private final BizTripMapper tripMapper;
@@ -44,16 +40,18 @@ public class TripWaybillSyncService {
     private final TripLogService tripLogService;
     private final UserOrgService userOrgService;
 
-    /** 改单前置校验：已拆或已配载的单元禁止改件数/重量/体积/金额 */
-    public void assertAmendAllowed(BizWaybill waybill, Set<String> fields) {
-        if (fields == null || fields.stream().noneMatch(LOCKED_FIELDS::contains)) {
+    /** 改单前置校验：子单禁止改单；已拆单母单只锁件数；重量、体积、费用允许修改 */
+    public void assertAmendAllowed(BizWaybill waybill, Set<String> fields, Integer goodsQuantity) {
+        if (Objects.equals(waybill.getIsChild(), 1)) {
+            throw new BizException(400, "子单不允许改单，请修改所属母单");
+        }
+        if (childCount(waybill.getId()) <= 0) {
             return;
         }
-        boolean locked = Objects.equals(waybill.getIsChild(), 1)
-                || childCount(waybill.getId()) > 0
-                || activeCount(waybill.getId()) > 0;
-        if (locked) {
-            throw new BizException(400, "已拆单或已配载的运单禁止修改件数、重量、体积与金额");
+        boolean quantityChanged = fields.stream().anyMatch(SPLIT_LOCKED_FIELDS::contains)
+                || (fields.contains("goodsList") && !Objects.equals(goodsQuantity, waybill.getQuantity()));
+        if (quantityChanged) {
+            throw new BizException(400, "已拆单运单不允许修改件数，重量、体积、费用可修改");
         }
     }
 

@@ -14,7 +14,7 @@
 
     <div v-loading="loading" class="amend-body">
       <template v-if="waybill">
-        <waybill-form :model="form" :goods="goods" />
+        <waybill-form :model="form" :goods="goods" :quantity-locked="isSplit" />
 
         <section class="card reason-card">
           <div class="sec-head">
@@ -45,7 +45,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
@@ -62,6 +62,9 @@ const router = useRouter()
 const loading = ref(false)
 const submitting = ref(false)
 const waybill = ref<WaybillRecord | null>(null)
+const childCount = ref(0)
+
+const isSplit = computed(() => waybill.value?.isChild === 1 || childCount.value > 0)
 const form = reactive<WaybillFormModel>({})
 const goods = ref<Array<Partial<WaybillGoodsRecord>>>([])
 const reason = ref('')
@@ -121,12 +124,18 @@ async function loadDetail() {
   loading.value = true
   try {
     const result = await getWaybillDetail(waybillId())
+    if (result.waybill.isChild === 1) {
+      ElMessage.warning('子单不允许改单，请修改所属母单')
+      router.replace(`/operation/waybill/${result.waybill.id}`)
+      return
+    }
     if (!canAmend(result.waybill.status)) {
       ElMessage.warning(`当前状态不可改单：${statusText(result.waybill.status)}`)
       router.replace(`/operation/waybill/${result.waybill.id}`)
       return
     }
     waybill.value = result.waybill
+    childCount.value = result.childCount ?? 0
     Object.assign(form, result.waybill)
     goods.value = result.goods.map((item) => ({ ...item }))
     originalText.value = Object.fromEntries(

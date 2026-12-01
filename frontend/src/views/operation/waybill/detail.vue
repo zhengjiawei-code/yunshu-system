@@ -13,12 +13,12 @@
 
       <div class="head-right">
         <el-tooltip
-          :disabled="!!waybill && canAmend(waybill.status)"
-          content="仅 20 已揽收 ~ 90 末端到车 可改单"
+          :disabled="!amendBlockedReason"
+          :content="amendBlockedReason || '可改单'"
           placement="top"
         >
           <span class="btn-wrap">
-            <el-button type="primary" :disabled="!waybill || !canAmend(waybill.status)" @click="goAmend">
+            <el-button type="primary" :disabled="!waybill || !!amendBlockedReason" @click="goAmend">
               改单
             </el-button>
           </span>
@@ -137,7 +137,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import type { WaybillDetail } from '@/types/operation'
@@ -164,6 +164,14 @@ const form = reactive<WaybillFormModel>({})
 const activeTab = ref('detail')
 const voidVisible = ref(false)
 
+/** 不允许改单的原因；为空表示可改。子单统一不开放改单。 */
+const amendBlockedReason = computed(() => {
+  if (!waybill.value) return ''
+  if (waybill.value.isChild === 1) return '子单不允许改单，请修改所属母单'
+  if (!canAmend(waybill.value.status)) return '仅 20 已揽收 ~ 90 末端到车 可改单'
+  return ''
+})
+
 function idOfRoute(): number {
   return Number(route.params.id)
 }
@@ -188,7 +196,7 @@ function goBack() {
 }
 
 function goAmend() {
-  if (!waybill.value || !canAmend(waybill.value.status)) return
+  if (!waybill.value || amendBlockedReason.value) return
   router.push(`/operation/waybill/${waybill.value.id}/amend`)
 }
 

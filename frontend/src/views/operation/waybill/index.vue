@@ -137,8 +137,8 @@
               <div class="row-actions">
                 <el-button link type="primary" size="small" @click="goDetail(row)">详情</el-button>
                 <el-tooltip
-                  :disabled="canAmend(row.status)"
-                  content="仅 20 已揽收 ~ 90 末端到车 可改单"
+                  :disabled="!amendBlockedReason(row)"
+                  :content="amendBlockedReason(row) || '可改单'"
                   placement="top"
                 >
                   <span class="btn-wrap">
@@ -146,7 +146,7 @@
                       link
                       type="primary"
                       size="small"
-                      :disabled="!canAmend(row.status)"
+                      :disabled="!!amendBlockedReason(row)"
                       @click="goAmend(row)"
                     >
                       改单
@@ -506,8 +506,14 @@ function goDetail(row: WaybillRecord) {
   router.push(`/operation/waybill/${row.id}`)
 }
 
+function amendBlockedReason(row: WaybillRecord): string {
+  if (row.isChild === 1) return '子单不允许改单，请修改所属母单'
+  if (!canAmend(row.status)) return '仅 20 已揽收 ~ 90 末端到车 可改单'
+  return ''
+}
+
 function goAmend(row: WaybillRecord) {
-  if (!canAmend(row.status)) return
+  if (amendBlockedReason(row)) return
   router.push(`/operation/waybill/${row.id}/amend`)
 }
 

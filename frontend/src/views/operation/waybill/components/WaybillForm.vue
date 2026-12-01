@@ -187,6 +187,7 @@
               :min="1"
               :precision="0"
               :controls="false"
+              :disabled="quantityLocked"
             />
             <span v-else class="cell-num">{{ row.quantity ?? '—' }}</span>
           </template>
@@ -477,11 +478,13 @@ const props = withDefaults(
     model: WaybillFormModel
     goods: Array<Partial<WaybillGoodsRecord> & { goodsName?: string }>
     readonly?: boolean
+    quantityLocked?: boolean
   }>(),
-  { readonly: false }
+  { readonly: false, quantityLocked: false }
 )
 
 const readonly = computed(() => props.readonly)
+const quantityLocked = computed(() => props.quantityLocked)
 
 const transportFeeFields = [
   { key: 'freightFee', label: '运费' },

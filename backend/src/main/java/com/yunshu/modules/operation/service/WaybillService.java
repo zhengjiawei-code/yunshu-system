@@ -401,13 +401,13 @@ public class WaybillService {
             throw new BizException("未检测到任何修改");
         }
         validateAmend(request, fields);
-        tripWaybillSyncService.assertAmendAllowed(waybill, fields);
-
-        ReceiverRegion region = fields.stream().anyMatch(REGION_FIELDS::contains)
-                ? resolveReceiverRegion(request) : null;
         List<WaybillSaveRequest.GoodsItem> goodsItems = fields.contains("goodsList")
                 ? (request.getGoodsList() == null ? new ArrayList<>() : request.getGoodsList()) : null;
         GoodsSummary goods = goodsItems == null ? null : summarize(goodsItems);
+        tripWaybillSyncService.assertAmendAllowed(waybill, fields, goods == null ? null : goods.quantity());
+
+        ReceiverRegion region = fields.stream().anyMatch(REGION_FIELDS::contains)
+                ? resolveReceiverRegion(request) : null;
         boolean recalc = fields.stream().anyMatch(FEE_FIELDS::contains) || fields.contains("payMethod");
         WaybillAmountCalculator.AmountResult amounts = recalc ? calculatePatch(waybill, request, fields) : null;
         // 派生金额逐列与库值比较，值相同的列不写
