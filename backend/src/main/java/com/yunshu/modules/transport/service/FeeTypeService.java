@@ -35,14 +35,20 @@ public class FeeTypeService {
     private static final Map<String, String> INCOME_FIELDS = new LinkedHashMap<>();
 
     static {
-        INCOME_NAMES.put("INC01", "现付运费");
-        INCOME_NAMES.put("INC02", "到付运费");
-        INCOME_NAMES.put("INC03", "回付运费");
-        INCOME_NAMES.put("INC04", "月结运费");
-        INCOME_FIELDS.put("INC01", "biz_waybill.prepaid_fee");
-        INCOME_FIELDS.put("INC02", "biz_waybill.collect_fee");
-        INCOME_FIELDS.put("INC03", "biz_waybill.return_fee");
-        INCOME_FIELDS.put("INC04", "biz_waybill.monthly_fee");
+        INCOME_NAMES.put("INC05", "运费");
+        INCOME_NAMES.put("INC06", "送货费");
+        INCOME_NAMES.put("INC07", "提货费");
+        INCOME_NAMES.put("INC08", "其他费");
+        INCOME_NAMES.put("INC09", "回单费");
+        INCOME_NAMES.put("INC10", "制单费");
+        INCOME_NAMES.put("INC11", "保费");
+        INCOME_FIELDS.put("INC05", "biz_waybill.freight_fee");
+        INCOME_FIELDS.put("INC06", "biz_waybill.delivery_fee");
+        INCOME_FIELDS.put("INC07", "biz_waybill.pickup_fee");
+        INCOME_FIELDS.put("INC08", "biz_waybill.other_fee");
+        INCOME_FIELDS.put("INC09", "biz_waybill.receipt_fee");
+        INCOME_FIELDS.put("INC10", "biz_waybill.make_bill_fee");
+        INCOME_FIELDS.put("INC11", "biz_waybill.insurance_fee");
     }
 
     private final SysFeeTypeMapper feeTypeMapper;
@@ -55,7 +61,7 @@ public class FeeTypeService {
         String kw = StringUtils.hasText(keyword) ? keyword.trim() : null;
         boolean includeIncome = feeCategory == null || feeCategory.isEmpty() || feeCategory.contains(1);
         if (includeIncome) {
-            // 排序口径：收入 1-4，成本 5 起连续，代收/代付顺延
+            // 排序口径：收入 1-7，成本 8 起连续，代收/代付顺延
             int sort = 1;
             for (Map.Entry<String, String> entry : INCOME_NAMES.entrySet()) {
                 boolean keywordMatched = kw == null || entry.getKey().contains(kw) || entry.getValue().contains(kw);
@@ -105,7 +111,9 @@ public class FeeTypeService {
         for (SysFeeType type : feeTypeMapper.selectList(wrapper)) {
             rows.add(toRow(type));
         }
-        rows.sort(Comparator.comparing(FeeTypePageVO.Row::getSortOrder,
+        rows.sort(Comparator.comparing(FeeTypePageVO.Row::getFeeCategory,
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(FeeTypePageVO.Row::getSortOrder,
                         Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(FeeTypePageVO.Row::getFeeCode));
 
