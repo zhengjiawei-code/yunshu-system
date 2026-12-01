@@ -1,6 +1,7 @@
 package com.yunshu.modules.auth.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.yunshu.common.cache.ShortTtlCache;
 import com.yunshu.common.exception.BizException;
 import com.yunshu.modules.system.dept.entity.SysDept;
 import com.yunshu.modules.system.dept.mapper.SysDeptMapper;
@@ -38,6 +39,9 @@ public class AuthService {
     private final PermissionService permissionService;
     private final TokenStore tokenStore;
     private final PasswordEncoder passwordEncoder;
+
+    /** 可登录机构列表短 TTL 复用，避免拦截器每请求 N+1 查询 */
+    private final ShortTtlCache orgCache = new ShortTtlCache(15_000);
 
     public Map<String, Object> login(String username, String password) {
         String account = StringUtils.hasText(username) ? username.trim() : null;
@@ -210,6 +214,11 @@ public class AuthService {
         if (user == null || !Integer.valueOf(1).equals(user.getUserType())) {
             return result;
         }
+        String key = "loginable:" + user.getId();
+        List<SysDept> cached = orgCache.get(key);
+        if (cached != null) {
+            return cached;
+        }
         Set<Long> seen = new LinkedHashSet<>();
         if (user.getDeptId() != null) {
             SysDept main = deptMapper.selectById(user.getDeptId());
@@ -226,6 +235,7 @@ public class AuthService {
                 .map(deptMapper::selectById)
                 .filter(item -> item != null && Boolean.TRUE.equals(item.getStatus()))
                 .forEach(result::add);
+        orgCache.put(key, result);
         return result;
     }
 

@@ -1,6 +1,7 @@
 package com.yunshu.modules.auth.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.yunshu.common.cache.ShortTtlCache;
 import com.yunshu.modules.system.menu.entity.SysMenu;
 import com.yunshu.modules.system.menu.mapper.SysMenuMapper;
 import com.yunshu.modules.system.role.entity.SysRole;
@@ -44,10 +45,12 @@ public class PermissionService {
     private final SysRoleMenuMapper roleMenuMapper;
     private final SysMenuMapper menuMapper;
 
-    private final Map<Long, Set<Long>> cache = new ConcurrentHashMap<>();
+    private final Map<Long, Set<Long>> menuCache = new ConcurrentHashMap<>();
+    /** 角色关系短 TTL 复用：isSuperAdmin / roleCodes 在每次请求都会用到 */
+    private final ShortTtlCache roleCache = new ShortTtlCache(15_000);
 
     public Set<Long> menuIds(Long userId) {
-        return cache.computeIfAbsent(userId, this::compute);
+        return menuCache.computeIfAbsent(userId, this::compute);
     }
 
     public boolean isSuperAdmin(Long userId) {
@@ -83,25 +86,31 @@ public class PermissionService {
     }
 
     public List<SysRole> rolesOf(Long userId) {
+        String key = "roles:" + userId;
+        List<SysRole> cached = roleCache.get(key);
+        if (cached != null) {
+            return cached;
+        }
         List<Long> roleIds = userRoleMapper.selectList(Wrappers.<SysUserRole>lambdaQuery()
                         .eq(SysUserRole::getUserId, userId))
                 .stream()
                 .map(SysUserRole::getRoleId)
                 .toList();
-        if (roleIds.isEmpty()) {
-            return List.of();
-        }
-        return roleMapper.selectBatchIds(roleIds);
+        List<SysRole> roles = roleIds.isEmpty() ? List.of() : roleMapper.selectBatchIds(roleIds);
+        roleCache.put(key, roles);
+        return roles;
     }
 
     public void evict(Long userId) {
         if (userId != null) {
-            cache.remove(userId);
+            menuCache.remove(userId);
+            roleCache.remove("roles:" + userId);
         }
     }
 
     public void evictAll() {
-        cache.clear();
+        menuCache.clear();
+        roleCache.clear();
     }
 
     private Set<Long> compute(Long userId) {

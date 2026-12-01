@@ -1,6 +1,7 @@
 package com.yunshu.common.datascope;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.yunshu.common.cache.ShortTtlCache;
 import com.yunshu.modules.auth.service.AuthService;
 import com.yunshu.modules.auth.service.CurrentUserResolver;
 import com.yunshu.modules.auth.service.PermissionService;
@@ -41,6 +42,9 @@ public class DataScopeWebInterceptor implements HandlerInterceptor {
     private final SysDeptMapper deptMapper;
     private final PermissionService permissionService;
 
+    /** 用户、角色、机构树均为低频变更数据，短 TTL 复用，避免每请求 3~4 条系统表查询 */
+    private final ShortTtlCache cache = new ShortTtlCache(15_000);
+
     @Value("${yunshu.data-scope.enabled:false}")
     private boolean enabled;
 
@@ -55,7 +59,14 @@ public class DataScopeWebInterceptor implements HandlerInterceptor {
         if (userId == null) {
             return true;
         }
-        SysUser user = userMapper.selectById(userId);
+        String userKey = "user:" + userId;
+        SysUser user = cache.get(userKey);
+        if (user == null) {
+            user = userMapper.selectById(userId);
+            if (user != null) {
+                cache.put(userKey, user);
+            }
+        }
         if (user == null || !Boolean.TRUE.equals(user.getStatus())) {
             return true;
         }
@@ -95,16 +106,21 @@ public class DataScopeWebInterceptor implements HandlerInterceptor {
         DataScopeContext.clear();
     }
 
-    /** 主机构为根的整棵子树（含自身）；机构数据是小表，按请求计算一次 */
+    /** 主机构为根的整棵子树（含自身）；机构数据是小表，按 TTL 复用 */
     private Set<Long> subtreeOf(Long deptId) {
         if (deptId == null) {
             return Set.of();
+        }
+        String key = "subtree:" + deptId;
+        Set<Long> cached = cache.get(key);
+        if (cached != null) {
+            return cached;
         }
         List<SysDept> depts = deptMapper.selectList(Wrappers.<SysDept>lambdaQuery()
                 .select(SysDept::getId, SysDept::getParentId));
         Map<Long, List<Long>> children = new HashMap<>();
         depts.forEach(dept -> children
-                .computeIfAbsent(dept.getParentId() == null ? 0L : dept.getParentId(), key -> new ArrayList<>())
+                .computeIfAbsent(dept.getParentId() == null ? 0L : dept.getParentId(), key2 -> new ArrayList<>())
                 .add(dept.getId()));
         Set<Long> result = new HashSet<>();
         Deque<Long> queue = new ArrayDeque<>();
@@ -116,6 +132,7 @@ public class DataScopeWebInterceptor implements HandlerInterceptor {
             }
             queue.addAll(children.getOrDefault(current, List.of()));
         }
+        cache.put(key, result);
         return result;
     }
 }

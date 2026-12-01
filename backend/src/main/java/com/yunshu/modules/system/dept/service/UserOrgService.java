@@ -1,6 +1,7 @@
 package com.yunshu.modules.system.dept.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.yunshu.common.cache.ShortTtlCache;
 import com.yunshu.common.datascope.DataScopeContext;
 import com.yunshu.common.exception.BizException;
 import com.yunshu.modules.system.dept.entity.SysDept;
@@ -40,6 +41,9 @@ public class UserOrgService {
 
     private final SysDeptMapper deptMapper;
     private final SysDeptApplyCompanyMapper applyCompanyMapper;
+
+    /** 机构树/管理范围低频变更，短 TTL 复用，避免同一请求内重复全量加载 */
+    private final ShortTtlCache cache = new ShortTtlCache(15_000);
 
     public record UserOrg(Long userId, Long deptId, boolean hq, Long companyId, String companyName) {
     }
@@ -89,16 +93,23 @@ public class UserOrgService {
     }
 
     public Set<Long> manageDeptIds(UserOrg org) {
+        String key = "manage:" + org.hq() + ":" + org.companyId();
+        Set<Long> cached = cache.get(key);
+        if (cached != null) {
+            return new LinkedHashSet<>(cached);
+        }
         List<SysDept> all = allDepts();
         if (org.hq()) {
             Set<Long> ids = new LinkedHashSet<>();
             all.forEach(dept -> ids.add(dept.getId()));
-            return ids;
+            cache.put(key, ids);
+            return new LinkedHashSet<>(ids);
         }
         Map<Long, SysDept> map = index(all);
         Set<Long> ids = subtree(org.companyId(), map);
         sharedLeafIds(org.companyId()).forEach(ids::add);
-        return ids;
+        cache.put(key, ids);
+        return new LinkedHashSet<>(ids);
     }
 
     public boolean inManageScope(Long deptId) {
@@ -106,9 +117,15 @@ public class UserOrgService {
     }
 
     public List<SysDept> allDepts() {
-        return deptMapper.selectList(Wrappers.<SysDept>lambdaQuery()
+        List<SysDept> cached = cache.get("allDepts");
+        if (cached != null) {
+            return cached;
+        }
+        List<SysDept> all = deptMapper.selectList(Wrappers.<SysDept>lambdaQuery()
                 .orderByAsc(SysDept::getSortOrder)
                 .orderByAsc(SysDept::getId));
+        cache.put("allDepts", all);
+        return all;
     }
 
     public Map<Long, SysDept> deptMap() {
@@ -180,12 +197,18 @@ public class UserOrgService {
         if (companyId == null) {
             return Set.of();
         }
+        String key = "shared:" + companyId;
+        Set<Long> cached = cache.get(key);
+        if (cached != null) {
+            return new LinkedHashSet<>(cached);
+        }
         List<SysDeptApplyCompany> relations = applyCompanyMapper.selectList(
                 Wrappers.<SysDeptApplyCompany>lambdaQuery()
                         .eq(SysDeptApplyCompany::getCompanyDeptId, companyId));
         Set<Long> ids = new LinkedHashSet<>();
         relations.forEach(item -> ids.add(item.getLeafDeptId()));
-        return ids;
+        cache.put(key, ids);
+        return new LinkedHashSet<>(ids);
     }
 
     /** GET /depts/manage-scope：客户端参数不含 companyId，服务端自行判定 */
