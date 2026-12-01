@@ -62,8 +62,7 @@ public class WaybillQueryService {
             "monthly_fee", "return_fee", "cash_back", "owe_back", "rebate_total", "valid_freight",
             "delivery_method", "cod_amount", "payee_name", "bank_name", "bank_card_no",
             "need_receipt", "receipt_count", "wait_notice", "remark", "create_by_name",
-            "create_time", "update_time", "dispatch_fee", "dispatch_other_fee", "transfer_fee",
-            "transfer_delivery_fee"
+            "create_time", "update_time"
     };
 
     /** 合计结果缓存：筛选条件不变时翻页复用，TTL 10s */
