@@ -1200,8 +1200,8 @@ async function handleSaved() {
 }
 
 onMounted(async () => {
-  await Promise.all([loadColumnConfig(), loadProvinceOptions()])
-  await loadData()
+  // 列配置、省份选项、机构树并行加载，减少首屏串行等待
+  await Promise.all([loadColumnConfig(), loadProvinceOptions(), loadData()])
   // 机构树/适用公司加载完成后填充默认值选项，再按默认查询值带出筛选
   const parentColumn = schema.find((item) => item.key === 'parentName')
   if (parentColumn) parentColumn.filterOptions = parentFilterOptions.value

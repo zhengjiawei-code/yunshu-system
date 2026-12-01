@@ -667,8 +667,9 @@ function onStatesUpdate(next: ColumnItemState[]) {
   states.value = next
 }
 
-onMounted(async () => {
-  await loadColumnConfig()
+onMounted(() => {
+  // 列配置不阻塞列表首屏
+  void loadColumnConfig()
   loadPage()
 })
 

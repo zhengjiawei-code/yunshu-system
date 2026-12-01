@@ -684,33 +684,39 @@ async function downloadTask(task: ExportTask) {
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   initFilters()
-  await loadColumnConfig()
-  try {
-    const depts = await getOpenDepts()
-    const options = depts.map((item) => ({ label: item.deptName, value: item.id }))
-    hubOptions.value = options
-    deptOptions.value = options
-  } catch {
-    // 下拉无数据时仍可用文本筛选
-  }
-  // 所属分公司筛选项：总部 + 分公司（选项接口按类型返回树，摊平成一维）
-  try {
-    const [companies, hq] = await Promise.all([getDeptOptions(2), getDeptOptions(1)])
-    const flat: ColumnOption[] = []
-    const collect = (nodes: Array<{ id: number; deptName: string; children?: unknown[] }>) => {
-      nodes.forEach((node) => {
-        flat.push({ label: node.deptName, value: node.id })
-        collect((node.children || []) as Array<{ id: number; deptName: string; children?: unknown[] }>)
-      })
+  // 首屏数据与界面配置并行：列配置/下拉不再阻塞列表请求
+  const columnTask = loadColumnConfig()
+  const deptTask = (async () => {
+    try {
+      const depts = await getOpenDepts()
+      const options = depts.map((item) => ({ label: item.deptName, value: item.id }))
+      hubOptions.value = options
+      deptOptions.value = options
+    } catch {
+      // 下拉无数据时仍可用文本筛选
     }
-    collect(companies)
-    collect(hq)
-    companyOptions.value = flat
-  } catch {
-    // 无公司数据时该项筛选为空
-  }
+  })()
+  // 所属分公司筛选项：总部 + 分公司（选项接口按类型返回树，摊平成一维）
+  const companyTask = (async () => {
+    try {
+      const [companies, hq] = await Promise.all([getDeptOptions(2), getDeptOptions(1)])
+      const flat: ColumnOption[] = []
+      const collect = (nodes: Array<{ id: number; deptName: string; children?: unknown[] }>) => {
+        nodes.forEach((node) => {
+          flat.push({ label: node.deptName, value: node.id })
+          collect((node.children || []) as Array<{ id: number; deptName: string; children?: unknown[] }>)
+        })
+      }
+      collect(companies)
+      collect(hq)
+      companyOptions.value = flat
+    } catch {
+      // 无公司数据时该项筛选为空
+    }
+  })()
+  void Promise.allSettled([columnTask, deptTask, companyTask])
   loadPage()
 })
 

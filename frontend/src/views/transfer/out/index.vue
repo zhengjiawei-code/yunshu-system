@@ -571,9 +571,10 @@ async function handleColumnReset() {
   loadPage()
 }
 
-onMounted(async () => {
+onMounted(() => {
   initFilters()
-  await loadColumnConfig()
+  // 列配置不阻塞列表首屏
+  void loadColumnConfig()
   loadPage()
 })
 

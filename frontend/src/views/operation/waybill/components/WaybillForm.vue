@@ -626,17 +626,19 @@ function removeGoods(index: number) {
 
 onMounted(async () => {
   if (readonly.value) return
-  try {
-    provinceOptions.value = await getRegionChildren('0')
-    if (props.model.receiverProvinceCode) {
-      cityOptions.value = await getRegionChildren(props.model.receiverProvinceCode)
-    }
-    if (props.model.receiverCityCode) {
-      districtOptions.value = await getRegionChildren(props.model.receiverCityCode)
-    }
-  } catch {
-    provinceOptions.value = []
-  }
+  // 省/市/区县互不依赖，改为并行请求；单级失败不影响其他级下拉
+  const [provinces, cities, districts] = await Promise.allSettled([
+    getRegionChildren('0'),
+    props.model.receiverProvinceCode
+      ? getRegionChildren(props.model.receiverProvinceCode)
+      : Promise.resolve<RegionNode[]>([]),
+    props.model.receiverCityCode
+      ? getRegionChildren(props.model.receiverCityCode)
+      : Promise.resolve<RegionNode[]>([])
+  ])
+  provinceOptions.value = provinces.status === 'fulfilled' ? provinces.value : []
+  cityOptions.value = cities.status === 'fulfilled' ? cities.value : []
+  districtOptions.value = districts.status === 'fulfilled' ? districts.value : []
 })
 </script>
 

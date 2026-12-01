@@ -675,25 +675,30 @@ function openCancelArrive(row: UnloadListRow) {
   cancelArrive.visible = true
 }
 
-onMounted(async () => {
+onMounted(() => {
   initColumnFilters()
-  await loadColumnConfig()
-  try {
-    const options = await getTripOptions('dept')
-    deptOptions.value = options
-      .filter((item) => !!item.name)
-      .map((item) => ({ id: item.id, name: item.name as string }))
-  } catch {
-    // 下拉失败不阻断列表
-  }
-  try {
-    const options = await getTripOptions('vehicleType')
-    vehicleTypeOptions.value = options
-      .filter((item) => !!item.name)
-      .map((item) => ({ label: item.name as string, value: item.name as string }))
-  } catch {
-    // 车辆型号下拉失败不影响其他筛选
-  }
+  const columnTask = loadColumnConfig()
+  const deptTask = (async () => {
+    try {
+      const options = await getTripOptions('dept')
+      deptOptions.value = options
+        .filter((item) => !!item.name)
+        .map((item) => ({ id: item.id, name: item.name as string }))
+    } catch {
+      // 下拉失败不阻断列表
+    }
+  })()
+  const vehicleTypeTask = (async () => {
+    try {
+      const options = await getTripOptions('vehicleType')
+      vehicleTypeOptions.value = options
+        .filter((item) => !!item.name)
+        .map((item) => ({ label: item.name as string, value: item.name as string }))
+    } catch {
+      // 车辆型号下拉失败不影响其他筛选
+    }
+  })()
+  void Promise.allSettled([columnTask, deptTask, vehicleTypeTask])
   loadPage()
 })
 </script>
