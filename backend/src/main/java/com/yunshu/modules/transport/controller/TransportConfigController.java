@@ -1,6 +1,7 @@
 package com.yunshu.modules.transport.controller;
 
 import com.yunshu.common.result.ApiResult;
+import com.yunshu.modules.transport.dto.CompanyRatioSaveRequest;
 import com.yunshu.modules.transport.dto.FeeStatusRequest;
 import com.yunshu.modules.transport.dto.FeeTypeSaveRequest;
 import com.yunshu.modules.transport.dto.FeeTypeUpdateRequest;
@@ -13,6 +14,7 @@ import com.yunshu.modules.transport.service.GrossFormulaService;
 import com.yunshu.modules.transport.service.VolumeRatioService;
 import com.yunshu.modules.transport.vo.FeeTypeCatalogVO;
 import com.yunshu.modules.transport.vo.FeeTypePageVO;
+import com.yunshu.modules.transport.vo.CompanyRatioVO;
 import com.yunshu.modules.transport.vo.GrossFormulaTrialVO;
 import com.yunshu.modules.transport.vo.GrossFormulaVO;
 import com.yunshu.modules.transport.vo.VolumeRatioVO;
@@ -98,6 +100,26 @@ public class TransportConfigController {
     @GetMapping("/config/volume-weight-ratio")
     public ApiResult<VolumeRatioVO> getVolumeRatio() {
         return ApiResult.ok(volumeRatioService.get());
+    }
+
+    @Operation(summary = "公司级重泡比列表（总部看全部公司，分公司仅本公司）")
+    @GetMapping("/config/volume-weight-ratio/companies")
+    public ApiResult<CompanyRatioVO> companyRatios() {
+        return ApiResult.ok(volumeRatioService.companyRatios());
+    }
+
+    @Operation(summary = "保存单个公司重泡比（分公司只能改本公司）")
+    @PutMapping("/config/volume-weight-ratio/company")
+    public ApiResult<CompanyRatioVO> saveCompanyRatio(
+            @RequestBody @Valid CompanyRatioSaveRequest request) {
+        return ApiResult.ok(volumeRatioService.saveCompanyRatio(request));
+    }
+
+    @Operation(summary = "总部批量保存公司重泡比（分公司调用 403）")
+    @PutMapping("/config/volume-weight-ratio/companies")
+    public ApiResult<CompanyRatioVO> saveCompanyRatios(
+            @RequestBody @Valid CompanyRatioSaveRequest.Batch request) {
+        return ApiResult.ok(volumeRatioService.saveCompanyRatios(request.getRows()));
     }
 
     @Operation(summary = "保存全局重泡比与线路覆盖（线路为空或>0）")

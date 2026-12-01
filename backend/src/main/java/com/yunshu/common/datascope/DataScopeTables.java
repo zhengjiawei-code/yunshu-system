@@ -35,6 +35,7 @@ public final class DataScopeTables {
             "biz_trip_no_seq",
             "sys_fee_type",
             "sys_config",
+            "sys_company_volume_ratio",
             "biz_export_task",
             "flyway_schema_history"
     );

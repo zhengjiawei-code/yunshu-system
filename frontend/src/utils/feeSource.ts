@@ -19,6 +19,10 @@ export const FEE_SOURCE_LABELS: Record<string, string> = {
   'biz_trip.total_delivery_fee': '车次.派送费',
   'biz_trip.total_delivery_other_fee': '车次.派送其他费（预留）',
   'biz_trip.total_transfer_fee': '车次.外转费',
+  'biz_dispatch_item.dispatch_fee': '派送明细.派送费',
+  'biz_dispatch_item.dispatch_other_fee': '派送明细.派送其他费',
+  'biz_waybill_fee.FEE0023': '费用台账.外转费',
+  'biz_waybill_fee.FEE0027': '费用台账.外转送货费',
   'biz_trip.total_transfer_delivery_fee': '车次.外转送货费（预留）',
   'biz_trip.total_transfer_other_fee': '车次.外转其他费（预留）'
 }

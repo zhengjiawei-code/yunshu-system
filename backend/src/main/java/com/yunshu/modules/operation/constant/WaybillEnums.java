@@ -271,7 +271,17 @@ public final class WaybillEnums {
         CANCEL_SPLIT(3, "撤销拆单"),
         VOID(4, "作废"),
         FORCE_SIGN(5, "强制签收"),
-        AMEND(6, "改单");
+        AMEND(6, "改单"),
+        PICKUP(7, "提货签收"),
+        PICKUP_TO_DELIVERY(8, "自提改送货"),
+        DISPATCH(9, "新建派送"),
+        DISPATCH_UPDATE(10, "修改派送"),
+        DISPATCH_CANCEL(11, "取消派送"),
+        DISPATCH_SIGN(12, "派送签收"),
+        TRANSFER(13, "外转转出"),
+        TRANSFER_UPDATE(14, "外转修改"),
+        TRANSFER_CANCEL(15, "外转取消"),
+        TRANSFER_SIGN(16, "外转签收");
 
         private final int code;
         private final String label;

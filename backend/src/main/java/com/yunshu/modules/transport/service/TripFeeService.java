@@ -12,20 +12,19 @@ import com.yunshu.modules.system.route.entity.SysRoute;
 import com.yunshu.modules.system.route.mapper.SysRouteMapper;
 import com.yunshu.modules.system.user.entity.SysUser;
 import com.yunshu.modules.system.user.mapper.SysUserMapper;
+import com.yunshu.modules.system.dept.entity.SysDept;
 import com.yunshu.modules.system.dept.service.UserOrgService;
 import com.yunshu.modules.transport.constant.TripEnums;
 import com.yunshu.modules.transport.dto.TripFeeSaveRequest;
 import com.yunshu.modules.transport.entity.BizTrip;
 import com.yunshu.modules.transport.entity.BizTripDest;
-import com.yunshu.modules.transport.entity.BizTripFee;
 import com.yunshu.modules.transport.entity.BizTripWaybill;
 import com.yunshu.modules.transport.entity.BizTripWaybillFee;
+import com.yunshu.modules.transport.entity.BizWaybillFee;
 import com.yunshu.modules.transport.entity.SysConfig;
 import com.yunshu.modules.transport.entity.SysFeeType;
 import com.yunshu.modules.transport.mapper.BizTripDestMapper;
-import com.yunshu.modules.transport.mapper.BizTripFeeMapper;
 import com.yunshu.modules.transport.mapper.BizTripMapper;
-import com.yunshu.modules.transport.mapper.BizTripWaybillFeeMapper;
 import com.yunshu.modules.transport.mapper.BizTripWaybillMapper;
 import com.yunshu.modules.transport.mapper.SysConfigMapper;
 import com.yunshu.modules.transport.mapper.SysFeeTypeMapper;
@@ -39,6 +38,7 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -58,10 +58,17 @@ public class TripFeeService {
     private static final String GLOBAL_RATIO_KEY = "fee.volume_weight_ratio";
     private static final BigDecimal DEFAULT_RATIO = new BigDecimal("333");
 
+    /** 运单级直达成本科目（派送费/派送其他费/外转费/外转送货费），只归属最后一段配载。 */
+    private static final Map<String, String> DIRECT_COST_NAMES = Map.of(
+            FeeLedgerService.DISPATCH_FEE, "派送费",
+            FeeLedgerService.DISPATCH_OTHER_FEE, "派送其他费",
+            FeeLedgerService.TRANSFER_FEE, "外转费",
+            FeeLedgerService.TRANSFER_DELIVERY_FEE, "外转送货费");
+
     /** 到站付运输费：针对末端网点，按子车次（目的网点）分别录入，只分摊到本网点运单 */
     private static final String ARRIVAL_TRANSPORT_SOURCE = "biz_trip_dest.arrival_transport_fee";
 
-    /** 车次级成本项取数列白名单：source_field → biz_trip 列名 */
+    /** 车次级成本项取数列白名单：source_field → biz_trip 列名（仅用于业务表派生缓存） */
     private static final Map<String, String> TRIP_COLUMNS = Map.ofEntries(
             Map.entry("biz_trip.prepaid_transport_fee", "prepaid_transport_fee"),
             Map.entry("biz_trip.return_transport_fee", "return_transport_fee"),
@@ -80,8 +87,6 @@ public class TripFeeService {
     private final BizTripMapper tripMapper;
     private final BizTripDestMapper destMapper;
     private final BizTripWaybillMapper tripWaybillMapper;
-    private final BizTripFeeMapper tripFeeMapper;
-    private final BizTripWaybillFeeMapper tripWaybillFeeMapper;
     private final BizWaybillMapper waybillMapper;
     private final BizWaybillRouteNodeMapper nodeMapper;
     private final SysRouteMapper routeMapper;
@@ -92,6 +97,8 @@ public class TripFeeService {
     private final TripSummaryService summaryService;
     private final TripLogService tripLogService;
     private final GrossFormulaService grossFormulaService;
+    private final FeeLedgerService feeLedger;
+    private final VolumeRatioService volumeRatioService;
 
     /* ---------------- #12 预览 ---------------- */
 
@@ -134,32 +141,13 @@ public class TripFeeService {
         Long operatorId = org.userId();
         Map<String, Object> before = feeSnapshot(trip, savedAmounts(tripId));
 
-        for (Map.Entry<String, BigDecimal> entry : amounts.entrySet()) {
-            SysFeeType type = types.get(entry.getKey());
-            if (type == null) {
-                continue;
-            }
-            tripFeeMapper.upsertTripLevel(tripId, type.getFeeCode(), type.getFeeName(), entry.getValue(),
-                    type.getProfitEnabled(), type.getProfitDirection(), type.getSortOrder(),
-                    trip.getDeptId(), operatorId);
-        }
+        feeLedger.replaceTripFacts(trip, amounts, types, operatorId);
 
-        // 到站付运输费：按目的网点落子车次级费用行
+        // 到站付运输费：按目的网点落子车次级费用行；未提交网点自动清空
         Map<Long, Map<String, BigDecimal>> destAmounts = savedDestAmountsByDest(tripId);
         mergeDestAmounts(trip, destAmounts, request.getDestItems());
         Map<String, SysFeeType> destTypes = destLevelTypes();
-        if (request.getDestItems() != null) {
-            for (TripFeeSaveRequest.DestItem item : request.getDestItems()) {
-                SysFeeType type = destTypes.get(item.getFeeCode().trim());
-                if (type == null) {
-                    continue;
-                }
-                tripFeeMapper.upsertDestLevel(tripId, item.getTripDestId(), type.getFeeCode(),
-                        type.getFeeName(), item.getAmount().setScale(2, RoundingMode.HALF_UP),
-                        type.getProfitEnabled(), type.getProfitDirection(), type.getSortOrder(),
-                        trip.getDeptId(), operatorId);
-            }
-        }
+        feeLedger.replaceAllDestFacts(trip, destAmounts, destTypes, operatorId);
         BigDecimal arrivalTotal = arrivalTransportTotal(destAmounts);
 
         UpdateWrapper<BizTrip> tripUpdate = new UpdateWrapper<>();
@@ -305,6 +293,18 @@ public class TripFeeService {
             }
         }
 
+        // 运单级直达成本：派送费/派送其他费/外转费/外转送货费，只归属该运单最后一段配载
+        appendDirectCosts(rows, feesByUnit, allocatedByUnit, profitByUnit, itemTotals);
+
+        Map<Long, Map<String, BigDecimal>> snapshotIncomeByUnit = feeLedger.snapshotIncomeByUnit(trip.getId());
+        Map<Long, BigDecimal> snapshotRebateByUnit = feeLedger.snapshotRebateByUnit(trip.getId());
+        Map<Long, Map<String, BigDecimal>> incomeByUnit = new HashMap<>();
+        for (BizTripWaybill row : rows) {
+            incomeByUnit.put(row.getId(), snapshotIncomeByUnit.containsKey(row.getId())
+                    ? snapshotIncomeByUnit.get(row.getId())
+                    : feeLedger.waybillIncome(waybillById.get(row.getWaybillId())));
+        }
+
         FeePreviewVO vo = new FeePreviewVO();
         vo.setTripId(trip.getId());
         vo.setAllocMethod(method);
@@ -338,14 +338,18 @@ public class TripFeeService {
             unit.setAllocatedFee(allocatedByUnit.get(row.getId()));
             unit.setProfitCost(profitByUnit.get(row.getId()));
 
-            BigDecimal ticketIncome = nvl(row.getTotalFee());
-            BigDecimal ticketRebate = nvl(row.getRebateTotal());
+            BigDecimal ticketIncome = incomeByUnit.getOrDefault(row.getId(), Map.of()).values().stream()
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal ticketRebate = snapshotRebateByUnit.getOrDefault(row.getId(), nvl(row.getRebateTotal()));
             BigDecimal ticketCost = profitByUnit.get(row.getId());
             income = income.add(ticketIncome);
             rebate = rebate.add(ticketRebate);
             cost = cost.add(ticketCost);
-            // 单票毛利按当前运单毛利公式计算，车次毛利 = Σ票毛利
-            gross = gross.add(grossFormulaService.computeGross(row, feesByUnit.get(row.getId()), formula));
+            // 单票毛利按当前运单毛利公式计算，收入项取 7 个收入构成
+            Map<String, BigDecimal> formulaAmounts = new LinkedHashMap<>(
+                    feesByUnit.getOrDefault(row.getId(), Map.of()));
+            formulaAmounts.putAll(incomeByUnit.getOrDefault(row.getId(), Map.of()));
+            gross = gross.add(grossFormulaService.computeGross(row, formulaAmounts, formula));
             units.add(unit);
         }
         vo.setUnits(units);
@@ -359,39 +363,6 @@ public class TripFeeService {
         vo.setSummary(summary);
         vo.setDestTransportFees(destTransportFees(trip.getId(), destAmounts));
         return new Built(vo, feeRows, allocatedByUnit, profitByUnit);
-    }
-
-    private void persistAllocation(BizTrip trip, int method, Built built,
-                                   List<BizTripWaybill> rows) {
-        tripWaybillFeeMapper.delete(Wrappers.<BizTripWaybillFee>lambdaQuery()
-                .eq(BizTripWaybillFee::getTripId, trip.getId()));
-        Map<Long, Long> waybillByUnit = new HashMap<>();
-        for (BizTripWaybill row : rows) {
-            waybillByUnit.put(row.getId(), row.getWaybillId());
-        }
-        for (BizTripWaybillFee row : built.feeRows()) {
-            row.setWaybillId(waybillByUnit.get(row.getTripWaybillId()));
-            row.setDeptId(trip.getDeptId());
-            tripWaybillFeeMapper.insert(row);
-        }
-        Map<Long, Map<String, BigDecimal>> feesByUnit = new HashMap<>();
-        for (BizTripWaybillFee feeRow : built.feeRows()) {
-            feesByUnit.computeIfAbsent(feeRow.getTripWaybillId(), key -> new LinkedHashMap<>())
-                    .merge(feeRow.getFeeCode(), feeRow.getAmount(), BigDecimal::add);
-        }
-        GrossFormulaVO formula = grossFormulaService.current();
-        for (BizTripWaybill row : rows) {
-            BigDecimal allocated = built.allocatedByUnit().getOrDefault(row.getId(), BigDecimal.ZERO);
-            BigDecimal profitCost = built.profitByUnit().getOrDefault(row.getId(), BigDecimal.ZERO);
-            // 与汇总口径同源：票毛利按当前运单毛利公式计算
-            BigDecimal gross = grossFormulaService.computeGross(row,
-                    feesByUnit.getOrDefault(row.getId(), Map.of()), formula);
-            tripWaybillMapper.update(null, new UpdateWrapper<BizTripWaybill>()
-                    .eq("id", row.getId())
-                    .set("allocated_fee", allocated)
-                    .set("profit_cost", profitCost)
-                    .set("gross_profit", gross));
-        }
     }
 
     /* ---------------- 配载变化后重算分摊 ---------------- */
@@ -435,16 +406,13 @@ public class TripFeeService {
         }
 
         // 2) 子车次级费用（到站卸车费/其他费）：仅本子车次、排除大车直送
-        List<BizTripFee> destFees = tripFeeMapper.selectList(Wrappers.<BizTripFee>lambdaQuery()
-                .eq(BizTripFee::getTripId, tripId)
-                .gt(BizTripFee::getTripDestId, 0L)
-                .eq(BizTripFee::getFeeStatus, 1));
+        List<BizWaybillFee> destFacts = feeLedger.allDestFacts(tripId);
         Map<String, SysFeeType> destTypes = destLevelTypes();
-        Map<Long, List<BizTripFee>> feesByDest = new LinkedHashMap<>();
-        for (BizTripFee fee : destFees) {
+        Map<Long, List<BizWaybillFee>> feesByDest = new LinkedHashMap<>();
+        for (BizWaybillFee fee : destFacts) {
             feesByDest.computeIfAbsent(fee.getTripDestId(), key -> new ArrayList<>()).add(fee);
         }
-        for (Map.Entry<Long, List<BizTripFee>> entry : feesByDest.entrySet()) {
+        for (Map.Entry<Long, List<BizWaybillFee>> entry : feesByDest.entrySet()) {
             List<BizTripWaybill> scope = new ArrayList<>();
             for (BizTripWaybill row : rows) {
                 if (!Objects.equals(row.getTripDestId(), entry.getKey())) {
@@ -460,26 +428,25 @@ public class TripFeeService {
                 continue;
             }
             Map<String, BigDecimal> amounts = new LinkedHashMap<>();
-            for (BizTripFee fee : entry.getValue()) {
+            for (BizWaybillFee fee : entry.getValue()) {
                 amounts.put(fee.getFeeCode(), nvl(fee.getAmount()));
             }
             appendFees(feeRows, allocatedByUnit, profitByUnit, trip, amounts, destTypes,
                     unitsOf(scope, ratioByWaybill), method);
         }
 
-        // 3) 重写分摊明细
-        tripWaybillFeeMapper.delete(Wrappers.<BizTripWaybillFee>lambdaQuery()
-                .eq(BizTripWaybillFee::getTripId, tripId));
-        Map<Long, Long> waybillByUnit = new HashMap<>();
+        // 3) 重写分摊明细（统一费用明细表 row_type=2）
+        Map<Long, BizTripWaybill> unitById = new LinkedHashMap<>();
         for (BizTripWaybill row : rows) {
-            waybillByUnit.put(row.getId(), row.getWaybillId());
+            unitById.put(row.getId(), row);
         }
         for (BizTripWaybillFee row : feeRows) {
             row.setTripId(tripId);
-            row.setWaybillId(waybillByUnit.get(row.getTripWaybillId()));
+            row.setWaybillId(unitById.get(row.getTripWaybillId()) == null ? null
+                    : unitById.get(row.getTripWaybillId()).getWaybillId());
             row.setDeptId(trip.getDeptId());
-            tripWaybillFeeMapper.insert(row);
         }
+        feeLedger.replaceAllocations(trip, feeRows, unitById);
 
         // 4) 逐票成本与毛利（毛利按当前运单毛利公式计算）
         Map<Long, Map<String, BigDecimal>> feesByUnit = new HashMap<>();
@@ -487,12 +454,24 @@ public class TripFeeService {
             feesByUnit.computeIfAbsent(feeRow.getTripWaybillId(), key -> new LinkedHashMap<>())
                     .merge(feeRow.getFeeCode(), feeRow.getAmount(), BigDecimal::add);
         }
+        // 运单级直达成本：与预览同一口径，只有最后一段配载单元承担
+        appendDirectCosts(rows, feesByUnit, allocatedByUnit, profitByUnit, null);
+
+        Map<Long, Map<String, BigDecimal>> snapshotIncomeByUnit = feeLedger.snapshotIncomeByUnit(tripId);
+        Map<Long, Map<String, BigDecimal>> incomeByUnit = new HashMap<>();
+        for (BizTripWaybill row : rows) {
+            incomeByUnit.put(row.getId(), snapshotIncomeByUnit.containsKey(row.getId())
+                    ? snapshotIncomeByUnit.get(row.getId())
+                    : feeLedger.waybillIncome(waybills.get(row.getWaybillId())));
+        }
         GrossFormulaVO formula = grossFormulaService.current();
         for (BizTripWaybill row : rows) {
             BigDecimal allocated = allocatedByUnit.getOrDefault(row.getId(), BigDecimal.ZERO);
             BigDecimal profitCost = profitByUnit.getOrDefault(row.getId(), BigDecimal.ZERO);
-            BigDecimal gross = grossFormulaService.computeGross(row,
-                    feesByUnit.getOrDefault(row.getId(), Map.of()), formula);
+            Map<String, BigDecimal> formulaAmounts = new LinkedHashMap<>(
+                    feesByUnit.getOrDefault(row.getId(), Map.of()));
+            formulaAmounts.putAll(incomeByUnit.getOrDefault(row.getId(), Map.of()));
+            BigDecimal gross = grossFormulaService.computeGross(row, formulaAmounts, formula);
             tripWaybillMapper.update(null, new UpdateWrapper<BizTripWaybill>()
                     .eq("id", row.getId())
                     .set("allocated_fee", allocated)
@@ -519,6 +498,75 @@ public class TripFeeService {
                 .set("arrival_other_fee", otherSum));
 
         summaryService.recalc(tripId);
+    }
+
+    /**
+     * 四项运单级直达成本：派送费/派送其他费/外转费/外转送货费。
+     * 只计入该运单最后一段配载单元（biz_trip_waybill 最大 id），不生成 row_type=2 分摊行，避免多段重复计费；
+     * 同时计入本票成本与成本减项，保证车次「收入 − 成本 = 毛利」闭合。
+     */
+    private void appendDirectCosts(List<BizTripWaybill> rows,
+                                   Map<Long, Map<String, BigDecimal>> feesByUnit,
+                                   Map<Long, BigDecimal> allocatedByUnit,
+                                   Map<Long, BigDecimal> profitByUnit,
+                                   List<FeePreviewVO.ItemTotal> itemTotals) {
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+        List<Long> waybillIds = rows.stream().map(BizTripWaybill::getWaybillId)
+                .filter(Objects::nonNull).distinct().toList();
+        Map<Long, Map<String, BigDecimal>> facts = feeLedger.waybillDirectCosts(waybillIds);
+        if (facts.isEmpty()) {
+            return;
+        }
+        Map<Long, Long> finalUnit = finalUnitIds(facts.keySet());
+        Map<String, BigDecimal> totals = new LinkedHashMap<>();
+        for (BizTripWaybill row : rows) {
+            if (!Objects.equals(finalUnit.get(row.getWaybillId()), row.getId())) {
+                continue;
+            }
+            Map<String, BigDecimal> amounts = facts.get(row.getWaybillId());
+            if (amounts == null) {
+                continue;
+            }
+            for (Map.Entry<String, BigDecimal> entry : amounts.entrySet()) {
+                BigDecimal amount = nvl(entry.getValue());
+                feesByUnit.computeIfAbsent(row.getId(), key -> new LinkedHashMap<>())
+                        .merge(entry.getKey(), amount, BigDecimal::add);
+                allocatedByUnit.merge(row.getId(), amount, BigDecimal::add);
+                profitByUnit.merge(row.getId(), amount, BigDecimal::add);
+                totals.merge(entry.getKey(), amount, BigDecimal::add);
+            }
+        }
+        if (itemTotals == null || totals.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<String, BigDecimal> entry : totals.entrySet()) {
+            FeePreviewVO.ItemTotal item = new FeePreviewVO.ItemTotal();
+            item.setFeeCode(entry.getKey());
+            item.setFeeName(DIRECT_COST_NAMES.getOrDefault(entry.getKey(), entry.getKey()));
+            item.setAmount(entry.getValue());
+            item.setProfitEnabled(true);
+            itemTotals.add(item);
+        }
+    }
+
+    /** 每个运单最后一段配载单元：biz_trip_waybill 最大 id（逻辑删除由拦截器过滤）。 */
+    private Map<Long, Long> finalUnitIds(Collection<Long> waybillIds) {
+        Map<Long, Long> map = new HashMap<>();
+        if (waybillIds == null || waybillIds.isEmpty()) {
+            return map;
+        }
+        List<BizTripWaybill> units = tripWaybillMapper.selectList(Wrappers.<BizTripWaybill>lambdaQuery()
+                .select(BizTripWaybill::getId, BizTripWaybill::getWaybillId)
+                .in(BizTripWaybill::getWaybillId, waybillIds));
+        for (BizTripWaybill unit : units) {
+            if (unit.getWaybillId() == null || unit.getId() == null) {
+                continue;
+            }
+            map.merge(unit.getWaybillId(), unit.getId(), Math::max);
+        }
+        return map;
     }
 
     private void appendFees(List<BizTripWaybillFee> feeRows,
@@ -589,26 +637,13 @@ public class TripFeeService {
     }
 
     public Map<String, BigDecimal> savedDestAmounts(Long tripId, Long destId) {
-        List<BizTripFee> saved = tripFeeMapper.selectList(Wrappers.<BizTripFee>lambdaQuery()
-                .eq(BizTripFee::getTripId, tripId)
-                .eq(BizTripFee::getTripDestId, destId)
-                .eq(BizTripFee::getFeeStatus, 1)
-                .orderByAsc(BizTripFee::getSortOrder));
-        Map<String, BigDecimal> amounts = new LinkedHashMap<>();
-        for (BizTripFee fee : saved) {
-            amounts.put(fee.getFeeCode(), nvl(fee.getAmount()));
-        }
-        return amounts;
+        return feeLedger.amountsOf(feeLedger.destFacts(tripId, destId));
     }
 
     /** 已保存的子车次级费用：目的网点 → (费用编码 → 金额) */
     private Map<Long, Map<String, BigDecimal>> savedDestAmountsByDest(Long tripId) {
-        List<BizTripFee> saved = tripFeeMapper.selectList(Wrappers.<BizTripFee>lambdaQuery()
-                .eq(BizTripFee::getTripId, tripId)
-                .gt(BizTripFee::getTripDestId, 0L)
-                .eq(BizTripFee::getFeeStatus, 1));
         Map<Long, Map<String, BigDecimal>> result = new LinkedHashMap<>();
-        for (BizTripFee fee : saved) {
+        for (BizWaybillFee fee : feeLedger.allDestFacts(tripId)) {
             result.computeIfAbsent(fee.getTripDestId(), key -> new LinkedHashMap<>())
                     .put(fee.getFeeCode(), nvl(fee.getAmount()));
         }
@@ -672,13 +707,12 @@ public class TripFeeService {
         if (type == null || destId == null) {
             return BigDecimal.ZERO;
         }
-        BizTripFee fee = tripFeeMapper.selectOne(Wrappers.<BizTripFee>lambdaQuery()
-                .eq(BizTripFee::getTripId, tripId)
-                .eq(BizTripFee::getTripDestId, destId)
-                .eq(BizTripFee::getFeeCode, type.getFeeCode())
-                .eq(BizTripFee::getFeeStatus, 1)
-                .last("LIMIT 1"));
-        return fee == null ? BigDecimal.ZERO : nvl(fee.getAmount());
+        for (BizWaybillFee fee : feeLedger.destFacts(tripId, destId)) {
+            if (type.getFeeCode().equals(fee.getFeeCode())) {
+                return nvl(fee.getAmount());
+            }
+        }
+        return BigDecimal.ZERO;
     }
 
     /** 按目的网点回显到站付运输费（未录入显示 0） */
@@ -709,9 +743,8 @@ public class TripFeeService {
     /** 发车前置：校验费用已保存且 D14 基数合计 > 0（存在正金额成本项时） */
     public void assertReadyForDepart(BizTrip trip, List<BizTripWaybill> rows) {
         // 车次级与子车次级（到站付运输费等）都算已录入
-        List<BizTripFee> saved = tripFeeMapper.selectList(Wrappers.<BizTripFee>lambdaQuery()
-                .eq(BizTripFee::getTripId, trip.getId())
-                .eq(BizTripFee::getFeeStatus, 1));
+        List<BizWaybillFee> saved = new ArrayList<>(feeLedger.tripFacts(trip.getId()));
+        saved.addAll(feeLedger.allDestFacts(trip.getId()));
         if (saved.isEmpty()) {
             throw new BizException(400, "请先保存费用信息后再发车");
         }
@@ -740,16 +773,7 @@ public class TripFeeService {
     }
 
     private Map<String, BigDecimal> savedAmounts(Long tripId) {
-        List<BizTripFee> saved = tripFeeMapper.selectList(Wrappers.<BizTripFee>lambdaQuery()
-                .eq(BizTripFee::getTripId, tripId)
-                .eq(BizTripFee::getTripDestId, 0L)
-                .eq(BizTripFee::getFeeStatus, 1)
-                .orderByAsc(BizTripFee::getSortOrder));
-        Map<String, BigDecimal> amounts = new LinkedHashMap<>();
-        for (BizTripFee fee : saved) {
-            amounts.put(fee.getFeeCode(), nvl(fee.getAmount()));
-        }
-        return amounts;
+        return feeLedger.amountsOf(feeLedger.tripFacts(tripId));
     }
 
     private Map<String, BigDecimal> requestAmounts(List<TripFeeSaveRequest.Item> items) {
@@ -787,6 +811,10 @@ public class TripFeeService {
         return map;
     }
 
+    /**
+     * 逐票重泡比：线路值 >0 优先；否则取运单所属分公司值；运单分公司字段为空时按始发网点实时上溯兜底；
+     * 公司无配置回落到平台值（sys_config.fee.volume_weight_ratio），最后硬兜底 333。
+     */
     private Map<Long, BigDecimal> chargeRatios(List<BizTripWaybill> rows) {
         Map<Long, BigDecimal> result = new HashMap<>();
         if (rows.isEmpty()) {
@@ -809,11 +837,41 @@ public class TripFeeService {
                 routeRatios.put(route.getId(), route.getVolumeWeightRatio());
             }
         }
-        BigDecimal global = globalRatio();
+
+        // 运单所属分公司：优先读 V43 字段；为空时按始发网点上溯，兼容未回填的历史数据
+        Map<Long, BizWaybill> waybills = new HashMap<>();
+        for (BizWaybill waybill : waybillMapper.selectBatchIds(waybillIds)) {
+            waybills.put(waybill.getId(), waybill);
+        }
+        Map<Long, Long> companyByWaybill = new HashMap<>();
+        Set<Long> companyIds = new LinkedHashSet<>();
+        Map<Long, SysDept> deptMap = null;
+        for (BizWaybill waybill : waybills.values()) {
+            Long companyId = waybill.getCompanyDeptId();
+            if (companyId == null) {
+                if (deptMap == null) {
+                    deptMap = userOrgService.deptMap();
+                }
+                UserOrgService.DeptCompany company = userOrgService.companyOfDept(waybill.getDeptId(), deptMap);
+                companyId = company == null ? null : company.id();
+            }
+            if (companyId != null) {
+                companyByWaybill.put(waybill.getId(), companyId);
+                companyIds.add(companyId);
+            }
+        }
+        Map<Long, BigDecimal> companyRatios = volumeRatioService.companyRatioMap(companyIds);
+
+        BigDecimal platform = globalRatio();
         for (BizTripWaybill row : rows) {
             Long routeId = routeByNode.get(row.getWaybillId() + ":" + row.getRouteNodeSeq());
             BigDecimal ratio = routeId == null ? null : routeRatios.get(routeId);
-            result.put(row.getWaybillId(), ratio == null || ratio.signum() <= 0 ? global : ratio);
+            if (ratio == null || ratio.signum() <= 0) {
+                Long companyId = companyByWaybill.get(row.getWaybillId());
+                BigDecimal companyRatio = companyId == null ? null : companyRatios.get(companyId);
+                ratio = companyRatio == null || companyRatio.signum() <= 0 ? platform : companyRatio;
+            }
+            result.put(row.getWaybillId(), ratio);
         }
         return result;
     }

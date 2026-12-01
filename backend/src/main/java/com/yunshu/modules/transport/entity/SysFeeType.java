@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 
 /**
  * 费用类型配置，对应 sys_fee_type（V31）。
- * 总部全局配置，数据权限豁免；收入四项 INC01-INC04 为代码级虚拟行，不落本表。
+ * 总部全局配置，数据权限豁免；收入七项 INC05-INC11 为代码级虚拟行，不落本表。
  */
 @Data
 @TableName("sys_fee_type")

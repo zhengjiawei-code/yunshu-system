@@ -45,6 +45,12 @@ public class BizWaybill {
 
     private String deptName;
 
+    /** 所属分公司ID：开单时取始发网点(dept_id)上溯最近的 sys_dept.dept_type=2；上溯到总部为1；解析失败为NULL */
+    private Long companyDeptId;
+
+    /** 所属分公司名称快照：开单时写入，公司改名不回溯 */
+    private String companyName;
+
     private Long salesId;
 
     private String salesName;
@@ -200,6 +206,21 @@ public class BizWaybill {
 
     private String remark;
 
+    /** 派送状态：0=待派送 2=派送中 3=派送完成 */
+    private Integer dispatchStatus;
+
+    /** 送货类型：1=专车配送 2=拼车配送（派送任务登记） */
+    private Integer deliveryType;
+
+    /** 送货车型（派送任务登记） */
+    private String deliveryVehicleType;
+
+    /** 送货备注（派送任务登记，运单级） */
+    private String deliveryRemark;
+
+    /** 外转状态：0=待转出 2=已转出 3=已签收 */
+    private Integer transferStatus;
+
     @TableField(fill = FieldFill.INSERT)
     private Long createBy;
 
@@ -214,6 +235,90 @@ public class BizWaybill {
 
     @TableLogic
     private Integer deleted;
+
+    /** 客户提货列表派生字段：应收合计 = 到付运费 + 代收货款，非库表列 */
+    @TableField(exist = false)
+    private BigDecimal totalReceivable;
+
+    /** 客户提货列表派生字段：到站时间，取运单最近一段车次目的网点的实际到站时间，非库表列 */
+    @TableField(exist = false)
+    private LocalDateTime arriveTime;
+
+    /** 派送列表派生字段：派送费（取自 biz_waybill_fee FEE0022），非库表列 */
+    @TableField(exist = false)
+    private BigDecimal dispatchFee;
+
+    /** 派送列表派生字段：派送其他费（取自 biz_waybill_fee FEE0026），非库表列 */
+    @TableField(exist = false)
+    private BigDecimal dispatchOtherFee;
+
+    /** 运单列表派生字段：外转费（取自 biz_waybill_fee FEE0023），非库表列 */
+    @TableField(exist = false)
+    private BigDecimal transferFee;
+
+    /** 运单列表派生字段：外转送货费（取自 biz_waybill_fee FEE0027），非库表列 */
+    @TableField(exist = false)
+    private BigDecimal transferDeliveryFee;
+
+    /** 外转列表派生字段：承运商名称快照（取自 biz_transfer_record），非库表列 */
+    @TableField(exist = false)
+    private String carrierName;
+
+    /** 外转列表派生字段：承运商联系人快照，非库表列 */
+    @TableField(exist = false)
+    private String carrierContact;
+
+    /** 外转列表派生字段：承运商电话快照，非库表列 */
+    @TableField(exist = false)
+    private String carrierPhone;
+
+    /** 外转列表派生字段：外转单号，非库表列 */
+    @TableField(exist = false)
+    private String transferNo;
+
+    /** 外转列表派生字段：转出时间，非库表列 */
+    @TableField(exist = false)
+    private LocalDateTime transferTime;
+
+    /** 外转列表派生字段：外转备注，非库表列 */
+    @TableField(exist = false)
+    private String transferRemark;
+
+    /** 外转列表派生字段：外转记录状态 0=已转出 1=已签收，非库表列 */
+    @TableField(exist = false)
+    private Integer recordStatus;
+
+    /** 派送列表派生字段：所属派送任务，非库表列 */
+    @TableField(exist = false)
+    private Long dispatchId;
+
+    /** 派送列表派生字段：派送任务状态，非库表列 */
+    @TableField(exist = false)
+    private Integer taskStatus;
+
+    /** 派送列表派生字段：配送车辆，非库表列 */
+    @TableField(exist = false)
+    private String vehicleNo;
+
+    /** 派送列表派生字段：配送司机，非库表列 */
+    @TableField(exist = false)
+    private String driverName;
+
+    /** 派送列表派生字段：司机电话，非库表列 */
+    @TableField(exist = false)
+    private String driverPhone;
+
+    /** 派送列表派生字段：派送明细状态，非库表列 */
+    @TableField(exist = false)
+    private Integer itemStatus;
+
+    /** 派送列表派生字段：签收人，非库表列 */
+    @TableField(exist = false)
+    private String signName;
+
+    /** 派送列表派生字段：签收时间，非库表列 */
+    @TableField(exist = false)
+    private LocalDateTime signTime;
 
     /** 列表派生字段：有效子单数，非库表列 */
     @TableField(exist = false)

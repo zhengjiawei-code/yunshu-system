@@ -12,10 +12,10 @@ import com.yunshu.modules.transport.dto.GrossFormulaTrialRequest;
 import com.yunshu.modules.transport.entity.BizTrip;
 import com.yunshu.modules.transport.entity.BizTripWaybill;
 import com.yunshu.modules.transport.entity.BizTripWaybillFee;
+import com.yunshu.modules.transport.entity.BizWaybillFee;
 import com.yunshu.modules.transport.entity.SysConfig;
 import com.yunshu.modules.transport.entity.SysFeeType;
 import com.yunshu.modules.transport.mapper.BizTripMapper;
-import com.yunshu.modules.transport.mapper.BizTripWaybillFeeMapper;
 import com.yunshu.modules.transport.mapper.BizTripWaybillMapper;
 import com.yunshu.modules.transport.mapper.SysConfigMapper;
 import com.yunshu.modules.transport.mapper.SysFeeTypeMapper;
@@ -47,32 +47,44 @@ public class GrossFormulaService {
     private static final int HISTORY_LIMIT = 20;
 
     private static final Map<String, String> INCOME_NAMES = new LinkedHashMap<>();
+    private static final Map<String, String> LEGACY_INCOME_NAMES = new LinkedHashMap<>();
     private static final Map<String, String> INCOME_FIELDS = new LinkedHashMap<>();
     private static final Map<String, String> INCOME_SOURCE = new LinkedHashMap<>();
 
     static {
-        INCOME_NAMES.put("INC01", "现付运费");
-        INCOME_NAMES.put("INC02", "到付运费");
-        INCOME_NAMES.put("INC03", "回付运费");
-        INCOME_NAMES.put("INC04", "月结运费");
+        INCOME_NAMES.put("INC05", "运费");
+        INCOME_NAMES.put("INC06", "送货费");
+        INCOME_NAMES.put("INC07", "提货费");
+        INCOME_NAMES.put("INC08", "其他费");
+        INCOME_NAMES.put("INC09", "回单费");
+        INCOME_NAMES.put("INC10", "制单费");
+        INCOME_NAMES.put("INC11", "保费");
+        LEGACY_INCOME_NAMES.put("INC01", "现付运费");
+        LEGACY_INCOME_NAMES.put("INC02", "到付运费");
+        LEGACY_INCOME_NAMES.put("INC03", "回付运费");
+        LEGACY_INCOME_NAMES.put("INC04", "月结运费");
         INCOME_FIELDS.put("INC01", "prepaid_fee");
         INCOME_FIELDS.put("INC02", "collect_fee");
         INCOME_FIELDS.put("INC03", "return_fee");
         INCOME_FIELDS.put("INC04", "monthly_fee");
-        INCOME_SOURCE.put("INC01", "biz_waybill.prepaid_fee");
-        INCOME_SOURCE.put("INC02", "biz_waybill.collect_fee");
-        INCOME_SOURCE.put("INC03", "biz_waybill.return_fee");
-        INCOME_SOURCE.put("INC04", "biz_waybill.monthly_fee");
+        INCOME_SOURCE.put("INC05", "biz_waybill_fee.INC05");
+        INCOME_SOURCE.put("INC06", "biz_waybill_fee.INC06");
+        INCOME_SOURCE.put("INC07", "biz_waybill_fee.INC07");
+        INCOME_SOURCE.put("INC08", "biz_waybill_fee.INC08");
+        INCOME_SOURCE.put("INC09", "biz_waybill_fee.INC09");
+        INCOME_SOURCE.put("INC10", "biz_waybill_fee.INC10");
+        INCOME_SOURCE.put("INC11", "biz_waybill_fee.INC11");
     }
 
     private final SysConfigMapper configMapper;
     private final SysFeeTypeMapper feeTypeMapper;
-    private final BizTripWaybillFeeMapper tripWaybillFeeMapper;
     private final BizTripWaybillMapper tripWaybillMapper;
     private final BizTripMapper tripMapper;
     private final SysUserMapper userMapper;
     private final UserOrgService userOrgService;
     private final ObjectMapper objectMapper;
+    private final FeeLedgerService feeLedger;
+    private final com.yunshu.modules.operation.mapper.BizWaybillMapper waybillMapper;
 
     /* ---------------- #38 读取 ---------------- */
 
@@ -102,10 +114,42 @@ public class GrossFormulaService {
             if (formula.getRebateDeduct() == null) {
                 formula.setRebateDeduct(true);
             }
+            normalizeLegacyIncome(formula);
             return formula;
         } catch (Exception ex) {
             return defaultFormula();
         }
+    }
+
+    /** 历史配置只有 INC01–INC04 支付拆分，读取时转换为 7 个收入构成，避免毛利口径混用。 */
+    private void normalizeLegacyIncome(GrossFormulaVO formula) {
+        if (formula.getItems() == null || formula.getItems().isEmpty()) {
+            return;
+        }
+        boolean legacy = formula.getItems().stream()
+                .anyMatch(item -> LEGACY_INCOME_NAMES.containsKey(item.getFeeCode()));
+        if (!legacy) {
+            return;
+        }
+        List<GrossFormulaVO.Item> items = new ArrayList<>();
+        boolean incomeAdded = false;
+        for (GrossFormulaVO.Item item : formula.getItems()) {
+            if (LEGACY_INCOME_NAMES.containsKey(item.getFeeCode())) {
+                if (!incomeAdded) {
+                    for (Map.Entry<String, String> entry : INCOME_NAMES.entrySet()) {
+                        GrossFormulaVO.Item row = new GrossFormulaVO.Item();
+                        row.setFeeCode(entry.getKey());
+                        row.setName(entry.getValue());
+                        row.setSide("add");
+                        items.add(row);
+                    }
+                    incomeAdded = true;
+                }
+                continue;
+            }
+            items.add(item);
+        }
+        formula.setItems(items);
     }
 
     /* ---------------- #39 保存 ---------------- */
@@ -251,7 +295,7 @@ public class GrossFormulaService {
         GrossFormulaVO formula = request.getFormula() == null
                 ? current() : draftFormula(request.getFormula());
         BizTripWaybill unit = resolveUnit(request);
-        Map<String, BigDecimal> feeAmounts = feeAmounts(unit.getId());
+        Map<String, BigDecimal> feeAmounts = feeAmounts(unit);
 
         GrossFormulaTrialVO vo = new GrossFormulaTrialVO();
         vo.setTripWaybillId(unit.getId());
@@ -266,9 +310,15 @@ public class GrossFormulaService {
         List<GrossFormulaTrialVO.Line> incomeLines = new ArrayList<>();
         List<GrossFormulaTrialVO.Line> costLines = new ArrayList<>();
         for (GrossFormulaVO.Item item : formula.getItems()) {
-            boolean income = INCOME_NAMES.containsKey(item.getFeeCode());
-            BigDecimal amount = income ? incomeValue(unit, item.getFeeCode())
-                    : feeAmounts.getOrDefault(item.getFeeCode(), BigDecimal.ZERO);
+            boolean income = INCOME_NAMES.containsKey(item.getFeeCode())
+                    || LEGACY_INCOME_NAMES.containsKey(item.getFeeCode());
+            BigDecimal amount;
+            if (INCOME_NAMES.containsKey(item.getFeeCode()) && feeAmounts.containsKey(item.getFeeCode())) {
+                amount = nvl(feeAmounts.get(item.getFeeCode()));
+            } else {
+                amount = income ? incomeValue(unit, item.getFeeCode())
+                        : feeAmounts.getOrDefault(item.getFeeCode(), BigDecimal.ZERO);
+            }
             GrossFormulaTrialVO.Line line = new GrossFormulaTrialVO.Line();
             line.setFeeCode(item.getFeeCode());
             line.setName(item.getName() == null ? item.getFeeCode() : item.getName());
@@ -313,15 +363,23 @@ public class GrossFormulaService {
 
     /* ---------------- 供费用重算调用 ---------------- */
 
-    /** 按当前公式计算单票毛利；feeAmounts 为该票 feeCode → 分摊金额 */
+    /** 按当前公式计算单票毛利；feeAmounts 含该票收入构成与成本分摊，feeCode → 金额 */
     public BigDecimal computeGross(BizTripWaybill unit, Map<String, BigDecimal> feeAmounts,
                                    GrossFormulaVO formula) {
         BigDecimal add = BigDecimal.ZERO;
         BigDecimal sub = BigDecimal.ZERO;
         for (GrossFormulaVO.Item item : formula.getItems()) {
-            boolean income = INCOME_NAMES.containsKey(item.getFeeCode());
-            BigDecimal amount = income ? incomeValue(unit, item.getFeeCode())
-                    : feeAmounts.getOrDefault(item.getFeeCode(), BigDecimal.ZERO);
+            boolean income = INCOME_NAMES.containsKey(item.getFeeCode())
+                    || LEGACY_INCOME_NAMES.containsKey(item.getFeeCode());
+            BigDecimal amount;
+            if (INCOME_NAMES.containsKey(item.getFeeCode()) && feeAmounts != null
+                    && feeAmounts.containsKey(item.getFeeCode())) {
+                amount = nvl(feeAmounts.get(item.getFeeCode()));
+            } else {
+                amount = income ? incomeValue(unit, item.getFeeCode())
+                        : (feeAmounts == null ? BigDecimal.ZERO
+                        : feeAmounts.getOrDefault(item.getFeeCode(), BigDecimal.ZERO));
+            }
             if ("add".equals(item.getSide())) {
                 add = add.add(amount);
             } else {
@@ -377,12 +435,14 @@ public class GrossFormulaService {
         return rows.get(0);
     }
 
-    private Map<String, BigDecimal> feeAmounts(Long tripWaybillId) {
-        List<BizTripWaybillFee> rows = tripWaybillFeeMapper.selectList(Wrappers.<BizTripWaybillFee>lambdaQuery()
-                .eq(BizTripWaybillFee::getTripWaybillId, tripWaybillId));
+    private Map<String, BigDecimal> feeAmounts(BizTripWaybill unit) {
         Map<String, BigDecimal> amounts = new LinkedHashMap<>();
-        for (BizTripWaybillFee row : rows) {
+        for (BizWaybillFee row : feeLedger.allocationsByUnit(unit.getId())) {
             amounts.merge(row.getFeeCode(), nvl(row.getAmount()), BigDecimal::add);
+        }
+        if (unit.getWaybillId() != null) {
+            com.yunshu.modules.operation.entity.BizWaybill waybill = waybillMapper.selectById(unit.getWaybillId());
+            amounts.putAll(feeLedger.waybillIncome(waybill));
         }
         return amounts;
     }

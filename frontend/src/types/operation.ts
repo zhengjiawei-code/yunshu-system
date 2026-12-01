@@ -193,6 +193,10 @@ export interface WaybillRecord {
   bizType?: number
   deptId?: number
   deptName?: string
+  /** 所属分公司ID：开单时按始发网点上溯，历史快照 */
+  companyDeptId?: number
+  /** 所属分公司名称快照 */
+  companyName?: string
   salesId?: number
   salesName?: string
   originHubId?: number
@@ -247,6 +251,20 @@ export interface WaybillRecord {
   collectFee?: number
   monthlyFee?: number
   returnFee?: number
+  tripPrepaidTransportFee?: number
+  tripReturnTransportFee?: number
+  tripArrivalTransportFee?: number
+  tripPrepaidOilCardFee?: number
+  tripWholeInsuranceFee?: number
+  tripWholeWeighingFee?: number
+  tripBulkLoadFee?: number
+  tripBulkUnloadFee?: number
+  tripArrivalUnloadFee?: number
+  tripArrivalOtherFee?: number
+  dispatchFee?: number
+  dispatchOtherFee?: number
+  transferFee?: number
+  transferDeliveryFee?: number
   cashBack?: number
   oweBack?: number
   rebateTotal?: number

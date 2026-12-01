@@ -221,6 +221,7 @@ import {
   getWaybillPage
 } from '@/api/operation'
 import type { ExportTask, WaybillRecord } from '@/types/operation'
+import { getDeptOptions } from '@/api/system/dept'
 import WaybillCell, { type WaybillCellColumn } from './components/WaybillCell.vue'
 import WaybillVoidDialog from './components/WaybillVoidDialog.vue'
 
@@ -256,6 +257,7 @@ const schema = reactive<WaybillColumn[]>([
   { key: 'createTime', label: '开单时间', prop: 'createTime', width: 170, filterType: 'daterange' },
   { key: 'originHubName', label: '始发网点', prop: 'originHubName', width: 150, filterType: 'select', defaultHidden: true },
   { key: 'deptName', label: '开单网点', prop: 'deptName', width: 150, filterType: 'select', defaultHidden: true },
+  { key: 'companyName', label: '所属分公司', prop: 'companyName', width: 140, filterType: 'select', selectMultiple: true, defaultHidden: true },
   { key: 'destProvinceName', label: '目的地省', prop: 'destProvinceName', width: 100, defaultHidden: true },
   { key: 'destCityName', label: '目的市', prop: 'destCityName', width: 100, defaultHidden: true },
   { key: 'destDistrictName', label: '目的地区县', prop: 'destDistrictName', width: 100, defaultHidden: true },
@@ -292,6 +294,20 @@ const schema = reactive<WaybillColumn[]>([
   { key: 'collectFee', label: '到付运费', prop: 'collectFee', width: 120, filterType: 'numberrange', numeric: 'money', align: 'right', defaultHidden: true },
   { key: 'monthlyFee', label: '月结运费', prop: 'monthlyFee', width: 120, filterType: 'numberrange', numeric: 'money', align: 'right', defaultHidden: true },
   { key: 'returnFee', label: '回付运费', prop: 'returnFee', width: 120, filterType: 'numberrange', numeric: 'money', align: 'right', defaultHidden: true },
+  { key: 'tripPrepaidTransportFee', label: '现付运输费', prop: 'tripPrepaidTransportFee', width: 130, filterType: 'numberrange', numeric: 'money', align: 'right', defaultHidden: true },
+  { key: 'tripReturnTransportFee', label: '回付运输费', prop: 'tripReturnTransportFee', width: 130, filterType: 'numberrange', numeric: 'money', align: 'right', defaultHidden: true },
+  { key: 'tripArrivalTransportFee', label: '到站付运输费', prop: 'tripArrivalTransportFee', width: 130, filterType: 'numberrange', numeric: 'money', align: 'right', defaultHidden: true },
+  { key: 'tripPrepaidOilCardFee', label: '现付油卡费', prop: 'tripPrepaidOilCardFee', width: 130, filterType: 'numberrange', numeric: 'money', align: 'right', defaultHidden: true },
+  { key: 'tripWholeInsuranceFee', label: '整车保险费', prop: 'tripWholeInsuranceFee', width: 130, filterType: 'numberrange', numeric: 'money', align: 'right', defaultHidden: true },
+  { key: 'tripWholeWeighingFee', label: '整车过磅费', prop: 'tripWholeWeighingFee', width: 130, filterType: 'numberrange', numeric: 'money', align: 'right', defaultHidden: true },
+  { key: 'tripBulkLoadFee', label: '分拨装车费', prop: 'tripBulkLoadFee', width: 130, filterType: 'numberrange', numeric: 'money', align: 'right', defaultHidden: true },
+  { key: 'tripBulkUnloadFee', label: '分拨卸车费', prop: 'tripBulkUnloadFee', width: 130, filterType: 'numberrange', numeric: 'money', align: 'right', defaultHidden: true },
+  { key: 'tripArrivalUnloadFee', label: '到站卸车费', prop: 'tripArrivalUnloadFee', width: 130, filterType: 'numberrange', numeric: 'money', align: 'right', defaultHidden: true },
+  { key: 'tripArrivalOtherFee', label: '到站其他费', prop: 'tripArrivalOtherFee', width: 130, filterType: 'numberrange', numeric: 'money', align: 'right', defaultHidden: true },
+  { key: 'dispatchFee', label: '派送费', prop: 'dispatchFee', width: 120, filterType: 'none', numeric: 'money', align: 'right', sortable: false },
+  { key: 'dispatchOtherFee', label: '派送其他费', prop: 'dispatchOtherFee', width: 130, filterType: 'none', numeric: 'money', align: 'right', sortable: false },
+  { key: 'transferFee', label: '外转费', prop: 'transferFee', width: 120, filterType: 'none', numeric: 'money', align: 'right', sortable: false },
+  { key: 'transferDeliveryFee', label: '外转送货费', prop: 'transferDeliveryFee', width: 130, filterType: 'none', numeric: 'money', align: 'right', sortable: false },
   { key: 'deliveryMethod', label: '送货方式', prop: 'deliveryMethod', width: 110, filterType: 'select', selectMultiple: true, filterOptions: DELIVERY_METHOD_OPTIONS, dict: DELIVERY_METHOD_OPTIONS, defaultHidden: true },
   { key: 'payeeName', label: '收款人', prop: 'payeeName', width: 100, defaultHidden: true },
   { key: 'bankName', label: '银行名称', prop: 'bankName', width: 140, defaultHidden: true },
@@ -344,19 +360,37 @@ const emptyText = computed(() => (loading.value ? ' ' : '暂无匹配的运单')
 const FILTER_KEY_OVERRIDES: Record<string, string> = {
   destHubName: 'destHubId',
   originHubName: 'originHubId',
-  deptName: 'deptId'
+  deptName: 'deptId',
+  companyName: 'companyDeptId'
 }
 
 const visibleColumns = computed(() => schema.filter((item) => item.key !== 'operation' && isVisible(item.key)))
 
+/** 车次费用列：默认隐藏，打开后才让后端填充，避免隐藏列产生额外查询 */
+const TRIP_FEE_COLUMN_KEYS = [
+  'tripPrepaidTransportFee',
+  'tripReturnTransportFee',
+  'tripArrivalTransportFee',
+  'tripPrepaidOilCardFee',
+  'tripWholeInsuranceFee',
+  'tripWholeWeighingFee',
+  'tripBulkLoadFee',
+  'tripBulkUnloadFee',
+  'tripArrivalUnloadFee',
+  'tripArrivalOtherFee'
+]
+const hasVisibleTripFee = computed(() => TRIP_FEE_COLUMN_KEYS.some((key) => isVisible(key)))
+
 /** 网点/机构下拉选项：取当前用户可管理网点，避免越权 */
 const hubOptions = ref<ColumnOption[]>([])
 const deptOptions = ref<ColumnOption[]>([])
+const companyOptions = ref<ColumnOption[]>([])
 
 function filterOptionsOf(def: WaybillColumn): ColumnOption[] | undefined {
   if (def.key === 'destHubName') return hubOptions.value
   if (def.key === 'originHubName') return hubOptions.value
   if (def.key === 'deptName') return deptOptions.value
+  if (def.key === 'companyName') return companyOptions.value
   return def.filterOptions
 }
 
@@ -419,6 +453,7 @@ function buildFilterParams(): Record<string, string> {
 function buildQuery(): Record<string, unknown> {
   return {
     ...buildFilterParams(),
+    includeTripFees: hasVisibleTripFee.value,
     page: page.value,
     pageSize: pageSize.value,
     sortBy: sortState.sortBy,
@@ -659,6 +694,22 @@ onMounted(async () => {
     deptOptions.value = options
   } catch {
     // 下拉无数据时仍可用文本筛选
+  }
+  // 所属分公司筛选项：总部 + 分公司（选项接口按类型返回树，摊平成一维）
+  try {
+    const [companies, hq] = await Promise.all([getDeptOptions(2), getDeptOptions(1)])
+    const flat: ColumnOption[] = []
+    const collect = (nodes: Array<{ id: number; deptName: string; children?: unknown[] }>) => {
+      nodes.forEach((node) => {
+        flat.push({ label: node.deptName, value: node.id })
+        collect((node.children || []) as Array<{ id: number; deptName: string; children?: unknown[] }>)
+      })
+    }
+    collect(companies)
+    collect(hq)
+    companyOptions.value = flat
+  } catch {
+    // 无公司数据时该项筛选为空
   }
   loadPage()
 })

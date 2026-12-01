@@ -23,7 +23,7 @@ public class BizWaybillLog {
 
     private String waybillNo;
 
-    /** 1=拆单 2=合单 3=撤销拆单 4=作废 5=强制签收 6=改单 */
+    /** 1=拆单 2=合单 3=撤销拆单 4=作废 5=强制签收 6=改单 7=提货签收 8=自提改送货 */
     private Integer actionType;
 
     private String beforeSnapshot;
