@@ -1,12 +1,34 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    // Element Plus 组件按需引入：移除全量 app.use(ElementPlus)，降低入口包体
+    Components({
+      resolvers: [ElementPlusResolver({ directives: true })],
+      // 项目既有模板大量使用宽松的 row 类型，生成 dts 会让 vue-tsc 全量严格校验而引入无关改动
+      dts: false
+    })
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))
+    }
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (id.includes('element-plus') || id.includes('@element-plus')) return 'element-plus'
+          if (id.includes('vue-router') || id.includes('pinia') || id.includes('/vue/')) return 'vue-vendor'
+          return 'vendor'
+        }
+      }
     }
   },
   server: {
