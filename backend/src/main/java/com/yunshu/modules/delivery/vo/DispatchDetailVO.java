@@ -20,6 +20,8 @@ public class DispatchDetailVO {
 
     private String vehicleNo;
 
+    private Long vehicleId;
+
     private String driverName;
 
     private String driverPhone;

@@ -41,8 +41,14 @@
                 default-first-option
                 placeholder="选填，选择或输入车牌"
                 style="width: 100%"
+                @change="onVehicleNoChange"
               >
-                <el-option v-for="item in vehicleOptions" :key="item" :label="item" :value="item" />
+                <el-option
+                  v-for="item in vehicleOptions"
+                  :key="item.id"
+                  :label="item.plateNo"
+                  :value="item.plateNo"
+                />
               </el-select>
             </el-form-item>
             <el-form-item label="配送司机">
@@ -155,8 +161,10 @@ import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { InfoFilled } from '@element-plus/icons-vue'
 import PageDrawer from '@/components/base/PageDrawer.vue'
 import { createDispatch, getDispatchDetail, updateDispatch } from '@/api/delivery'
+import { getVehicleOptions } from '@/api/capacity'
 import { getTripOptions } from '@/api/transport'
 import type { DispatchItemPayload, DispatchWaybillRecord } from '@/types/delivery'
+import type { VehicleOptionVO } from '@/types/capacity'
 import type { TripOption } from '@/types/transport'
 import { formatQuantity } from '@/utils/operationDict'
 
@@ -206,6 +214,7 @@ const form = reactive({
   deliveryType: 1,
   deliveryVehicleType: '',
   vehicleNo: '',
+  vehicleId: null as number | null,
   driverName: '',
   driverPhone: ''
 })
@@ -216,7 +225,7 @@ const rules: FormRules = {
 }
 
 const vehicleTypeOptions = ref<string[]>([])
-const vehicleOptions = ref<string[]>([])
+const vehicleOptions = ref<VehicleOptionVO[]>([])
 const driverOptions = ref<TripOption[]>([])
 let optionsLoaded = false
 
@@ -225,11 +234,11 @@ async function loadOptions() {
   try {
     const [types, vehicles, drivers] = await Promise.all([
       getTripOptions('vehicleType'),
-      getTripOptions('vehicle'),
+      getVehicleOptions(3),
       getTripOptions('driver')
     ])
     vehicleTypeOptions.value = types.map((item) => item.name).filter(Boolean)
-    vehicleOptions.value = vehicles.map((item) => item.name).filter(Boolean)
+    vehicleOptions.value = vehicles
     driverOptions.value = drivers
     optionsLoaded = true
   } catch {
@@ -241,6 +250,7 @@ function resetForm() {
   form.deliveryType = 1
   form.deliveryVehicleType = ''
   form.vehicleNo = ''
+  form.vehicleId = null
   form.driverName = ''
   form.driverPhone = ''
   formRef.value?.clearValidate()
@@ -271,6 +281,7 @@ async function fillFromDetail() {
     form.deliveryType = detail.deliveryType
     form.deliveryVehicleType = detail.deliveryVehicleType || ''
     form.vehicleNo = detail.vehicleNo || ''
+    form.vehicleId = detail.vehicleId ?? null
     form.driverName = detail.driverName || ''
     form.driverPhone = detail.driverPhone || ''
     items.value = (detail.items || []).map((item) => ({
@@ -315,6 +326,11 @@ const totalOtherFee = computed(() =>
   items.value.reduce((sum, item) => sum + Number(item.dispatchOtherFee || 0), 0)
 )
 
+function onVehicleNoChange(value: string) {
+  const matched = vehicleOptions.value.find((item) => item.plateNo === value)
+  form.vehicleId = matched ? matched.id : null
+}
+
 function onDriverChange(name: string) {
   const driver = driverOptions.value.find((item) => item.name === name)
   if (driver?.phone && !form.driverPhone) {
@@ -356,6 +372,7 @@ async function submit() {
       deliveryType: form.deliveryType,
       deliveryVehicleType: form.deliveryVehicleType.trim(),
       vehicleNo: form.vehicleNo?.trim() || null,
+      vehicleId: form.vehicleId,
       driverName: form.driverName?.trim() || null,
       driverPhone: form.driverPhone?.trim() || null,
       items: payloadItems

@@ -76,22 +76,20 @@ public class TripDepartService {
                 .set("update_by", org.userId())
                 .set("update_by_name", operatorName);
         if (request.getVehicleId() == null) {
-            update.set("vehicle_id", null)
-                    .set("plate_no", trim(request.getPlateNo()))
-                    .set("vehicle_type", trim(request.getVehicleType()))
-                    .set("vehicle_load", request.getVehicleLoad())
-                    .set("vehicle_volume", request.getVehicleVolume());
-        } else {
-            SysVehicle vehicle = vehicleMapper.selectById(request.getVehicleId());
-            if (vehicle == null || !scope.contains(vehicle.getDeptId()) || !Boolean.TRUE.equals(vehicle.getStatus())) {
-                throw new BizException(403, "无权使用该车辆");
-            }
-            update.set("vehicle_id", vehicle.getId())
-                    .set("plate_no", vehicle.getPlateNo())
-                    .set("vehicle_type", vehicle.getVehicleType())
-                    .set("vehicle_load", vehicle.getVehicleLoad())
-                    .set("vehicle_volume", vehicle.getVehicleVolume());
+            throw new BizException(400, "请选择干线车辆档案，不能仅填写车牌号");
         }
+        SysVehicle vehicle = vehicleMapper.selectById(request.getVehicleId());
+        if (vehicle == null || !Boolean.TRUE.equals(vehicle.getStatus())) {
+            throw new BizException(400, "所选车辆不存在或已停用");
+        }
+        if (!Integer.valueOf(2).equals(vehicle.getVehicleCategory())) {
+            throw new BizException(400, "干线配载只能选择干线车档案");
+        }
+        update.set("vehicle_id", vehicle.getId())
+                .set("plate_no", vehicle.getPlateNo())
+                .set("vehicle_type", vehicle.getVehicleType())
+                .set("vehicle_load", vehicle.getVehicleLoad())
+                .set("vehicle_volume", vehicle.getVehicleVolume());
         if (request.getDriverId() == null) {
             update.set("driver_id", null)
                     .set("driver_name", trim(request.getDriverName()))

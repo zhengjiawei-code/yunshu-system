@@ -73,6 +73,7 @@ export interface DispatchSavePayload {
   deliveryType: number
   deliveryVehicleType: string
   vehicleNo?: string | null
+  vehicleId?: number | null
   driverName?: string | null
   driverPhone?: string | null
   items: DispatchItemPayload[]
@@ -111,6 +112,7 @@ export interface DispatchDetail {
   deliveryTypeText?: string
   deliveryVehicleType?: string
   vehicleNo?: string
+  vehicleId?: number | null
   driverName?: string
   driverPhone?: string
   taskStatus: number

@@ -431,17 +431,21 @@
               <label>车牌号<span class="req">*</span></label>
               <div class="input-with-add">
                 <el-select
-                  v-model="vehicle.plateNo"
+                  v-model="vehicle.vehicleId"
                   filterable
-                  allow-create
                   default-first-option
                   size="small"
                   class="w-full"
                   :disabled="!editable"
-                  placeholder="选择或输入车牌"
-                  @change="onPlateChange"
+                  placeholder="选择干线车辆"
+                  @change="onVehicleChange"
                 >
-                  <el-option v-for="item in vehicleOptions" :key="item.id" :label="item.name" :value="item.name" />
+                  <el-option
+                    v-for="item in vehicleSelectOptions"
+                    :key="item.id"
+                    :label="item.plateNo"
+                    :value="item.id"
+                  />
                 </el-select>
                 <el-button size="small" :disabled="!editable" @click="openQuickVehicle">新增</el-button>
               </div>
@@ -755,6 +759,8 @@ import {
   previewTripFees
 } from '@/api/transport'
 import { getFeeTypePage } from '@/api/system/feeType'
+import { getVehicleOptions } from '@/api/capacity'
+import type { VehicleOptionVO } from '@/types/capacity'
 import type {
   FeePreview,
   FeeTypeRow,
@@ -1747,7 +1753,17 @@ async function onDestRefresh() {
 
 /* ------------------------------ Tab2 车辆 ------------------------------ */
 
-const vehicleOptions = ref<TripOption[]>([])
+const vehicleOptions = ref<VehicleOptionVO[]>([])
+const vehicleSelectOptions = computed(() => {
+  const list = [...vehicleOptions.value]
+  if (vehicle.vehicleId && !list.some((item) => item.id === vehicle.vehicleId)) {
+    list.unshift({
+      id: vehicle.vehicleId,
+      plateNo: vehicle.plateNo || `车辆#${vehicle.vehicleId}`
+    })
+  }
+  return list
+})
 const driverOptions = ref<TripOption[]>([])
 const vehicleTypeOptions = ref<TripOption[]>([])
 const vehicleTouched = ref(false)
@@ -1794,16 +1810,18 @@ function syncVehicleFromTrip(value: TripRecord) {
   vehicleTouched.value = false
 }
 
-function onPlateChange(name: string) {
+function onVehicleChange(id: number | null) {
   vehicleTouched.value = true
-  const option = vehicleOptions.value.find((item) => item.name === name)
+  const option = vehicleOptions.value.find((item) => item.id === id)
   if (option) {
     vehicle.vehicleId = option.id
-    vehicle.vehicleType = option.type || vehicle.vehicleType
-    vehicle.vehicleLoad = option.load ?? vehicle.vehicleLoad
-    vehicle.vehicleVolume = option.volume ?? vehicle.vehicleVolume
+    vehicle.plateNo = option.plateNo
+    vehicle.vehicleType = option.vehicleType || option.modelName || vehicle.vehicleType
+    vehicle.vehicleLoad = option.vehicleLoad ?? vehicle.vehicleLoad
+    vehicle.vehicleVolume = option.vehicleVolume ?? vehicle.vehicleVolume
   } else {
     vehicle.vehicleId = null
+    vehicle.plateNo = ''
   }
 }
 
@@ -1821,7 +1839,7 @@ function onDriverChange(name: string) {
 async function loadVehicleOptions() {
   if (vehicleOptions.value.length) return
   try {
-    vehicleOptions.value = await getTripOptions('vehicle')
+    vehicleOptions.value = await getVehicleOptions(2)
   } catch {
     // 请求层已提示
   }
@@ -1871,16 +1889,17 @@ async function submitQuickVehicle() {
       plateNo: quickVehicle.plateNo.trim(),
       vehicleType: quickVehicle.vehicleType.trim() || undefined,
       vehicleLoad: quickVehicle.vehicleLoad,
-      vehicleVolume: quickVehicle.vehicleVolume
+      vehicleVolume: quickVehicle.vehicleVolume,
+      vehicleCategory: 2
     })
     vehicleOptions.value = []
     await loadVehicleOptions()
     const option = vehicleOptions.value.find((item) => item.id === id)
     vehicle.vehicleId = id
-    vehicle.plateNo = option?.name || quickVehicle.plateNo.trim()
-    vehicle.vehicleType = option?.type || quickVehicle.vehicleType
-    vehicle.vehicleLoad = option?.load ?? quickVehicle.vehicleLoad
-    vehicle.vehicleVolume = option?.volume ?? quickVehicle.vehicleVolume
+    vehicle.plateNo = option?.plateNo || quickVehicle.plateNo.trim()
+    vehicle.vehicleType = option?.vehicleType || quickVehicle.vehicleType
+    vehicle.vehicleLoad = option?.vehicleLoad ?? quickVehicle.vehicleLoad
+    vehicle.vehicleVolume = option?.vehicleVolume ?? quickVehicle.vehicleVolume
     vehicleTouched.value = true
     ElMessage.success('车辆已新增并选中')
     quickVehicleVisible.value = false

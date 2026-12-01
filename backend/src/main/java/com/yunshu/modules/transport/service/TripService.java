@@ -7,6 +7,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yunshu.common.datascope.DataScopeContext;
 import com.yunshu.common.exception.BizException;
 import com.yunshu.common.filter.TextFilterMode;
+import com.yunshu.modules.capacity.constant.VehicleCategory;
+import com.yunshu.modules.capacity.support.VehicleScopeService;
 import com.yunshu.modules.system.dept.entity.SysDept;
 import com.yunshu.modules.system.dept.mapper.SysDeptMapper;
 import com.yunshu.modules.system.dept.service.UserOrgService;
@@ -75,6 +77,7 @@ public class TripService {
     private final UserOrgService userOrgService;
     private final TripNoGenerator tripNoGenerator;
     private final TripLogService tripLogService;
+    private final VehicleScopeService vehicleScopeService;
 
     /* ---------------- 查询 ---------------- */
 
@@ -340,18 +343,22 @@ public class TripService {
     /* ---------------- 下拉与快速新增 ---------------- */
 
     @DS("slave")
-    public List<TripOptionVO> options(String type, String keyword) {
+    public List<TripOptionVO> options(String type, String keyword, Integer category) {
         UserOrgService.UserOrg org = userOrgService.current();
         Set<Long> scope = userOrgService.manageDeptIds(org);
+        Map<Long, SysDept> depts = userOrgService.deptMap();
+        Map<Long, Set<Long>> vehicleScopes = vehicleScopeService.scopeMap(VehicleScopeService.BIZ_VEHICLE);
         String text = StringUtils.hasText(keyword) ? keyword.trim().toLowerCase(Locale.ROOT) : null;
         String kind = StringUtils.hasText(type) ? type.trim().toLowerCase(Locale.ROOT) : "dept";
 
         if ("vehicle".equals(kind)) {
             return vehicleMapper.selectList(Wrappers.<SysVehicle>lambdaQuery()
                             .eq(SysVehicle::getStatus, true)
+                            .eq(category != null, SysVehicle::getVehicleCategory, category)
                             .orderByAsc(SysVehicle::getId))
                     .stream()
-                    .filter(item -> scope.contains(item.getDeptId()))
+                    .filter(item -> vehicleScopeService.available(item.getUsageScope(), item.getDeptId(),
+                            org.deptId(), vehicleScopes.getOrDefault(item.getId(), Set.of()), depts))
                     .filter(item -> text == null || contains(item.getPlateNo(), text))
                     .map(this::toVehicleOption)
                     .toList();
@@ -371,7 +378,8 @@ public class TripService {
             return vehicleMapper.selectList(Wrappers.<SysVehicle>lambdaQuery()
                             .eq(SysVehicle::getStatus, true))
                     .stream()
-                    .filter(item -> scope.contains(item.getDeptId()))
+                    .filter(item -> vehicleScopeService.available(item.getUsageScope(), item.getDeptId(),
+                            org.deptId(), vehicleScopes.getOrDefault(item.getId(), Set.of()), depts))
                     .filter(item -> StringUtils.hasText(item.getVehicleType()))
                     .map(SysVehicle::getVehicleType)
                     .distinct()
@@ -406,16 +414,17 @@ public class TripService {
                 .eq(SysVehicle::getPlateNo, plateNo)
                 .last("LIMIT 1"));
         if (existing != null) {
-            if (userOrgService.manageDeptIds(org).contains(existing.getDeptId())) {
-                return existing.getId();
-            }
-            throw new BizException("该车牌号已被其他机构使用");
+            return existing.getId();
         }
         SysVehicle vehicle = new SysVehicle();
         vehicle.setPlateNo(plateNo);
         vehicle.setVehicleType(trim(request.getVehicleType()));
         vehicle.setVehicleLoad(request.getVehicleLoad());
         vehicle.setVehicleVolume(request.getVehicleVolume());
+        vehicle.setVehicleCategory(request.getVehicleCategory() == null
+                ? VehicleCategory.TRUNK : request.getVehicleCategory());
+        vehicle.setFleetOwnership(1);
+        vehicle.setUsageScope(1);
         vehicle.setStatus(true);
         vehicle.setDeptId(org.deptId());
         vehicle.setCreateBy(org.userId());
@@ -500,16 +509,22 @@ public class TripService {
 
     private void applyVehicleSnapshot(BizTrip trip, TripSaveRequest request, Set<Long> scope) {
         if (request.getVehicleId() == null) {
+            if (StringUtils.hasText(request.getPlateNo())) {
+                throw new BizException("请选择干线车辆档案，不能仅填写车牌号");
+            }
             trip.setVehicleId(null);
-            trip.setPlateNo(trim(request.getPlateNo()));
+            trip.setPlateNo(null);
             trip.setVehicleType(trim(request.getVehicleType()));
             trip.setVehicleLoad(request.getVehicleLoad());
             trip.setVehicleVolume(request.getVehicleVolume());
             return;
         }
         SysVehicle vehicle = vehicleMapper.selectById(request.getVehicleId());
-        if (vehicle == null || !scope.contains(vehicle.getDeptId()) || !Boolean.TRUE.equals(vehicle.getStatus())) {
-            throw new BizException(403, "无权使用该车辆");
+        if (vehicle == null || !Boolean.TRUE.equals(vehicle.getStatus())) {
+            throw new BizException(400, "所选车辆不存在或已停用");
+        }
+        if (!Integer.valueOf(VehicleCategory.TRUNK).equals(vehicle.getVehicleCategory())) {
+            throw new BizException(400, "干线配载只能选择干线车档案");
         }
         trip.setVehicleId(vehicle.getId());
         trip.setPlateNo(vehicle.getPlateNo());

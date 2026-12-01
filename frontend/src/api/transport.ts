@@ -29,9 +29,17 @@ export function getTripPage(params: Record<string, unknown>) {
   return request<TripPage>({ url: '/v1/transport/trip/page', method: 'get', params })
 }
 
-/** 车次下拉选项：dept / vehicle / driver / vehicleType */
-export function getTripOptions(type: 'dept' | 'vehicle' | 'driver' | 'vehicleType', keyword?: string) {
-  return request<TripOption[]>({ url: '/v1/transport/trip/options', method: 'get', params: { type, keyword } })
+/** 车次下拉选项：dept / vehicle / driver / vehicleType；vehicle 支持 category */
+export function getTripOptions(
+  type: 'dept' | 'vehicle' | 'driver' | 'vehicleType',
+  keyword?: string,
+  category?: number
+) {
+  return request<TripOption[]>({
+    url: '/v1/transport/trip/options',
+    method: 'get',
+    params: { type, keyword, category }
+  })
 }
 
 /** 车次详情（含子车次与汇总） */
@@ -159,6 +167,7 @@ export function quickCreateVehicle(data: {
   vehicleType?: string
   vehicleLoad?: number | null
   vehicleVolume?: number | null
+  vehicleCategory?: number
 }) {
   return request<number>({ url: '/v1/transport/vehicle/quick', method: 'post', data })
 }

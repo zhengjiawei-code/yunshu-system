@@ -27,6 +27,9 @@ public class DispatchSaveRequest {
     @Size(max = 32, message = "配送车辆不能超过32个字符")
     private String vehicleNo;
 
+    /** 车辆档案ID：选择档案时传，手填车牌为空；不校验车辆类型 */
+    private Long vehicleId;
+
     @Size(max = 32, message = "配送司机不能超过32个字符")
     private String driverName;
 

@@ -1,6 +1,7 @@
 package com.yunshu.modules.delivery.entity;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -30,6 +31,10 @@ public class BizDispatch {
 
     /** 配送车辆（车牌） */
     private String vehicleNo;
+
+    /** 车辆档案ID；手填车牌时为空。更新时允许显式置空（改为手填） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Long vehicleId;
 
     /** 配送司机 */
     private String driverName;

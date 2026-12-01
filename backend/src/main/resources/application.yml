@@ -63,6 +63,12 @@ yunshu:
   region:
     online-sync-enabled: false
     online-data-url: https://raw.githubusercontent.com/modood/Administrative-divisions-of-China/master/dist/pca-code.json
+  # 车辆证件文件落盘目录；DB 只存相对路径
+  upload:
+    dir: ${YUNSHU_UPLOAD_DIR:${user.home}/.yunshu/upload}
+  # 证件 OCR：本期不接第三方服务，默认关闭，接口位固定返回未配置
+  ocr:
+    enabled: false
 
 logging:
   level:

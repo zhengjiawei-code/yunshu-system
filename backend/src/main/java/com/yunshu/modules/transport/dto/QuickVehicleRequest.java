@@ -1,5 +1,7 @@
 package com.yunshu.modules.transport.dto;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -20,4 +22,9 @@ public class QuickVehicleRequest {
     private BigDecimal vehicleLoad;
 
     private BigDecimal vehicleVolume;
+
+    /** 车辆类型：1 提货车 / 2 干线车 / 3 送货车；缺省 2 干线车 */
+    @Min(value = 1, message = "车辆类型不合法")
+    @Max(value = 3, message = "车辆类型不合法")
+    private Integer vehicleCategory;
 }

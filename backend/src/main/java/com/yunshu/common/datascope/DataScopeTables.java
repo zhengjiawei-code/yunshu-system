@@ -36,6 +36,10 @@ public final class DataScopeTables {
             "sys_fee_type",
             "sys_config",
             "sys_company_volume_ratio",
+            "sys_vehicle",
+            "sys_vehicle_model",
+            "sys_vehicle_scope_dept",
+            "sys_vehicle_file",
             "biz_export_task",
             "flyway_schema_history"
     );

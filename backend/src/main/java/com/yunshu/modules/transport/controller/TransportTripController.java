@@ -47,11 +47,12 @@ public class TransportTripController {
         return ApiResult.ok(tripService.page(TripListQuery.from(params)));
     }
 
-    @Operation(summary = "车次下拉选项：dept / vehicle / driver / vehicleType")
+    @Operation(summary = "车次下拉选项：dept / vehicle / driver / vehicleType；vehicle 支持 category")
     @GetMapping("/trip/options")
     public ApiResult<List<TripOptionVO>> options(@RequestParam(defaultValue = "dept") String type,
-                                                 @RequestParam(required = false) String keyword) {
-        return ApiResult.ok(tripService.options(type, keyword));
+                                                 @RequestParam(required = false) String keyword,
+                                                 @RequestParam(required = false) Integer category) {
+        return ApiResult.ok(tripService.options(type, keyword, category));
     }
 
     @Operation(summary = "车次详情（含子车次与汇总；越权 403）")

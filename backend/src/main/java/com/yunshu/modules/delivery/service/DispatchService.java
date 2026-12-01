@@ -27,6 +27,8 @@ import com.yunshu.modules.operation.mapper.BizWaybillLogMapper;
 import com.yunshu.modules.operation.mapper.BizWaybillMapper;
 import com.yunshu.modules.system.user.entity.SysUser;
 import com.yunshu.modules.system.user.mapper.SysUserMapper;
+import com.yunshu.modules.transport.entity.SysVehicle;
+import com.yunshu.modules.transport.mapper.SysVehicleMapper;
 import com.yunshu.modules.transport.service.FeeLedgerService;
 import com.yunshu.modules.transport.service.TripFeeService;
 import lombok.RequiredArgsConstructor;
@@ -96,6 +98,8 @@ public class DispatchService {
 
     private final SysUserMapper userMapper;
 
+    private final SysVehicleMapper vehicleMapper;
+
     private final DispatchFeeMapper dispatchFeeMapper;
 
     private final FeeLedgerService feeLedger;
@@ -162,6 +166,8 @@ public class DispatchService {
         dispatch.setDeliveryType(deliveryType);
         dispatch.setDeliveryVehicleType(vehicleType);
         dispatch.setVehicleNo(trimToNull(request.getVehicleNo()));
+        dispatch.setVehicleId(request.getVehicleId());
+        validateVehicle(request.getVehicleId());
         dispatch.setDriverName(trimToNull(request.getDriverName()));
         dispatch.setDriverPhone(trimToNull(request.getDriverPhone()));
         dispatch.setTaskStatus(TASK_SHIPPING);
@@ -313,6 +319,8 @@ public class DispatchService {
         dispatch.setDeliveryType(deliveryType);
         dispatch.setDeliveryVehicleType(vehicleType);
         dispatch.setVehicleNo(trimToNull(request.getVehicleNo()));
+        dispatch.setVehicleId(request.getVehicleId());
+        validateVehicle(request.getVehicleId());
         dispatch.setDriverName(trimToNull(request.getDriverName()));
         dispatch.setDriverPhone(trimToNull(request.getDriverPhone()));
         dispatch.setWaybillCount(rows.size());
@@ -513,6 +521,7 @@ public class DispatchService {
         vo.setDeliveryTypeText(DeliveryEnums.DeliveryType.labelOf(dispatch.getDeliveryType()));
         vo.setDeliveryVehicleType(dispatch.getDeliveryVehicleType());
         vo.setVehicleNo(dispatch.getVehicleNo());
+        vo.setVehicleId(dispatch.getVehicleId());
         vo.setDriverName(dispatch.getDriverName());
         vo.setDriverPhone(dispatch.getDriverPhone());
         vo.setTaskStatus(dispatch.getTaskStatus());
@@ -593,6 +602,17 @@ public class DispatchService {
             throw new BizException("派送任务不存在或已删除");
         }
         return dispatch;
+    }
+
+    /** 派送只校验车辆存在且启用，不校验车辆类型；手填车牌时 vehicleId 为空 */
+    private void validateVehicle(Long vehicleId) {
+        if (vehicleId == null) {
+            return;
+        }
+        SysVehicle vehicle = vehicleMapper.selectById(vehicleId);
+        if (vehicle == null || !Boolean.TRUE.equals(vehicle.getStatus())) {
+            throw new BizException("所选车辆不存在或已停用");
+        }
     }
 
     private List<BizDispatchItem> activeItems(Long dispatchId) {
