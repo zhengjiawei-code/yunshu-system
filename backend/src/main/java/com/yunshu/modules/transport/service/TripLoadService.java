@@ -4,6 +4,7 @@ import com.baomidou.dynamic.datasource.annotation.DS;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.yunshu.common.cache.ShortTtlCache;
 import com.yunshu.common.exception.BizException;
 import com.yunshu.common.filter.TextFilterMode;
 import com.yunshu.modules.operation.entity.BizWaybill;
@@ -84,6 +85,9 @@ public class TripLoadService {
     private final FeeLedgerService feeLedger;
     private final TripLogService tripLogService;
     private final UserOrgService userOrgService;
+
+    /** 池计算结果短 TTL 缓存：翻页/重复打开复用；配载、移出、拆分后主动清空 */
+    private final ShortTtlCache poolCache = new ShortTtlCache(10_000);
     private final SysUserMapper userMapper;
     private final PlatformTransactionManager transactionManager;
 
@@ -93,6 +97,31 @@ public class TripLoadService {
     public PoolPageVO pool(Long tripId, PoolQuery query) {
         BizTrip trip = tripService.requireVisible(tripId);
         requireLoadingStatus(trip);
+        String cacheKey = poolCacheKey(tripId, query);
+        PoolSnapshot snapshot = cacheKey == null ? null : poolCache.get(cacheKey);
+        if (snapshot == null) {
+            snapshot = computePool(trip, query);
+            if (cacheKey != null) {
+                poolCache.put(cacheKey, snapshot);
+            }
+        }
+        List<PoolPageVO.Row> rows = snapshot.rows();
+        int pageNum = Math.max(query.getPage(), 1);
+        int pageSize = query.getPageSize() < 1 ? 20 : Math.min(query.getPageSize(), MAX_PAGE_SIZE);
+        int from = Math.min((pageNum - 1) * pageSize, rows.size());
+        int to = Math.min(from + pageSize, rows.size());
+
+        PoolPageVO vo = new PoolPageVO();
+        vo.setRecords(rows.subList(from, to));
+        vo.setTotal(rows.size());
+        vo.setPage(pageNum);
+        vo.setPageSize(pageSize);
+        vo.setSummary(snapshot.summary());
+        return vo;
+    }
+
+    private PoolSnapshot computePool(BizTrip trip, PoolQuery query) {
+        Long tripId = trip.getId();
         List<BizTripDest> dests = destMapper.selectList(Wrappers.<BizTripDest>lambdaQuery()
                 .eq(BizTripDest::getTripId, tripId));
         Set<Long> destDeptIds = dests.stream().map(BizTripDest::getDestDeptId).collect(Collectors.toSet());
@@ -112,10 +141,15 @@ public class TripLoadService {
         applyRange(wrapper, "inventory_time", query.getInventoryStart(), query.getInventoryEnd());
         applyRange(wrapper, "create_time", query.getCreateStart(), query.getCreateEnd());
         wrapper.orderByAsc("inventory_time").orderByAsc("id");
+        // 池只返回列表所需字段，避免整行 90+ 列进入内存
+        wrapper.select("id", "waybill_no", "parent_no", "is_child", "status", "customer_name",
+                "receiver_name", "receiver_phone", "goods_name", "dest_name", "quantity", "weight",
+                "volume", "total_fee", "rebate_total", "valid_freight", "inventory_time",
+                "create_time", "current_node_seq");
 
         List<BizWaybill> candidates = waybillMapper.selectList(wrapper);
         if (candidates.isEmpty()) {
-            return emptyPool(query);
+            return new PoolSnapshot(List.of(), new PoolPageVO.Summary());
         }
         List<Long> ids = candidates.stream().map(BizWaybill::getId).toList();
 
@@ -210,29 +244,26 @@ public class TripLoadService {
         summary.setQuantity(rows.stream().mapToLong(PoolPageVO.Row::getRemainingQuantity).sum());
         summary.setWeight(rows.stream().map(PoolPageVO.Row::getRemainingWeight).reduce(BigDecimal.ZERO, BigDecimal::add));
         summary.setVolume(rows.stream().map(PoolPageVO.Row::getRemainingVolume).reduce(BigDecimal.ZERO, BigDecimal::add));
-
-        int pageNum = Math.max(query.getPage(), 1);
-        int pageSize = query.getPageSize() < 1 ? 20 : Math.min(query.getPageSize(), MAX_PAGE_SIZE);
-        int from = Math.min((pageNum - 1) * pageSize, rows.size());
-        int to = Math.min(from + pageSize, rows.size());
-
-        PoolPageVO vo = new PoolPageVO();
-        vo.setRecords(rows.subList(from, to));
-        vo.setTotal(rows.size());
-        vo.setPage(pageNum);
-        vo.setPageSize(pageSize);
-        vo.setSummary(summary);
-        return vo;
+        return new PoolSnapshot(rows, summary);
     }
 
-    private PoolPageVO emptyPool(PoolQuery query) {
-        PoolPageVO vo = new PoolPageVO();
-        vo.setRecords(List.of());
-        vo.setTotal(0);
-        vo.setPage(Math.max(query.getPage(), 1));
-        vo.setPageSize(query.getPageSize() < 1 ? 20 : Math.min(query.getPageSize(), MAX_PAGE_SIZE));
-        vo.setSummary(new PoolPageVO.Summary());
-        return vo;
+    /** 缓存键包含车次、用户、机构范围与全部筛选/排序条件；翻页与重复打开直接命中 */
+    private String poolCacheKey(Long tripId, PoolQuery query) {
+        com.yunshu.common.datascope.DataScopeContext context =
+                com.yunshu.common.datascope.DataScopeContext.current();
+        long userId = context == null || context.getUserId() == null ? 0L : context.getUserId();
+        long deptId = context == null || context.getDeptId() == null ? 0L : context.getDeptId();
+        int scope = context == null || context.getScope() == null ? 0 : context.getScope();
+        int hash = Objects.hash(query.getStatus(), query.getWaybillNo(), query.getCustomerName(),
+                query.getReceiverName(), query.getInventoryStart(), query.getInventoryEnd(),
+                query.getCreateStart(), query.getCreateEnd(), query.getUnitType(), query.getNextDeptId(),
+                query.getDestStation(), query.getQuantityMin(), query.getQuantityMax(),
+                query.getWeightMin(), query.getWeightMax(), query.getVolumeMin(), query.getVolumeMax(),
+                query.getSortBy(), query.getSortOrder());
+        return "trip-pool:" + tripId + ":" + userId + ":" + deptId + ":" + scope + ":" + hash;
+    }
+
+    private record PoolSnapshot(List<PoolPageVO.Row> rows, PoolPageVO.Summary summary) {
     }
 
     /* ---------------- 已配载列表 ---------------- */
@@ -527,6 +558,7 @@ public class TripLoadService {
             }
         }
         if (result.getSuccessCount() > 0) {
+            poolCache.clear();
             summaryService.recalc(tripId);
             tripFeeService.reallocateIfConfigured(tripId);
             BizTrip after = tripMapper.selectById(tripId);
@@ -563,6 +595,7 @@ public class TripLoadService {
             }
         }
         if (result.getSuccessCount() > 0) {
+            poolCache.clear();
             summaryService.recalc(tripId);
             tripFeeService.reallocateIfConfigured(tripId);
             long remain = tripWaybillMapper.selectCount(Wrappers.<BizTripWaybill>lambdaQuery()
