@@ -4,6 +4,8 @@
     :key="tableKey"
     v-bind="passAttrs"
     @header-dragend="onHeaderDragend"
+    @mouseover="onCellHover"
+    @mouseleave="onCellLeave"
     @click.capture="onCellCopyClick"
   >
     <ColumnNodes />
@@ -26,7 +28,7 @@ import {
   type VNode
 } from 'vue'
 import { ElMessage } from 'element-plus'
-import { calcAutoColWidth, DEFAULT_MAX_COL_WIDTH, measureTextWidth } from '@/utils/colWidth'
+import { calcAutoColWidth, DEFAULT_MAX_COL_WIDTH } from '@/utils/colWidth'
 
 /**
  * 表格基座（yunshu 标准列表配置）
@@ -206,10 +208,9 @@ watch(
       tableKey.value += 1
       return
     }
-    // 纯隐藏：表格已就地卸载该列，只需把缓存列宽与复制按钮补齐
+    // 纯隐藏：表格已就地卸载该列，只需重算列宽
     nextTick(() => {
       applyAutoWidth(true)
-      refreshCellCopy()
     })
   },
   { flush: 'pre' }
@@ -334,12 +335,6 @@ const passAttrs = computed(() => {
 const decl = new Map<string, { width?: number | string; minWidth?: number | string }>()
 /** 用户手动调整过的列宽 */
 const userWidths = ref<Record<string, number>>(loadWidths())
-/**
- * 自适应列宽缓存：键为列 key。
- * 列显隐/排序只是改变可见集合与注册顺序，单元格内容没变，列宽无需重新测量 DOM；
- * 重建表格后直接复用缓存，避免每次列操作都重排一遍整表。
- */
-const widthCache = new Map<string, { width?: number; minWidth?: number }>()
 let frame = 0
 let applying = false
 
@@ -374,50 +369,19 @@ function columnKey(col: any): string {
   return col?.property || `label:${col?.label || ''}`
 }
 
-function sideChrome(el: HTMLElement) {
-  const cs = getComputedStyle(el)
-  return (
-    (parseFloat(cs.paddingLeft) || 0) +
-    (parseFloat(cs.paddingRight) || 0) +
-    (parseFloat(cs.borderLeftWidth) || 0) +
-    (parseFloat(cs.borderRightWidth) || 0)
-  )
-}
-
-function cellContentWidth(el: HTMLElement, font: string, chrome: number) {
-  const sw = el.scrollWidth || 0
-  if (sw > (el.clientWidth || 0) + 1) return Math.max(sw - chrome, 0)
-  return measureTextWidth(el.textContent || '', font)
-}
-
-function applyAutoWidth(useCache = false) {
+/**
+ * 自适应列宽：只按表头文本估算最小宽度，不再逐格读取单元格 DOM。
+ * 数据内容超宽时由 el-table 的省略号 + tooltip 兜底。
+ */
+function applyAutoWidth(_useCache = false) {
   if (!props.autoWidth || applying) return
-  const root = tableRef.value?.$el as HTMLElement | undefined
   const cols = leafColumns()
-  if (!root || !cols.length) return
-
-  const bodyRows = root.querySelectorAll('.el-table__body-wrapper tbody > tr')
-  const headerRow = root.querySelector('.el-table__header-wrapper thead tr')
-  const sampleIndex = cols.findIndex(
-    (col) => col?.property && col.type !== 'selection' && col.type !== 'index' && col.type !== 'expand'
-  )
-  const sampleCell =
-    bodyRows[0]?.children[sampleIndex]?.querySelector('.cell') ||
-    headerRow?.children[sampleIndex]?.querySelector('.cell')
-  if (!sampleCell) return
-
-  const cellFont = getComputedStyle(sampleCell).font
-  const cellChrome = sideChrome(sampleCell as HTMLElement)
-  const tdChrome = (sampleCell as HTMLElement).parentElement
-    ? sideChrome((sampleCell as HTMLElement).parentElement as HTMLElement)
-    : 0
-  const pad = cellChrome + tdChrome
-  const headerPad = pad
+  if (!cols.length) return
 
   const exclude = new Set(props.autoWidthExclude)
   const targets: Array<{ col: any; key: string; width?: number; minWidth?: number }> = []
 
-  cols.forEach((col, index) => {
+  cols.forEach((col) => {
     if (!col) return
     if (col.type === 'selection' || col.type === 'index' || col.type === 'expand') return
     if (col.property && exclude.has(col.property)) return
@@ -440,37 +404,15 @@ function applyAutoWidth(useCache = false) {
     // 页面显式声明 width 的列（排序、状态、操作等）不参与自适应
     if (origin.width !== undefined && origin.width !== null && origin.width !== '') return
 
-    // 列操作（显隐/排序）后复用上次测量结果；内容没变就不必再逐格量 DOM
-    const cached = widthCache.get(key)
-    if (useCache && cached) {
-      targets.push({ col, key, ...cached })
-      return
-    }
-
-    let maxText = 0
-    bodyRows.forEach((tr) => {
-      const cell = (tr as HTMLElement).children[index]?.querySelector('.cell') as HTMLElement | null
-      if (!cell) return
-      maxText = Math.max(maxText, cellContentWidth(cell, cellFont, cellChrome))
-    })
-
     const computedWidth = calcAutoColWidth({
       label: col.label || '',
-      font: cellFont,
-      maxTextWidth: maxText,
-      // 表头含筛选控件的列不能用 DOM 宽度（输入框 100% 宽会形成回环），统一按字段名测量
-      headerContentWidth: 0,
-      pad,
-      headerPad,
+      maxTextWidth: 0,
+      pad: 0,
+      headerPad: 24,
       floor: Number(origin.minWidth) || 0,
       max: props.autoWidthMax
     })
-    widthCache.set(key, computedWidth)
-    targets.push({
-      col,
-      key,
-      ...computedWidth
-    })
+    targets.push({ col, key, ...computedWidth })
   })
 
   applying = true
@@ -530,7 +472,6 @@ function onHeaderDragend(newWidth: number, _oldWidth: number, column: any) {
 /** 恢复默认列宽：清空用户宽度，所有列重新参与自适应（列设置恢复默认时调用） */
 function resetColumnWidths() {
   userWidths.value = {}
-  widthCache.clear()
   persistWidths()
   nextTick(() => {
     applyAutoWidth()
@@ -631,30 +572,58 @@ async function copyText(text: string) {
   }
 }
 
-/** 给可复制的数据单元格补复制按钮（幂等，重复执行不会重复插入） */
-function fillCellCopyButtons() {
+/**
+ * 复制按钮改为「单元格悬停时按需插入单个按钮」：
+ * 不再给每个单元格常驻 DOM 节点，也不再监听 tbody 的 MutationObserver。
+ */
+let copyBtnEl: HTMLSpanElement | null = null
+let copyCellEl: HTMLElement | null = null
+
+function hideCopyButton() {
+  copyBtnEl?.remove()
+  copyBtnEl = null
+  copyCellEl = null
+}
+
+function onCellHover(event: MouseEvent) {
+  const td = (event.target as HTMLElement | null)?.closest<HTMLElement>('td.el-table__cell')
+  if (!td) return
+  if (td === copyCellEl) return
   const root = tableRef.value?.$el as HTMLElement | undefined
-  if (!root) return
+  if (!root || !root.contains(td)) return
+  const tr = td.parentElement
+  const index = tr ? Array.from(tr.children).indexOf(td) : -1
   const cols = leafColumns()
-  if (!cols.length) return
-  root.querySelectorAll<HTMLElement>('.el-table__body-wrapper tbody > tr').forEach((tr) => {
-    Array.from(tr.children).forEach((td, index) => {
-      if (!(td instanceof HTMLElement) || !td.classList.contains('el-table__cell')) return
-      if (!isCopyableColumn(cols[index])) return
-      const cell = td.querySelector<HTMLElement>(':scope > .cell')
-      if (!cell || cell.querySelector(`:scope > .${COPY_BTN_CLASS}`)) return
-      if (cell.querySelector(COPY_CONTROL_SELECTOR)) return
-      const text = copyTextOf(cell)
-      if (COPY_EMPTY_TEXT.has(text)) return
-      const btn = document.createElement('span')
-      btn.className = COPY_BTN_CLASS
-      btn.setAttribute('role', 'button')
-      btn.setAttribute('aria-label', '复制')
-      btn.title = '复制'
-      btn.innerHTML = COPY_ICON
-      cell.appendChild(btn)
-    })
-  })
+  if (index < 0 || !isCopyableColumn(cols[index])) {
+    hideCopyButton()
+    return
+  }
+  const cell = td.querySelector<HTMLElement>(':scope > .cell')
+  if (!cell || cell.querySelector(COPY_CONTROL_SELECTOR)) {
+    hideCopyButton()
+    return
+  }
+  const text = copyTextOf(cell)
+  if (COPY_EMPTY_TEXT.has(text)) {
+    hideCopyButton()
+    return
+  }
+  hideCopyButton()
+  const btn = document.createElement('span')
+  btn.className = COPY_BTN_CLASS
+  btn.setAttribute('role', 'button')
+  btn.setAttribute('aria-label', '复制')
+  btn.title = '复制'
+  btn.innerHTML = COPY_ICON
+  cell.appendChild(btn)
+  copyBtnEl = btn
+  copyCellEl = td
+}
+
+function onCellLeave(event: MouseEvent) {
+  const related = event.relatedTarget as Node | null
+  if (copyCellEl && related && copyCellEl.contains(related)) return
+  hideCopyButton()
 }
 
 /** 复制按钮点击：捕获阶段拦截，避免触发运单号跳转、行选中与行点击 */
@@ -670,36 +639,6 @@ function onCellCopyClick(event: MouseEvent) {
   if (text) void copyText(text)
 }
 
-let copyObserver: MutationObserver | null = null
-let copyFrame = 0
-
-function scheduleCellCopy() {
-  cancelAnimationFrame(copyFrame)
-  copyFrame = requestAnimationFrame(() => {
-    copyFrame = 0
-    fillCellCopyButtons()
-  })
-}
-
-/** 表格重绘（换页、排序、筛选、列变更）后重新补齐按钮 */
-function observeCellCopy() {
-  copyObserver?.disconnect()
-  copyObserver = null
-  const root = tableRef.value?.$el as HTMLElement | undefined
-  const body = root?.querySelector('.el-table__body-wrapper')
-  if (!body) return
-  copyObserver = new MutationObserver(scheduleCellCopy)
-  copyObserver.observe(body, { childList: true, subtree: true })
-}
-
-function refreshCellCopy() {
-  nextTick(() => {
-    observeCellCopy()
-    // 在浏览器绘制前同步补齐，避免表格重建后再多刷一帧
-    fillCellCopyButtons()
-  })
-}
-
 let observer: ResizeObserver | null = null
 
 function onWindowResize() {
@@ -709,7 +648,6 @@ function onWindowResize() {
 onMounted(() => {
   userWidths.value = loadWidths()
   nextTick(schedule)
-  refreshCellCopy()
   const root = tableRef.value?.$el as HTMLElement | undefined
   if (root && typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => schedule())
@@ -718,23 +656,17 @@ onMounted(() => {
   window.addEventListener('resize', onWindowResize)
   document.addEventListener('click', clearHighlightIfBlank)
   rowHighlightInstances.add(clearOwnHighlight)
-  // 字体加载完成后中英文宽度会变化，需重新测量
-  document.fonts?.ready?.then(() => {
-    widthCache.clear()
-    schedule()
-  })
+  // 字体加载完成后表头文本宽度会变化，需要重新估算
+  document.fonts?.ready?.then(() => schedule())
 })
 
 onActivated(() => {
   nextTick(schedule)
-  refreshCellCopy()
 })
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(frame)
-  cancelAnimationFrame(copyFrame)
-  copyObserver?.disconnect()
-  copyObserver = null
+  hideCopyButton()
   observer?.disconnect()
   observer = null
   window.removeEventListener('resize', onWindowResize)
@@ -745,28 +677,19 @@ onBeforeUnmount(() => {
 watch(
   () => attrs.data,
   () => {
-    // 数据变化后单元格内容可能改变，列宽缓存失效
-    widthCache.clear()
+    hideCopyButton()
     nextTick(schedule)
-    refreshCellCopy()
   }
 )
 
 watch(tableKey, () => {
-  // 重建后列对象是新的：直接套用缓存列宽，再补齐复制按钮，避免多刷一帧
-  nextTick(() => {
-    applyAutoWidth(true)
-    refreshCellCopy()
-  })
+  nextTick(() => applyAutoWidth(true))
 })
 
 watch(
   () => leafColumns().length,
   () => {
-    nextTick(() => {
-      applyAutoWidth(true)
-      refreshCellCopy()
-    })
+    nextTick(() => applyAutoWidth(true))
   }
 )
 
