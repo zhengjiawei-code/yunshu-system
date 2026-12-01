@@ -211,17 +211,19 @@ a:hover {
  *  按钮样式优化
  * ============================================================ */
 
-/* 按钮统一圆角和字重 */
+/* 按钮统一圆角和字重（C 利落直角 · 小一档） */
 .el-button {
-  border-radius: var(--radius-sm);
-  font-weight: var(--font-weight-medium);
+  border-radius: var(--button-radius);
+  height: var(--button-height-default);
+  padding: 0 var(--button-padding-x);
+  font-weight: var(--button-font-weight);
   transition: background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
     box-shadow var(--duration-fast) var(--ease-out);
   border-width: 1px;
-  font-size: var(--font-size-base);
-  letter-spacing: 0.01em;
+  font-size: var(--button-font-size);
+  letter-spacing: var(--button-letter-spacing);
 }
 
 /* 实心按钮：hover 轻微抬起，强化可点击感 */
@@ -232,27 +234,31 @@ a:hover {
 /* 键盘焦点环 */
 .el-button:focus-visible {
   outline: none;
-  box-shadow: var(--shadow-focus);
+  box-shadow: var(--button-focus-ring);
 }
 
 /* 次要按钮（默认型）：白底 + 细灰边，hover 加深边框 */
-.el-button--default:not(.is-text):not(.is-link) {
+/* 默认/次按钮（含未指定 type 的重置、导出等工具按钮） */
+.el-button--default:not(.is-text):not(.is-link),
+.el-button:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(.el-button--danger):not(.el-button--info):not(.is-text):not(.is-link) {
   background-color: var(--color-white);
-  border-color: var(--color-border-base);
+  border-color: var(--button-secondary-border);
   color: var(--color-text-regular);
 }
 
-.el-button--default:not(.is-text):not(.is-link):hover {
+.el-button--default:not(.is-text):not(.is-link):hover,
+.el-button:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(.el-button--danger):not(.el-button--info):not(.is-text):not(.is-link):hover {
   background-color: var(--color-bg-subtle);
-  border-color: var(--color-border-dark);
+  border-color: var(--button-secondary-border-hover);
   color: var(--color-text-primary);
 }
 
-/* 链路按钮（表格行内操作）：紧凑、无背景，hover 出现淡底 */
+/* 链路按钮（表格行内操作）：紧凑、无背景，hover 仅加深文字 */
 .el-button.is-link {
   height: auto;
   padding: 2px 4px;
-  font-size: var(--font-size-small);
+  font-size: var(--button-font-size-compact);
+  line-height: 1.5;
   border-radius: var(--radius-xs);
 }
 
@@ -266,20 +272,80 @@ a:hover {
   margin-left: var(--spacing-xs);
 }
 
-/* 主按钮 hover 效果 */
+/* 表格行内操作：C 方案，纯文字 + 竖线分隔（12px，与工具栏实心按钮区分） */
+.el-table__cell .el-button.is-link:not(.link-cell) {
+  height: auto;
+  padding: 0 var(--button-padding-x-compact);
+  font-size: var(--button-font-size-compact);
+  font-weight: var(--font-weight-medium);
+  border: 0;
+  background-color: transparent;
+  border-radius: 0;
+  color: var(--color-text-regular);
+}
+
+.el-table__cell .el-button.is-link:not(.link-cell):hover {
+  background-color: transparent;
+  color: var(--button-primary-bg);
+  text-decoration: none;
+  filter: none;
+}
+
+.el-table__cell .el-button.is-link.el-button--danger:not(.link-cell) {
+  color: var(--color-danger);
+}
+
+.el-table__cell .el-button.is-link.el-button--danger:not(.link-cell):hover {
+  color: var(--button-danger-bg-active);
+}
+
+/* 禁用态保持文字链，不出现灰底块 */
+.el-table__cell .el-button.is-link:not(.link-cell).is-disabled,
+.el-table__cell .el-button.is-link:not(.link-cell).is-disabled:hover {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: var(--color-text-disabled) !important;
+  box-shadow: none !important;
+}
+
+/* 操作列竖线分隔：兼容直接按钮与 .btn-wrap 包裹两种情况 */
+.el-table__cell .row-actions > * + *::before,
+.el-table__cell .op-actions > * + *::before,
+.el-table__cell .cell > .el-button.is-link + .el-button.is-link::before {
+  content: '';
+  display: inline-block;
+  width: 1px;
+  height: 10px;
+  margin: 0 4px;
+  background-color: var(--color-border-dark);
+  vertical-align: -1px;
+}
+
+/* 操作列内部间距归零，由竖线自身的左右 margin 控制节奏 */
+.el-table td.el-table__cell .row-actions,
+.el-table td.el-table__cell .op-actions,
+.el-table td.smart-op-col .cell > div {
+  gap: 0 !important;
+}
+
+.el-table__cell .el-button.is-link + .el-button.is-link {
+  margin-left: 0;
+}
+
+/* 主按钮 hover 效果（C 深墨实心） */
 .el-button--primary {
-  background-color: var(--color-primary);
-  border-color: var(--color-primary);
+  background-color: var(--button-primary-bg);
+  border-color: var(--button-primary-bg);
 }
 
 .el-button--primary:hover {
-  background-color: var(--color-primary-light-1);
-  border-color: var(--color-primary-light-1);
+  background-color: var(--button-primary-bg-hover);
+  border-color: var(--button-primary-bg-hover);
 }
 
 .el-button--primary:active {
-  background-color: var(--color-primary-dark-1);
-  border-color: var(--color-primary-dark-1);
+  background-color: var(--button-primary-bg-active);
+  border-color: var(--button-primary-bg-active);
 }
 
 /* 成功按钮 */
@@ -304,15 +370,20 @@ a:hover {
   border-color: var(--color-warning-light-1);
 }
 
-/* 危险按钮 */
+/* 危险按钮（C 实心深红） */
 .el-button--danger {
-  background-color: var(--color-danger);
-  border-color: var(--color-danger);
+  background-color: var(--button-danger-bg);
+  border-color: var(--button-danger-bg);
 }
 
 .el-button--danger:hover {
-  background-color: var(--color-danger-light-1);
-  border-color: var(--color-danger-light-1);
+  background-color: var(--button-danger-bg-hover);
+  border-color: var(--button-danger-bg-hover);
+}
+
+.el-button--danger:active {
+  background-color: var(--button-danger-bg-active);
+  border-color: var(--button-danger-bg-active);
 }
 
 /* 信息按钮 */
@@ -1158,13 +1229,13 @@ a:hover {
 .el-pagination.is-background .el-pager li {
   background-color: var(--color-white);
   border: 1px solid var(--color-border-base);
-  border-radius: var(--radius-sm);
+  border-radius: var(--button-radius);
   color: var(--color-text-regular);
   margin: 0 3px;
-  min-width: 30px;
-  height: 30px;
-  line-height: 28px;
-  font-size: var(--font-size-small);
+  min-width: var(--button-size-default);
+  height: var(--button-height-default);
+  line-height: calc(var(--button-height-default) - 2px);
+  font-size: var(--button-font-size);
   transition: var(--transition-fast);
 }
 
@@ -1175,10 +1246,10 @@ a:hover {
 }
 
 .el-pagination.is-background .el-pager li.is-active {
-  background-color: var(--color-primary);
+  background-color: var(--button-primary-bg);
   color: var(--color-white);
-  border-color: var(--color-primary);
-  font-weight: var(--font-weight-medium);
+  border-color: var(--button-primary-bg);
+  font-weight: var(--button-font-weight);
 }
 
 /* ============================================================

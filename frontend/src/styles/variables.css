@@ -231,6 +231,31 @@
   --input-height-base: 32px;
   --input-height-large: 40px;
 
+  /* ============================================================
+   *  按钮 · C「利落直角」小一档
+   *  仅作用于 el-button，不影响输入框/选择器（它们仍用 --input-height-*）。
+   *  主色为深墨实心，圆角 2px；高度/字号/内边距在小一档基础上同比收紧。
+   * ============================================================ */
+
+  --button-radius: 2px;
+  --button-height-default: 26px;
+  --button-padding-x: 11px;
+  --button-padding-x-compact: 3px;
+  --button-font-size: 12px;
+  --button-font-size-compact: 12px;
+  --button-font-weight: 600;
+  --button-letter-spacing: 0.04em;
+  --button-size-default: 26px;
+  --button-primary-bg: #2d4466;
+  --button-primary-bg-hover: #365079;
+  --button-primary-bg-active: #22344d;
+  --button-secondary-border: #ced6e1;
+  --button-secondary-border-hover: #b6c0ce;
+  --button-danger-bg: #8f4444;
+  --button-danger-bg-hover: #a95454;
+  --button-danger-bg-active: #7d3c3c;
+  --button-focus-ring: 0 0 0 3px rgba(45, 68, 102, 0.18);
+
   --card-padding: var(--spacing-base);
 
   /* 表格 */
