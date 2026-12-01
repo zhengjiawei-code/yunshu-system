@@ -2,6 +2,8 @@ package com.yunshu.modules.operation.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.yunshu.common.cache.ShortTtlCache;
+import com.yunshu.common.datascope.DataScopeContext;
 import com.yunshu.common.filter.TextFilterMode;
 import com.yunshu.modules.operation.constant.WaybillEnums;
 import com.yunshu.modules.operation.dto.WaybillListQuery;
@@ -27,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -41,6 +44,30 @@ public class WaybillQueryService {
     private static final int MAX_PAGE_SIZE = 100;
 
     private static final String DEFAULT_SORT_COLUMN = "create_time";
+
+    /**
+     * 列表投影：只取页面列配置可展示的字段，避免整行 90+ 列全部序列化。
+     * 计算字段（displayStatus/hasChildren/childCount/车次费用）由后续填充逻辑赋值，不在此列。
+     */
+    private static final String[] LIST_SELECT_FIELDS = {
+            "id", "waybill_no", "related_no", "pre_order_no", "parent_id", "parent_no", "is_child",
+            "child_seq", "status", "dept_name", "company_name", "sales_name", "biz_type",
+            "dest_province_name", "dest_city_name", "dest_district_name", "dest_name",
+            "origin_hub_name", "dest_hub_name", "route_name", "route_node_count", "route_end_type",
+            "customer_name", "customer_phone", "sender_name", "sender_phone", "sender_address",
+            "receiver_name", "receiver_phone", "receiver_address", "goods_name", "goods_type",
+            "package_type", "quantity", "weight", "volume", "goods_remark", "pay_method",
+            "freight_fee", "delivery_fee", "pickup_fee", "other_fee", "receipt_fee", "make_bill_fee",
+            "insurance_fee", "declared_value", "total_fee", "prepaid_fee", "collect_fee",
+            "monthly_fee", "return_fee", "cash_back", "owe_back", "rebate_total", "valid_freight",
+            "delivery_method", "cod_amount", "payee_name", "bank_name", "bank_card_no",
+            "need_receipt", "receipt_count", "wait_notice", "remark", "create_by_name",
+            "create_time", "update_time", "dispatch_fee", "dispatch_other_fee", "transfer_fee",
+            "transfer_delivery_fee"
+    };
+
+    /** 合计结果缓存：筛选条件不变时翻页复用，TTL 10s */
+    private final ShortTtlCache summaryCache = new ShortTtlCache(10_000);
 
     private final BizWaybillMapper waybillMapper;
 
@@ -106,9 +133,13 @@ public class WaybillQueryService {
         applyFeeFilter(wrapper, feeFilter);
         applyFilters(wrapper, query.getFilters(), modes, statusFilter);
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
+        wrapper.select(LIST_SELECT_FIELDS);
 
-        Page<BizWaybill> page = waybillMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);
-        List<BizWaybill> records = page.getRecords();
+        // 合计与总数一次聚合完成；>=2 页时命中 10s 缓存，翻页不再重复全量 SUM
+        Summary summary = summary(query, feeFilter, statusFilter);
+
+        Page<BizWaybill> page = new Page<>(pageNum, pageSize, false);
+        List<BizWaybill> records = waybillMapper.selectPage(page, wrapper).getRecords();
         fillChildCount(records);
         if (query.isIncludeTripFees()) {
             fillTripFees(records);
@@ -117,10 +148,10 @@ public class WaybillQueryService {
 
         WaybillPageVO vo = new WaybillPageVO();
         vo.setData(records);
-        vo.setTotal(page.getTotal());
+        vo.setTotal(summary.total());
         vo.setPage(pageNum);
         vo.setPageSize(pageSize);
-        vo.setSummary(summary(query, feeFilter, statusFilter));
+        vo.setSummary(new LinkedHashMap<>(summary.values()));
         return vo;
     }
 
@@ -719,25 +750,68 @@ public class WaybillQueryService {
         return value == null ? BigDecimal.ZERO : value;
     }
 
-    private Map<String, BigDecimal> summary(WaybillListQuery query, FeeFilterIds feeFilter,
-                                           StatusFilter statusFilter) {
+    private Summary summary(WaybillListQuery query, FeeFilterIds feeFilter,
+                            StatusFilter statusFilter) {
+        String cacheKey = summaryCacheKey(query, feeFilter);
+        if (cacheKey != null) {
+            Summary cached = summaryCache.get(cacheKey);
+            if (cached != null) {
+                return cached;
+            }
+        }
         Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
         QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
         wrapper.eq("is_child", 0);
         applyFeeFilter(wrapper, feeFilter);
         applyFilters(wrapper, query.getFilters(), modes, statusFilter);
-        String[] selects = new String[SUMMARY_FIELDS.length];
+        String[] selects = new String[SUMMARY_FIELDS.length + 1];
+        selects[0] = "COUNT(*) AS total_count";
         for (int i = 0; i < SUMMARY_FIELDS.length; i++) {
-            selects[i] = "IFNULL(SUM(" + SUMMARY_FIELDS[i][0] + "), 0) AS " + SUMMARY_FIELDS[i][1];
+            selects[i + 1] = "IFNULL(SUM(" + SUMMARY_FIELDS[i][0] + "), 0) AS " + SUMMARY_FIELDS[i][1];
         }
         wrapper.select(selects);
         List<Map<String, Object>> rows = waybillMapper.selectMaps(wrapper);
-        Map<String, BigDecimal> summary = new LinkedHashMap<>();
         Map<String, Object> row = rows.isEmpty() ? Map.of() : rows.get(0);
+        Map<String, BigDecimal> summary = new LinkedHashMap<>();
         for (String[] field : SUMMARY_FIELDS) {
             summary.put(field[1], toDecimal(row.get(field[1])));
         }
-        return summary;
+        Summary result = new Summary(toLong(row.get("total_count")), summary);
+        if (cacheKey != null) {
+            summaryCache.put(cacheKey, result);
+        }
+        return result;
+    }
+
+    /** 缓存键包含用户、机构、范围与全部筛选条件；超大费用 ID 集不缓存，避免键膨胀 */
+    private String summaryCacheKey(WaybillListQuery query, FeeFilterIds feeFilter) {
+        if (feeFilter != null
+                && feeFilter.include().size() + feeFilter.exclude().size() > 500) {
+            return null;
+        }
+        DataScopeContext context = DataScopeContext.current();
+        long userId = context == null || context.getUserId() == null ? 0L : context.getUserId();
+        long deptId = context == null || context.getDeptId() == null ? 0L : context.getDeptId();
+        int scope = context == null || context.getScope() == null ? 0 : context.getScope();
+        int filterHash = Objects.hash(query.getFilters(), query.getFilterModes(), feeFilter);
+        return "wb-summary:" + userId + ":" + deptId + ":" + scope + ":" + filterHash;
+    }
+
+    private long toLong(Object value) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value == null) {
+            return 0L;
+        }
+        try {
+            return Long.parseLong(value.toString());
+        } catch (NumberFormatException ex) {
+            return 0L;
+        }
+    }
+
+    private record Summary(long total, Map<String, BigDecimal> values) {
     }
 
     private BigDecimal toDecimal(Object value) {
