@@ -729,7 +729,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import SmartTable from '@/components/base/SmartTable.vue'
@@ -2356,14 +2356,6 @@ onMounted(async () => {
   applyDefaultFilters(loadedSchema, loadedDefaultFiltersRaw(), loadedFilters, loadedTextModes)
   await Promise.all([loadPool(), loadLoaded()])
 })
-
-watch(
-  () => route.query.id,
-  (value, oldValue) => {
-    if (!value || value === oldValue) return
-    window.location.reload()
-  }
-)
 </script>
 
 <style scoped>
