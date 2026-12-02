@@ -7,6 +7,8 @@
         </div>
 
         <div class="action-right">
+          <el-button :disabled="!selectedRows.length" @click="openReprint('LABEL')">补打标签</el-button>
+          <el-button :disabled="!selectedRows.length" @click="openReprint('RECEIPT')">补打小票</el-button>
           <el-button class="tool-reset" @click="resetFilters">重置</el-button>
           <el-button class="tool-export" :icon="Download" :loading="exportSubmitting" @click="handleExport">
             导出
@@ -98,7 +100,9 @@
           class="waybill-table"
           :empty-text="emptyText"
           @sort-change="handleSortChange"
+          @selection-change="onSelectionChange"
         >
+          <el-table-column type="selection" width="46" fixed="left" reserve-selection />
           <el-table-column type="index" label="序号" width="60" align="center" fixed="left" :index="indexMethod" />
 
           <el-table-column
@@ -177,6 +181,13 @@
       </div>
     </div>
 
+    <reprint-dialog
+      v-model="reprintState.visible"
+      :type="reprintState.type"
+      :waybills="selectedRows"
+      @done="loadPage"
+    />
+
     <waybill-void-dialog
       v-model:visible="voidState.visible"
       :waybill-id="voidState.id"
@@ -224,6 +235,7 @@ import type { ExportTask, WaybillRecord } from '@/types/operation'
 import { getDeptOptions } from '@/api/system/dept'
 import WaybillCell, { type WaybillCellColumn } from './components/WaybillCell.vue'
 import WaybillVoidDialog from './components/WaybillVoidDialog.vue'
+import ReprintDialog from './components/ReprintDialog.vue'
 
 defineOptions({ name: 'OperationWaybill' })
 
@@ -342,7 +354,12 @@ const {
 const tableRef = ref<InstanceType<typeof SmartTable>>()
 const loading = ref(false)
 const rows = ref<WaybillRecord[]>([])
+const selectedRows = ref<WaybillRecord[]>([])
 const total = ref(0)
+const reprintState = reactive<{ visible: boolean; type: 'LABEL' | 'RECEIPT' }>({
+  visible: false,
+  type: 'LABEL'
+})
 const page = ref(1)
 const pageSize = ref(20)
 const summary = ref<Record<string, number>>({})
@@ -550,6 +567,19 @@ function amendBlockedReason(row: WaybillRecord): string {
 function goAmend(row: WaybillRecord) {
   if (amendBlockedReason(row)) return
   router.push(`/operation/waybill/${row.id}/amend`)
+}
+
+function onSelectionChange(selection: WaybillRecord[]) {
+  selectedRows.value = selection
+}
+
+function openReprint(type: 'LABEL' | 'RECEIPT') {
+  if (!selectedRows.value.length) {
+    ElMessage.warning('请先勾选运单')
+    return
+  }
+  reprintState.type = type
+  reprintState.visible = true
 }
 
 const voidState = reactive<{

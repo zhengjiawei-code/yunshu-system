@@ -1,0 +1,1882 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>开单打印 · 高保真原型 v1.3（C-Lodop · 按电脑保存）</title>
+<style>
+  :root {
+    --color-primary: #3f608f;
+    --color-primary-dark-2: #2d4466;
+    --color-primary-light-5: #e8eef5;
+    --color-success: #4e7a60;
+    --color-success-text: #3d634c;
+    --color-success-light-5: #e9f0ec;
+    --color-warning: #b8863a;
+    --color-warning-text: #8a6520;
+    --color-warning-light-5: #faf3e6;
+    --color-danger: #a95454;
+    --color-danger-text: #8f4444;
+    --color-danger-light-5: #f8eeec;
+    --color-text-primary: #1e2a3a;
+    --color-text-regular: #475467;
+    --color-text-secondary: #667085;
+    --color-text-placeholder: #98a2b3;
+    --color-border-base: #e4e8ef;
+    --color-border-light: #edf0f5;
+    --color-border-lighter: #f4f6fa;
+    --color-border-dark: #ced6e1;
+    --color-bg-page: #f4f6f9;
+    --color-bg-card: #ffffff;
+    --color-bg-subtle: #f8f9fb;
+    --color-bg-hover: #f3f5f9;
+    --color-sidebar-bg: #1a2432;
+    --color-sidebar-bg-light: #253040;
+    --color-sidebar-text: #94a3b8;
+    --color-sidebar-border: rgba(255,255,255,.07);
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --shadow-xs: 0 1px 2px rgba(16,24,40,.04);
+    --shadow-medium: 0 6px 16px -4px rgba(16,24,40,.1), 0 2px 6px -2px rgba(16,24,40,.05);
+    --shadow-large: 0 16px 40px -8px rgba(16,24,40,.16), 0 4px 10px -4px rgba(16,24,40,.06);
+    --font-family-base: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑", Arial, sans-serif;
+    --font-family-number: "SF Mono", "DIN Alternate", ui-monospace, Menlo, Consolas, monospace;
+    --button-primary-bg: #2d4466;
+    --button-primary-bg-hover: #365079;
+    --button-primary-bg-active: #22344d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: var(--font-family-base); background: var(--color-bg-page); color: var(--color-text-primary); font-size: 14px; -webkit-font-smoothing: antialiased; }
+  button, input, select, textarea { font-family: inherit; font-size: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+  .num { font-family: var(--font-family-number); font-variant-numeric: tabular-nums; }
+
+  /* 原型导航 */
+  .proto-bar { height: 36px; background: #101828; color: #cbd5e1; display: flex; align-items: center; gap: 16px; padding: 0 16px; font-size: 12px; position: relative; z-index: 60; }
+  .proto-brand { display: flex; align-items: center; gap: 8px; color: #e2e8f0; font-weight: 600; white-space: nowrap; }
+  .proto-brand .dot { width: 7px; height: 7px; border-radius: 50%; background: #6ee7b7; box-shadow: 0 0 0 3px rgba(110,231,183,.14); }
+  .proto-brand em { font-style: normal; color: #94a3b8; font-weight: 400; }
+  .proto-nav { display: flex; gap: 4px; }
+  .proto-nav button { height: 24px; padding: 0 10px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: #94a3b8; font-size: 12px; }
+  .proto-nav button:hover { background: rgba(255,255,255,.06); color: #e2e8f0; }
+  .proto-nav button.active { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.08); }
+  .proto-demo { margin-left: auto; display: flex; align-items: center; gap: 7px; color: #94a3b8; font-size: 11px; white-space: nowrap; }
+  .proto-demo select { height: 24px; border: 1px solid rgba(255,255,255,.15); background: #1a2432; color: #e2e8f0; border-radius: 4px; padding: 0 6px; font-size: 11px; outline: none; }
+
+  /* 应用外壳 */
+  .app { display: flex; height: calc(100vh - 36px); min-width: 1280px; overflow: hidden; }
+  .sidebar { width: 208px; flex: 0 0 208px; background: var(--color-sidebar-bg); color: var(--color-sidebar-text); display: flex; flex-direction: column; border-right: 1px solid rgba(255,255,255,.04); }
+  .sidebar-logo { height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 18px; background: #16202c; color: #fff; border-bottom: 1px solid var(--color-sidebar-border); }
+  .sidebar-logo .mark { width: 26px; height: 26px; border-radius: 5px; background: #fff; color: #1a2432; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; }
+  .sidebar-logo .txt { font-size: 14px; font-weight: 700; letter-spacing: .04em; }
+  .sidebar-logo .txt small { display: block; font-size: 9px; font-weight: 400; color: #94a3b8; letter-spacing: .16em; margin-top: 1px; }
+  .sidebar-nav { padding: 10px 8px; flex: 1; overflow: auto; }
+  .menu-item { height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 6px; color: var(--color-sidebar-text); font-size: 13px; margin-bottom: 2px; user-select: none; cursor: pointer; position: relative; }
+  .menu-item:hover { background: var(--color-sidebar-bg-light); color: #e2e8f0; }
+  .menu-item.active { background: rgba(255,255,255,.08); color: #fff; }
+  .menu-item.active::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 2px; background: #9db3cd; border-radius: 0 2px 2px 0; }
+  .menu-item svg { width: 16px; height: 16px; flex: 0 0 16px; opacity: .9; }
+  .menu-item .arrow { margin-left: auto; font-size: 10px; color: #64748b; }
+  .sidebar-foot { padding: 12px 16px; border-top: 1px solid var(--color-sidebar-border); font-size: 11px; color: #64748b; }
+
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .topbar { height: 56px; flex: 0 0 56px; background: #fff; border-bottom: 1px solid var(--color-border-base); display: flex; align-items: center; gap: 12px; padding: 0 16px; }
+  .icon-btn { width: 28px; height: 28px; border: 0; background: transparent; border-radius: 4px; color: var(--color-text-secondary); display: inline-flex; align-items: center; justify-content: center; }
+  .icon-btn:hover { background: var(--color-bg-hover); color: var(--color-text-primary); }
+  .breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--color-text-secondary); }
+  .breadcrumb b { color: var(--color-text-primary); font-weight: 600; }
+  .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .org-select { height: 28px; border: 1px solid var(--color-border-dark); border-radius: 4px; padding: 0 8px; color: var(--color-text-regular); background: #fff; font-size: 12px; }
+  .avatar-chip { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--color-text-regular); }
+  .avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--color-primary-light-5); color: var(--color-primary-dark-2); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+  .tagsbar { height: 32px; flex: 0 0 32px; background: #fff; border-bottom: 1px solid var(--color-border-base); display: flex; align-items: center; gap: 6px; padding: 0 16px; }
+  .crumb-tag { height: 22px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 4px; font-size: 11px; color: var(--color-text-secondary); background: var(--color-bg-subtle); border: 1px solid var(--color-border-light); }
+  .crumb-tag.active { color: var(--color-primary-dark-2); background: var(--color-primary-light-5); border-color: #d7e2ee; }
+  .crumb-tag .x { color: var(--color-text-placeholder); }
+
+  .page { flex: 1; overflow: auto; padding: 16px 20px 28px; background: var(--color-bg-page); }
+  .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+  .page-header h2 { margin: 0; font-size: 18px; line-height: 1.3; }
+  .page-header p { margin: 4px 0 0; font-size: 12px; color: var(--color-text-secondary); }
+  .page-header-actions { display: flex; align-items: center; gap: 8px; }
+
+  .btn { height: 26px; padding: 0 11px; border-radius: 2px; border: 1px solid var(--color-border-dark); background: #fff; color: var(--color-text-regular); font-size: 12px; font-weight: 600; letter-spacing: .03em; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: background .12s, border-color .12s, color .12s; }
+  .btn:hover { border-color: #b6c0ce; color: var(--color-text-primary); }
+  .btn.primary { background: var(--button-primary-bg); border-color: var(--button-primary-bg); color: #fff; }
+  .btn.primary:hover { background: var(--button-primary-bg-hover); border-color: var(--button-primary-bg-hover); }
+  .btn.danger { color: var(--color-danger-text); border-color: #e3c2c2; background: #fff; }
+  .btn.danger:hover { background: var(--color-danger-light-5); }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--color-text-secondary); }
+  .btn.ghost:hover { background: var(--color-bg-hover); color: var(--color-text-primary); }
+  .btn.tiny { height: 22px; padding: 0 8px; font-size: 11px; font-weight: 500; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  .tabs { display: flex; align-items: center; gap: 2px; border-bottom: 1px solid var(--color-border-base); margin-bottom: 14px; }
+  .config-tab { height: 36px; padding: 0 14px; border: 0; background: transparent; color: var(--color-text-secondary); font-size: 13px; position: relative; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .config-tab:hover { color: var(--color-text-primary); }
+  .config-tab.active { color: var(--color-primary-dark-2); font-weight: 600; border-bottom-color: var(--color-primary); }
+
+  .card { background: #fff; border: 1px solid var(--color-border-base); border-radius: var(--radius-md); box-shadow: var(--shadow-xs); }
+  .block { margin-bottom: 14px; overflow: hidden; }
+  .block-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 14px 16px 10px; border-bottom: 1px solid var(--color-border-light); }
+  .block-title { font-size: 14px; font-weight: 700; }
+  .block-desc { margin-top: 3px; font-size: 11px; color: var(--color-text-secondary); line-height: 1.5; }
+  .block-body { padding: 14px 16px 16px; }
+  .block-foot { padding: 10px 16px; border-top: 1px solid var(--color-border-light); display: flex; align-items: center; gap: 8px; background: #fcfdfe; }
+  .pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: var(--color-primary-light-5); color: var(--color-primary-dark-2); font-size: 10px; font-weight: 600; white-space: nowrap; }
+  .pill.gray { background: #f2f4f7; color: var(--color-text-secondary); }
+  .pill.green { background: var(--color-success-light-5); color: var(--color-success-text); }
+  .pill.amber { background: var(--color-warning-light-5); color: var(--color-warning-text); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .dot.ok { background: var(--color-success); box-shadow: 0 0 0 3px rgba(78,122,96,.12); }
+  .dot.warn { background: var(--color-warning-text); box-shadow: 0 0 0 3px rgba(234,217,187,.4); }
+  .agent-state { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--color-text-secondary); flex-wrap: wrap; justify-content: flex-end; }
+  .agent-meta { color: var(--color-text-placeholder); }
+
+  .printer-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .field > label, .field .field-label { font-size: 12px; color: var(--color-text-regular); font-weight: 500; }
+  .field em { font-style: normal; font-size: 10px; color: var(--color-text-placeholder); line-height: 1.4; }
+  .inp { height: 30px; width: 100%; border: 1px solid var(--color-border-dark); border-radius: 4px; background: #fff; color: var(--color-text-primary); padding: 0 9px; outline: none; transition: border-color .12s, box-shadow .12s; }
+  .inp:hover { border-color: #b6c0ce; }
+  .inp:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(63,96,143,.14); }
+  select.inp { appearance: none; padding-right: 26px; background-image: linear-gradient(45deg, transparent 50%, #667085 50%), linear-gradient(135deg, #667085 50%, transparent 50%); background-position: calc(100% - 13px) 13px, calc(100% - 8px) 13px; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
+  textarea.inp { height: auto; padding: 7px 9px; line-height: 1.55; resize: vertical; }
+  .unit-input { display: flex; align-items: center; border: 1px solid var(--color-border-dark); border-radius: 4px; background: #fff; height: 30px; overflow: hidden; }
+  .unit-input:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(63,96,143,.14); }
+  .unit-input input { border: 0; outline: none; height: 100%; padding: 0 8px; min-width: 0; flex: 1; background: transparent; }
+  .unit-input span { padding: 0 9px; height: 100%; display: flex; align-items: center; border-left: 1px solid var(--color-border-light); color: var(--color-text-secondary); font-size: 11px; background: #fbfcfd; }
+  .account-tip { margin-top: 12px; padding: 8px 10px; border-radius: 4px; background: #f8fafc; border: 1px solid var(--color-border-light); color: var(--color-text-secondary); font-size: 11px; line-height: 1.6; }
+  .account-tip b { color: var(--color-text-primary); font-weight: 600; }
+
+  /* 检测提示 */
+  .machine-hint { margin-top: 12px; padding: 8px 10px; border-radius: 4px; background: #f8fafc; border: 1px solid var(--color-border-light); color: var(--color-text-secondary); font-size: 11px; line-height: 1.6; }
+  .machine-hint.warn { background: var(--color-warning-light-5); border-color: #ead9bb; color: var(--color-warning-text); }
+  .inp.readonly { background: #f7f8fa; color: var(--color-text-secondary); }
+
+  /* 小票版式示意（静态说明，非打印预览） */
+  .receipt-schematic { margin-top: 10px; border: 1px dashed #dfe4ec; border-radius: 6px; background: #fcfdfe; padding: 10px 12px; }
+  .receipt-schematic h4 { margin: 0 0 6px; font-size: 12px; color: var(--color-text-primary); }
+  .receipt-schematic .rs-sub { font-size: 10px; color: var(--color-text-placeholder); margin-bottom: 8px; }
+  .rs-paper { border: 1px solid #e0e5ec; border-radius: 3px; background: #fff; padding: 8px 10px; font-size: 10px; color: var(--color-text-secondary); line-height: 1.7; }
+  .rs-paper .rs-title { text-align: center; font-size: 12px; font-weight: 700; color: var(--color-text-primary); }
+  .rs-paper .rs-meta { display: flex; justify-content: space-between; border-bottom: 1px solid #eef1f6; padding-bottom: 4px; margin-bottom: 4px; }
+  .rs-paper .rs-rows { color: var(--color-text-placeholder); }
+  .rs-footer { margin-top: 6px; padding: 6px 8px; border: 1px solid #e6c9a8; background: var(--color-warning-light-5); border-radius: 3px; color: var(--color-warning-text); white-space: pre-wrap; font-size: 10px; line-height: 1.65; }
+  .rs-footer.off { border-style: dashed; background: #f7f8fa; color: var(--color-text-placeholder); }
+  .footer-count { font-size: 10px; color: var(--color-text-placeholder); margin-left: 8px; }
+  .form-row { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
+  .form-row:last-child { margin-bottom: 0; }
+  .form-row .field { flex: 1; min-width: 130px; }
+  .radio-line { display: flex; align-items: center; gap: 14px; height: 30px; }
+  .radio { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--color-text-regular); cursor: pointer; }
+  .radio input { accent-color: var(--color-primary); }
+  .inline-tip { margin-top: 10px; padding: 8px 10px; border-left: 2px solid #9db3cd; background: #f7f9fc; color: var(--color-text-secondary); font-size: 11px; line-height: 1.6; }
+
+  .layout-note { margin-top: 14px; border: 1px solid var(--color-border-light); border-radius: 6px; background: #fcfdfe; padding: 12px 14px; }
+  .layout-note h4 { margin: 0 0 6px; font-size: 12px; color: var(--color-text-primary); }
+  .layout-note p { margin: 0; font-size: 11px; line-height: 1.85; color: var(--color-text-secondary); }
+  .layout-note .kbd { font-family: var(--font-family-number); font-size: 10px; background: #f1f4f8; border: 1px solid #e0e5ec; border-radius: 3px; padding: 1px 4px; color: #475467; }
+
+  /* 模板管理 */
+  .template-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .template-list { border: 1px solid var(--color-border-base); border-radius: 6px; overflow: hidden; background: #fff; }
+  .template-list-head { padding: 10px; border-bottom: 1px solid var(--color-border-light); display: flex; align-items: center; justify-content: space-between; }
+  .template-list-head span { font-size: 12px; font-weight: 600; }
+  .tpl-item { padding: 10px; border-bottom: 1px solid var(--color-border-lighter); cursor: pointer; display: flex; align-items: center; gap: 8px; position: relative; }
+  .tpl-item:last-child { border-bottom: 0; }
+  .tpl-item:hover { background: var(--color-bg-hover); }
+  .tpl-item.active { background: var(--color-primary-light-5); }
+  .tpl-item.active::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; background: var(--color-primary); }
+  .tpl-main { min-width: 0; flex: 1; }
+  .tpl-name { display: block; font-size: 12px; color: var(--color-text-primary); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tpl-meta { display: block; margin-top: 2px; font-size: 10px; color: var(--color-text-placeholder); }
+  .badge { height: 17px; padding: 0 6px; border-radius: 3px; font-size: 10px; display: inline-flex; align-items: center; white-space: nowrap; }
+  .badge.default { background: var(--color-primary-light-5); color: var(--color-primary-dark-2); }
+  .editor-head { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 10px; }
+  .editor-head .field:first-child { flex: 1; }
+  .editor-head .field:nth-child(2) { width: 104px; flex: 0 0 104px; }
+  .vis-head { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 8px; }
+  .vis-head span { font-size: 12px; font-weight: 600; color: var(--color-text-primary); }
+  .vis-head em { font-style: normal; font-size: 10px; color: var(--color-text-placeholder); }
+  .vis-group { border: 1px solid var(--color-border-light); border-radius: 5px; padding: 8px 10px 9px; margin-bottom: 8px; background: #fcfdfe; }
+  .vis-group-title { font-size: 10px; color: var(--color-text-secondary); font-weight: 600; margin-bottom: 7px; letter-spacing: .04em; }
+  .chk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; }
+  .chk { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--color-text-regular); cursor: pointer; user-select: none; }
+  .chk input { accent-color: var(--color-primary); width: 13px; height: 13px; margin: 0; }
+  .editor-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .no-preview-tip { margin-top: 10px; padding: 8px 10px; background: #f8fafc; border: 1px dashed #dfe4ec; border-radius: 5px; color: var(--color-text-secondary); font-size: 11px; line-height: 1.6; }
+
+  /* 测试打印 */
+  .test-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .test-result { margin-left: auto; font-size: 11px; color: var(--color-text-secondary); }
+  .test-result b { color: var(--color-success-text); font-weight: 600; }
+  .test-result.fail b { color: var(--color-danger-text); }
+
+  /* 全局模版列表 / 运单批量补打 */
+  .global-tpl-list { display: flex; flex-direction: column; gap: 8px; }
+  .global-tpl-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--color-border-light); border-radius: 5px; background: #fcfdfe; font-size: 12px; }
+  .global-tpl-item.active { border-color: var(--color-primary-light-3); background: var(--color-primary-light-5); }
+  .global-tpl-item .g-name { font-weight: 600; color: var(--color-text-primary); }
+  .global-tpl-item .g-meta { color: var(--color-text-placeholder); font-size: 11px; }
+  .global-tpl-item .spacer { margin-left: auto; }
+  .wb-toolbar { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-bottom: 1px solid var(--color-border-light); background: #fcfdfe; font-size: 12px; }
+  .wb-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .wb-table th, .wb-table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--color-border-lighter); }
+  .wb-table th { background: var(--color-bg-subtle); color: var(--color-text-secondary); font-weight: 600; font-size: 11px; }
+  .wb-table tbody tr:hover { background: var(--color-bg-hover); }
+  .wb-table input[type=checkbox] { accent-color: var(--color-primary); width: 13px; height: 13px; }
+  .reprint-form .field { margin-bottom: 12px; }
+  .reprint-estimate { padding: 8px 10px; border-left: 2px solid #9db3cd; background: #f7f9fc; color: var(--color-text-secondary); font-size: 11px; line-height: 1.7; }
+  .rp-result-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
+  .rp-result-table th, .rp-result-table td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--color-border-lighter); }
+  .rp-result-table th { background: var(--color-bg-subtle); color: var(--color-text-secondary); font-weight: 600; }
+  .status-text.success { color: var(--color-success-text); font-weight: 600; }
+  .status-text.fail { color: var(--color-danger-text); font-weight: 600; }
+  .status-text.pending { color: var(--color-text-placeholder); }
+
+  /* 开单页 */
+  .op-page { display: flex; flex-direction: column; height: 100%; padding: 0; background: var(--color-bg-page); }
+  .op-scroll { flex: 1; overflow: auto; padding: 12px 16px 20px; }
+  .op-top { display: flex; align-items: center; gap: 12px; padding: 10px 16px 8px; }
+  .op-tabs { display: flex; gap: 2px; background: #eef1f6; border-radius: 4px; padding: 2px; }
+  .op-tab { height: 28px; padding: 0 14px; border: 0; border-radius: 3px; background: transparent; color: var(--color-text-secondary); font-size: 12px; }
+  .op-tab.active { background: #fff; color: var(--color-primary-dark-2); font-weight: 600; box-shadow: var(--shadow-xs); }
+  .op-context { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 11px; color: var(--color-text-secondary); }
+  .op-context b { color: var(--color-text-primary); font-weight: 600; }
+  .form-card { margin-bottom: 12px; }
+  .sec-head { display: flex; align-items: center; gap: 8px; padding: 11px 14px; border-bottom: 1px solid var(--color-border-light); }
+  .sec-head::before { content: ""; width: 3px; height: 13px; background: var(--color-primary); border-radius: 2px; }
+  .sec-head b { font-size: 13px; }
+  .sec-head span { font-size: 10px; color: var(--color-text-placeholder); margin-left: 4px; }
+  .form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; padding: 12px 14px 14px; }
+  .form-grid .span2 { grid-column: span 2; }
+  .form-grid .span3 { grid-column: span 3; }
+  .form-grid .span4 { grid-column: span 4; }
+  .compact-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .compact-field > label { width: 64px; flex: 0 0 64px; text-align: right; font-size: 11px; color: var(--color-text-secondary); white-space: nowrap; }
+  .compact-field .inp { height: 28px; font-size: 12px; }
+  .compact-field .readonly { background: #f7f8fa; color: var(--color-text-secondary); }
+  .op-bottom { flex: 0 0 auto; background: #fff; border-top: 1px solid var(--color-border-base); box-shadow: 0 -4px 14px rgba(16,24,40,.05); padding: 10px 16px; display: flex; align-items: center; gap: 16px; }
+  .bottom-tip { flex: 1; font-size: 10px; color: var(--color-text-placeholder); line-height: 1.5; }
+  .bottom-actions { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+  .copies-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-regular); white-space: nowrap; }
+  .copies-field input { width: 48px; height: 30px; text-align: center; border: 1px solid var(--color-border-dark); border-radius: 4px; outline: none; font-family: var(--font-family-number); font-size: 13px; }
+  .copies-field input:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(63,96,143,.14); }
+  .copies-field em { font-style: normal; color: var(--color-text-placeholder); font-size: 10px; }
+  .split-btn { position: relative; display: inline-flex; }
+  .split-btn .split-main { border-radius: 2px 0 0 2px; min-width: 104px; }
+  .split-btn .split-arrow { border-radius: 0 2px 2px 0; padding: 0 8px; border-left: 1px solid rgba(255,255,255,.25); }
+  .split-main .sub { font-weight: 400; font-size: 10px; color: rgba(255,255,255,.78); margin-left: 4px; }
+  .dropdown { position: absolute; bottom: calc(100% + 6px); right: 0; width: 252px; background: #fff; border: 1px solid var(--color-border-base); border-radius: 6px; box-shadow: var(--shadow-medium); padding: 4px; display: none; z-index: 50; }
+  .dropdown.show { display: block; }
+  .dropdown-title { padding: 6px 8px 5px; font-size: 10px; color: var(--color-text-placeholder); }
+  .menu-item-row { display: flex; align-items: center; gap: 8px; padding: 8px 9px; border-radius: 4px; font-size: 12px; color: var(--color-text-regular); cursor: pointer; }
+  .menu-item-row:hover { background: var(--color-bg-hover); }
+  .menu-item-row.active { background: var(--color-primary-light-5); color: var(--color-primary-dark-2); }
+  .menu-item-row .check { width: 14px; text-align: center; color: var(--color-primary); font-weight: 700; }
+  .menu-item-row .meta { margin-left: auto; font-size: 10px; color: var(--color-text-placeholder); }
+  .menu-divider { height: 1px; background: var(--color-border-light); margin: 4px 2px; }
+
+  /* 结果弹窗 */
+  .modal-mask { position: fixed; inset: 0; background: rgba(16,24,40,.46); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 24px; }
+  .modal-mask.show { display: flex; }
+  .result-modal { width: 720px; max-width: calc(100vw - 48px); max-height: calc(100vh - 80px); background: #fff; border-radius: 8px; box-shadow: var(--shadow-large); display: flex; flex-direction: column; overflow: hidden; }
+  .rm-head { padding: 14px 18px; border-bottom: 1px solid var(--color-border-base); display: flex; align-items: center; gap: 12px; }
+  .rm-head h3 { margin: 0; font-size: 15px; }
+  .rm-head .rm-sub { font-size: 11px; color: var(--color-text-secondary); margin-top: 3px; }
+  .rm-close { margin-left: auto; }
+  .rm-body { padding: 16px 18px; overflow: auto; }
+  .result-banner { padding: 14px 16px; border-radius: 6px; display: flex; align-items: flex-start; gap: 12px; }
+  .result-banner.success { background: var(--color-success-light-5); color: var(--color-success-text); }
+  .result-banner.partial { background: var(--color-warning-light-5); color: var(--color-warning-text); }
+  .result-banner.fail { background: var(--color-danger-light-5); color: var(--color-danger-text); }
+  .result-banner.running { background: #f2f5f9; color: var(--color-text-regular); }
+  .result-icon { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; color: #fff; }
+  .result-banner.success .result-icon { background: var(--color-success); }
+  .result-banner.partial .result-icon { background: var(--color-warning); }
+  .result-banner.fail .result-icon { background: var(--color-danger); }
+  .result-banner.running .result-icon { background: var(--color-primary); }
+  .result-title { font-size: 14px; font-weight: 700; }
+  .result-desc { margin-top: 3px; font-size: 11px; line-height: 1.55; opacity: .92; }
+  .steps { margin: 16px 0 12px; }
+  .step { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-bottom: 1px dashed var(--color-border-light); }
+  .step:last-child { border-bottom: 0; }
+  .step-dot { width: 18px; height: 18px; flex: 0 0 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #fff; margin-top: 1px; }
+  .step-dot.pending { background: #e4e8ef; color: #98a2b3; }
+  .step-dot.running { background: transparent; border: 2px solid #d8e0ea; border-top-color: var(--color-primary); animation: spin .8s linear infinite; }
+  .step-dot.success { background: var(--color-success); }
+  .step-dot.fail { background: var(--color-danger); }
+  .step-dot.skipped { background: #ced6e1; }
+  .step-main { flex: 1; min-width: 0; }
+  .step-title { font-size: 12px; font-weight: 600; color: var(--color-text-primary); }
+  .step-desc { margin-top: 2px; font-size: 11px; color: var(--color-text-secondary); line-height: 1.5; }
+  .step-status { flex: 0 0 auto; font-size: 11px; font-weight: 600; margin-left: 8px; }
+  .step-status.success { color: var(--color-success-text); }
+  .step-status.fail { color: var(--color-danger-text); }
+  .step-status.pending, .step-status.skipped { color: var(--color-text-placeholder); }
+  .step-status.running { color: var(--color-primary-dark-2); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .detail-title { font-size: 11px; font-weight: 600; color: var(--color-text-primary); margin: 14px 0 7px; }
+  .detail-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .detail-table th { background: var(--color-bg-subtle); text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--color-border-light); color: var(--color-text-secondary); font-weight: 600; white-space: nowrap; }
+  .detail-table td { padding: 7px 8px; border-bottom: 1px solid var(--color-border-lighter); color: var(--color-text-regular); vertical-align: top; }
+  .detail-table tr:last-child td { border-bottom: 0; }
+  .status-text.success { color: var(--color-success-text); font-weight: 600; }
+  .status-text.fail { color: var(--color-danger-text); font-weight: 600; }
+  .status-text.pending, .status-text.skipped { color: var(--color-text-placeholder); }
+  .status-text.running { color: var(--color-primary-dark-2); font-weight: 600; }
+  .rm-foot { padding: 12px 18px; border-top: 1px solid var(--color-border-base); display: flex; justify-content: flex-end; gap: 8px; background: #fcfdfe; }
+
+  /* Toast */
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 8px); background: #1e2a3a; color: #fff; padding: 9px 16px; border-radius: 4px; font-size: 12px; box-shadow: var(--shadow-medium); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 2000; max-width: 620px; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #toast.warn { background: #6b4d22; }
+  #toast.error { background: #6d3232; }
+
+  .muted { color: var(--color-text-placeholder); }
+  .kbd { font-family: var(--font-family-number); font-size: 10px; background: #f1f4f8; border: 1px solid #e0e5ec; border-radius: 3px; padding: 1px 4px; color: #475467; }
+  .ratio-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .ratio-table th, .ratio-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--color-border-light); }
+  .ratio-table th { background: var(--color-bg-subtle); color: var(--color-text-secondary); font-weight: 600; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<div class="proto-bar">
+  <div class="proto-brand"><span class="dot"></span> 开单打印 · 高保真原型 <em>v1.3 · C-Lodop · 按电脑保存</em></div>
+  <div class="proto-nav">
+    <button data-page="setting" class="active">打印机设置 · 个人</button>
+    <button data-page="config">系统配置 · 全局</button>
+    <button data-page="create">开单页 · 保存并打印</button>
+    <button data-page="waybill">运单管理 · 批量补打</button>
+  </div>
+  <div class="proto-demo">
+    <span>演示结果</span>
+    <select id="demoScenario">
+      <option value="success">全部成功</option>
+      <option value="partial">打印部分失败</option>
+      <option value="saveFail">保存失败</option>
+      <option value="noPrinter">未检测到打印机</option>
+    </select>
+  </div>
+</div>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="mark">运</div>
+      <div class="txt">云枢系统<small>YUNSHU TMS</small></div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="menu-item" data-page="create">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        首页
+      </div>
+      <div class="menu-item" data-page="create">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>
+        运营管理 <span class="arrow">›</span>
+      </div>
+      <div class="menu-item" data-page="waybill">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+        运单管理
+      </div>
+      <div class="menu-item" data-page="setting">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg>
+        打印机设置
+      </div>
+      <div class="menu-item" data-page="create">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16v12H4z"/><path d="M8 7V5h8v2"/><path d="M8 12h8"/></svg>
+        提货管理
+      </div>
+      <div class="menu-item" data-page="create">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 16V7h11v9"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>
+        派送管理
+      </div>
+      <div class="menu-item" data-page="create">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 18V6"/><path d="M4 18h16"/><path d="M7 15l4-4 3 2 5-6"/></svg>
+        运输管理
+      </div>
+      <div class="menu-item" data-page="create">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16v11H4z"/><path d="M4 10h16"/><path d="M8 15h3"/></svg>
+        财务管理
+      </div>
+      <div class="menu-item" data-page="create">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17h18"/><path d="M5 17V9l4-3 4 3v8"/><path d="M13 17V7h4v10"/><circle cx="7" cy="19" r="1.4"/><circle cx="18" cy="19" r="1.4"/></svg>
+        运力管理
+      </div>
+      <div class="menu-item active" data-page="config">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+        系统管理 <span class="arrow">›</span>
+      </div>
+      <div class="menu-item" data-page="config">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5"/></svg>
+        用户与权限
+      </div>
+      <div class="menu-item" data-page="config">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+        日志中心
+      </div>
+    </nav>
+    <div class="sidebar-foot">v1.3 · C-Lodop 原型</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn" title="收起菜单">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="breadcrumb" id="breadcrumb"><span>系统管理</span><span>/</span><b>系统配置</b></div>
+      <div class="topbar-right">
+        <button class="icon-btn" title="刷新">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12a8 8 0 11-2.3-5.7"/><path d="M20 4v5h-5"/></svg>
+        </button>
+        <button class="icon-btn" title="全屏">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+        </button>
+        <select class="org-select"><option>总部</option><option>济南集配</option><option>广州运达</option></select>
+        <div class="avatar-chip"><div class="avatar">系</div><span>系统管理员</span></div>
+      </div>
+    </header>
+
+    <div class="tagsbar">
+      <span class="crumb-tag">首页</span>
+      <span class="crumb-tag active">系统配置 <span class="x">×</span></span>
+    </div>
+
+    <!-- ================= 系统配置 ================= -->
+    <main class="page" id="page-config">
+      <div class="page-header">
+        <div>
+          <h2>系统配置</h2>
+          <p>系统级基础参数与全局打印配置 · 个人打印机绑定与个人模版请到「打印机设置」</p>
+        </div>
+        <div class="page-header-actions">
+          <button class="btn">刷新</button>
+          <button class="btn primary" id="saveAll">保存全部配置</button>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="config-tab" data-tab="basic">基础配置</button>
+        <button class="config-tab active" data-tab="print">打印配置（全局）</button>
+      </div>
+
+      <div id="basicPanel" hidden>
+        <section class="card block">
+          <div class="block-head">
+            <div>
+              <div class="block-title">公司重泡比</div>
+              <div class="block-desc">用于体积重量换算，超出重泡比按体积计费；此处仅作原型占位。</div>
+            </div>
+            <span class="pill">总部全局</span>
+          </div>
+          <div class="block-body">
+            <table class="ratio-table">
+              <thead><tr><th>分公司</th><th>重泡比</th><th>生效时间</th><th>备注</th></tr></thead>
+              <tbody>
+                <tr><td>济南集配</td><td class="num">1 : 6000</td><td>2026-11-01</td><td>默认</td></tr>
+                <tr><td>广州运达</td><td class="num">1 : 6000</td><td>2026-11-01</td><td>—</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <div id="printPanel">
+        <!-- 标签模版（全局） -->
+        <section class="card block">
+          <div class="block-head">
+            <div>
+              <div class="block-title">标签模版（全局）</div>
+              <div class="block-desc">管理员统一维护标签尺寸、方向、份数上限与公司标识；所有账号共用，打印时直接出纸，不做页面预览。</div>
+            </div>
+            <span class="pill">系统级 · 单套版式</span>
+          </div>
+          <div class="block-body">
+            <div class="form-row">
+              <div class="field" style="max-width:130px">
+                <label>宽度</label>
+                <div class="unit-input"><input id="labelW" type="number" value="70" min="40" max="150" step="1"><span>mm</span></div>
+              </div>
+              <div class="field" style="max-width:130px">
+                <label>高度</label>
+                <div class="unit-input"><input id="labelH" type="number" value="90" min="40" max="200" step="1"><span>mm</span></div>
+              </div>
+              <div class="field">
+                <label>方向</label>
+                <div class="radio-line">
+                  <label class="radio"><input type="radio" name="orientation" value="portrait" checked> 竖向</label>
+                  <label class="radio"><input type="radio" name="orientation" value="landscape"> 横向</label>
+                </div>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="field" style="max-width:180px">
+                <label>最大打印张数</label>
+                <div class="unit-input"><input id="maxCopies" type="number" value="50" min="1" max="200" step="1"><span>张</span></div>
+                <em>超过上限只打上限张</em>
+              </div>
+              <div class="field">
+                <label>公司名称</label>
+                <input class="inp" id="companyName" value="君达集配">
+              </div>
+              <div class="field">
+                <label>服务热线</label>
+                <input class="inp" id="hotline" value="4006065656">
+              </div>
+              <div class="field" style="max-width:200px">
+                <label>公司 Logo</label>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <button class="btn" id="logoBtn">上传 Logo</button>
+                  <span class="muted" style="font-size:10px" id="logoName">未选择</span>
+                </div>
+                <input type="file" id="logoFile" accept="image/*" hidden>
+              </div>
+            </div>
+            <div class="inline-tip">标签份数 = <span class="kbd">min(货物件数, 最大打印张数)</span>；件数超过上限只打上限张，标签上的 <span class="kbd">n / N</span> 分母为本次实际打印张数。每张运单号追加份数序号 <span class="kbd">-1、-2 … -N</span>（不补零），条码/二维码同值；小票不加后缀。横向按 90 × 70mm 横幅纸出纸，内容按横向重排。</div>
+            <div class="layout-note">
+              <h4>标签版式说明（固定版式，不做页面预览）</h4>
+              <p>
+                <b>顶部：</b>Logo + 公司名称（可配） · 服务热线（可配）<br>
+                <b>第一行：</b>A01 库区号（路由首段库区） · 广州 运达网点 · 广州市/白云区 目的地 · 「转」外转角标<br>
+                <b>第二行：</b>货物名称 /100kg/0.2m³ · 【发】发货人 + 脱敏电话 · 济南集配 开单网点<br>
+                <b>中间：</b>1/2 件数序号 · 二维码 · 自提 送货方式 · 线路/外转 · 备注<br>
+                <b>底部：</b>【收】收货人 + 脱敏电话 + 完整地址 · 关联单号 · Code128 条码 · 济南公司 · 开单时间<br>
+                <b>编号：</b>运单号显示与条码/二维码内容为「运单号-份数序号」，如 <span class="kbd">Y20261202001-1</span>；多张依次 <span class="kbd">-1、-2 … -N</span>，不补零；<b>小票不加后缀</b>。
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 全局小票模版 -->
+        <section class="card block">
+          <div class="block-head">
+            <div>
+              <div class="block-title">全局小票模版</div>
+              <div class="block-desc">管理员维护，所有账号只读引用；全局默认作为用户未设个人默认时的兜底。完整编辑与个人模版编辑器一致，原型此处展示默认选择。</div>
+            </div>
+            <div class="agent-state"><span class="pill">当前 2 套</span><span class="pill gray">全局默认：<span id="globalDefaultTplName">默认客户联</span></span></div>
+          </div>
+          <div class="block-body">
+            <div id="globalTemplateList"></div>
+            <div class="inline-tip">个人模版在「打印机设置 → 我的小票模版」维护；开单时个人默认优先，未设个人默认才用这里选中的全局默认。</div>
+          </div>
+        </section>
+
+        <!-- 清单纸张 -->
+        <section class="card block">
+          <div class="block-head">
+            <div>
+              <div class="block-title">清单纸张</div>
+              <div class="block-desc">运输清单等 A4 单据使用；打印机在个人「打印机设置」里绑定。</div>
+            </div>
+          </div>
+          <div class="block-body">
+            <div class="form-row">
+              <div class="field" style="max-width:220px">
+                <label>纸张</label>
+                <select class="inp"><option>A4 · 210 × 297mm</option><option>A5 · 148 × 210mm</option></select>
+              </div>
+              <div class="field" style="max-width:220px">
+                <label>方向</label>
+                <select class="inp"><option>纵向</option><option>横向</option></select>
+              </div>
+            </div>
+            <div class="inline-tip">清单接入范围见确认清单 Q1；本期先固化纸张参数。</div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- ================= 打印机设置（个人级） ================= -->
+    <main class="page" id="page-setting" hidden>
+      <div class="page-header">
+        <div>
+          <h2>打印机设置</h2>
+          <p>个人级 · 选择这台电脑要用的打印机 + 我的小票模版</p>
+        </div>
+        <div class="page-header-actions">
+          <span class="pill gray">当前用户：家伟</span>
+        </div>
+      </div>
+
+      <!-- 打印机绑定 -->
+      <section class="card block">
+        <div class="block-head">
+          <div>
+            <div class="block-title">打印机绑定</div>
+            <div class="block-desc">打印机列表来自本机打印插件；选好保存即可用于开单打印。</div>
+          </div>
+          <div class="agent-state">
+            <span class="dot ok" id="printerDot"></span>
+            <span id="printerConnText">已连接 · 检测到 4 台打印机</span>
+            <button class="btn tiny" id="redetectPrinter">重新检测</button>
+          </div>
+        </div>
+        <div class="block-body">
+          <div class="machine-hint warn" id="printerDetectHint" hidden>未检测到打印机，请确认打印插件已启动。</div>
+          <div class="printer-grid">
+            <div class="field">
+              <label>标签打印机 <span class="muted">（必填）</span></label>
+              <select class="inp" id="printerLabel">
+                <option>TSC TE244</option>
+                <option>Zebra ZD421</option>
+                <option>佳博 GP-1324D</option>
+                <option>Godex G500</option>
+              </select>
+              <em>默认 70 × 90mm 热敏标签纸</em>
+            </div>
+            <div class="field">
+              <label>小票打印机 <span class="muted">（必填）</span></label>
+              <select class="inp" id="printerReceipt">
+                <option>POS-80C</option>
+                <option>XP-58IIH</option>
+                <option>芯烨 XP-Q200</option>
+              </select>
+              <em>默认 80mm 热敏小票纸</em>
+            </div>
+            <div class="field">
+              <label>清单打印机 <span class="muted">（选填）</span></label>
+              <select class="inp" id="printerManifest">
+                <option>HP LaserJet Pro M404dn</option>
+                <option>Canon LBP2900</option>
+                <option>Brother HL-L2350DW</option>
+              </select>
+              <em>运输清单 / A4 激光打印</em>
+            </div>
+          </div>
+          <div class="account-tip">保存后只对这台电脑生效，换电脑需重新选择；已绑定的打印机不在本机时会提示重选，不静默换纸。</div>
+        </div>
+        <div class="block-foot">
+          <button class="btn primary" id="savePrinters">保存打印机</button>
+          <button class="btn" id="testPrintAll">测试打印</button>
+          <span class="muted" style="font-size:10px;margin-left:auto">测试环境 HTTP 8000 / 生产 HTTPS 8443 · 均不需要安装自签证书</span>
+        </div>
+      </section>
+
+      <!-- 我的小票模版 -->
+      <section class="card block">
+        <div class="block-head">
+          <div>
+            <div class="block-title">我的小票模版</div>
+            <div class="block-desc">个人自建、个人默认；只影响自己的开单打印。底部说明可自定义，随模版保存。</div>
+          </div>
+          <div class="agent-state">
+            <span class="pill">我的模版 3 套</span>
+            <span class="pill gray">我的默认：<span id="defaultTplName">默认客户联</span></span>
+          </div>
+        </div>
+        <div class="block-body">
+          <div class="template-layout">
+            <div class="template-list">
+              <div class="template-list-head">
+                <span>我的模版</span>
+                <div style="display:flex;gap:6px">
+                  <button class="btn tiny" id="copyGlobalTemplate">从全局复制</button>
+                  <button class="btn tiny" id="addTemplate">+ 新增</button>
+                </div>
+              </div>
+              <div id="templateList"></div>
+            </div>
+            <div class="template-editor" id="templateEditor"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 打印测试 -->
+      <section class="card block">
+        <div class="block-head">
+          <div>
+            <div class="block-title">打印测试</div>
+            <div class="block-desc">直接调用 C-Lodop 打测试页，用于装机验收；不经过页面预览。</div>
+          </div>
+        </div>
+        <div class="block-body">
+          <div class="test-row">
+            <button class="btn primary" onclick="testPrint('label')">测试标签</button>
+            <button class="btn" onclick="testPrint('receipt')">测试小票</button>
+            <button class="btn" onclick="testPrint('manifest')">测试清单</button>
+            <div class="test-result" id="testResult">最近一次测试：<b>标签 · TSC TE244 · 已提交打印</b></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ================= 运单管理（批量补打） ================= -->
+    <main class="page" id="page-waybill" hidden>
+      <div class="page-header">
+        <div>
+          <h2>运单管理</h2>
+          <p>勾选多票可批量补打标签/小票 · 补打不改变运单状态 · 全部留痕</p>
+        </div>
+        <div class="page-header-actions">
+          <button class="btn" disabled>导出</button>
+          <button class="btn" id="reprintLabelBtn" disabled>补打标签</button>
+          <button class="btn" id="reprintReceiptBtn" disabled>补打小票</button>
+        </div>
+      </div>
+      <section class="card block">
+        <div class="wb-toolbar">
+          <span>已选 <b id="wbSelectedCount">0</b> 票</span>
+          <span class="muted" style="font-size:11px">补打标签默认按各票件数，且每票受全局上限约束；补打小票默认用我的默认模版。</span>
+        </div>
+        <table class="wb-table">
+          <thead>
+            <tr>
+              <th style="width:38px"><input type="checkbox" id="wbCheckAll"></th>
+              <th>运单号</th><th>目的地</th><th>件数</th><th>状态</th><th>开单时间</th>
+            </tr>
+          </thead>
+          <tbody id="wbBody"></tbody>
+        </table>
+      </section>
+    </main>
+
+    <!-- ================= 开单页 ================= -->
+    <main class="page op-page" id="page-create" hidden>
+      <div class="op-scroll">
+        <div class="op-top">
+          <div class="op-tabs">
+            <button class="op-tab active">开单揽收</button>
+            <button class="op-tab">预开单揽收</button>
+            <button class="op-tab">草稿箱</button>
+          </div>
+          <div class="op-context">
+            <span>开单网点：<b>济南集配</b></span>
+            <span>开单人：<b>家伟</b></span>
+            <span>系统时间：<b class="num">2026-12-02 11:45</b></span>
+          </div>
+        </div>
+
+        <section class="card form-card">
+          <div class="sec-head"><b>基本信息</b><span>带 * 为必填</span></div>
+          <div class="form-grid">
+            <div class="compact-field"><label>开单网点</label><input class="inp readonly" value="济南集配" readonly></div>
+            <div class="compact-field"><label>业务类型</label><input class="inp readonly" value="零担" readonly></div>
+            <div class="compact-field"><label>关联单号</label><input class="inp" value="25092200006"></div>
+            <div class="compact-field"><label>开单日期</label><input class="inp readonly num" value="2026-12-02 11:45" readonly></div>
+            <div class="compact-field"><label>目的地</label><input class="inp" value="广州市/白云区"></div>
+            <div class="compact-field span2"><label>线路</label><input class="inp readonly" value="济南集配 → 广州（干线）" readonly></div>
+            <div class="compact-field"><label>送货方式</label><select class="inp"><option>自提</option><option>送货</option><option>大车直送</option></select></div>
+          </div>
+        </section>
+
+        <section class="card form-card">
+          <div class="sec-head"><b>发货人 / 收货人</b><span>标签与客户联取此数据</span></div>
+          <div class="form-grid">
+            <div class="compact-field"><label>发货人</label><input class="inp" value="郑先生"></div>
+            <div class="compact-field"><label>发货电话</label><input class="inp num" value="18888238853"></div>
+            <div class="compact-field"><label>收货人</label><input class="inp" value="李小姐"></div>
+            <div class="compact-field"><label>收货电话</label><input class="inp num" value="18725653533"></div>
+            <div class="compact-field span3"><label>收货地址</label><input class="inp" value="广东省广州市白云区*****街道"></div>
+            <div class="compact-field"><label>等通知</label><select class="inp"><option>否</option><option>是</option></select></div>
+          </div>
+        </section>
+
+        <section class="card form-card">
+          <div class="sec-head"><b>货物明细</b><span>件数影响标签默认打印份数</span></div>
+          <div class="form-grid">
+            <div class="compact-field"><label>货物名称</label><input class="inp" value="货物名称"></div>
+            <div class="compact-field"><label>包装</label><select class="inp"><option>纸箱</option><option>木箱</option><option>编织袋</option></select></div>
+            <div class="compact-field"><label>件数</label><input class="inp num" id="goodsQty" type="number" min="1" max="999" value="2"></div>
+            <div class="compact-field"><label>重量(kg)</label><input class="inp num" value="100"></div>
+            <div class="compact-field"><label>体积(m³)</label><input class="inp num" value="0.2"></div>
+            <div class="compact-field"><label>声明价值</label><input class="inp num" value="0.00"></div>
+            <div class="compact-field"><label>回单数量</label><input class="inp num" value="0"></div>
+            <div class="compact-field"><label>运单备注</label><input class="inp" value=""></div>
+          </div>
+        </section>
+
+        <section class="card form-card">
+          <div class="sec-head"><b>费用信息</b><span>小票金额行可配置显隐</span></div>
+          <div class="form-grid">
+            <div class="compact-field"><label>付款方式</label><select class="inp"><option>现付</option><option>到付</option><option>月结</option></select></div>
+            <div class="compact-field"><label>运费合计</label><input class="inp num" value="320.00"></div>
+            <div class="compact-field"><label>代收款</label><input class="inp num" value="0.00"></div>
+            <div class="compact-field"><label>到付合计</label><input class="inp num" value="0.00"></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="op-bottom">
+        <div class="bottom-tip">保存成功后才调用 C-Lodop 打印；保存失败不会发送任何打印任务。标签份数默认取货物件数，超过上限只打上限张；每张标签运单号追加 <span class="kbd">-1…-N</span> 份数序号。</div>
+        <div class="bottom-actions">
+          <div class="copies-field"><span>标签打印</span><input id="labelCopies" type="number" min="1" max="50" value="2"><span>张</span><em id="labelCapTip">默认=件数，最多 50</em></div>
+          <div class="copies-field"><span>小票打印</span><input id="receiptCopies" type="number" min="1" max="20" value="1"><span>张</span></div>
+          <button class="btn ghost" id="resetBtn">重置</button>
+          <button class="btn" id="saveBtn">保存</button>
+          <div class="split-btn">
+            <button class="btn primary split-main" id="savePrintBtn">保存并打印 <span class="sub" id="savePrintSub"></span></button>
+            <button class="btn primary split-arrow" id="templateMenuBtn" title="选择小票模版">▾</button>
+            <div class="dropdown" id="templateMenu">
+              <div class="dropdown-title">选择本次打印的小票模版</div>
+              <div id="templateMenuItems"></div>
+              <div class="menu-divider"></div>
+              <div class="menu-item-row" style="cursor:default;color:#98a2b3;font-size:10px">标签与份数仍按左侧配置执行</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- ================= 保存并打印结果弹窗（无预览） ================= -->
+<div class="modal-mask" id="resultModal">
+  <div class="result-modal">
+    <div class="rm-head">
+      <div>
+        <h3>保存并打印</h3>
+        <div class="rm-sub" id="rmSub">运单 YD20261202000001 · 先保存，后打印</div>
+      </div>
+      <button class="btn ghost rm-close" id="rmClose">关闭</button>
+    </div>
+    <div class="rm-body">
+      <div class="result-banner running" id="resultBanner">
+        <div class="result-icon" id="resultIcon">…</div>
+        <div>
+          <div class="result-title" id="resultTitle">正在保存运单…</div>
+          <div class="result-desc" id="resultDesc">保存成功后才会调用 C-Lodop 打印标签和小票。</div>
+        </div>
+      </div>
+
+      <div class="steps" id="stepList"></div>
+
+      <div class="detail-title">打印明细</div>
+      <table class="detail-table">
+        <thead><tr><th>步骤 / 单据</th><th>目标打印机</th><th>份数</th><th>状态</th><th>说明</th></tr></thead>
+        <tbody id="detailBody"></tbody>
+      </table>
+    </div>
+    <div class="rm-foot" id="rmFoot"></div>
+  </div>
+</div>
+
+<!-- ================= 批量补打弹窗 ================= -->
+<div class="modal-mask" id="reprintModal">
+  <div class="result-modal">
+    <div class="rm-head">
+      <div>
+        <h3 id="rpTitle">补打标签</h3>
+        <div class="rm-sub" id="rpSub">已选 0 票 · 补打不改变运单状态</div>
+      </div>
+      <button class="btn ghost rm-close" id="rpClose">关闭</button>
+    </div>
+    <div class="rm-body" id="rpConfig">
+      <div class="reprint-form" id="rpForm"></div>
+      <div class="reprint-estimate" id="rpEstimate"></div>
+    </div>
+    <div class="rm-body" id="rpResult" hidden>
+      <div class="result-banner running" id="rpBanner">
+        <div class="result-icon" id="rpIcon">…</div>
+        <div>
+          <div class="result-title" id="rpResultTitle">正在补打…</div>
+          <div class="result-desc" id="rpResultDesc"></div>
+        </div>
+      </div>
+      <table class="rp-result-table">
+        <thead><tr><th>运单号</th><th>类型</th><th>打印机</th><th>份数</th><th>状态</th><th>说明</th></tr></thead>
+        <tbody id="rpResultBody"></tbody>
+      </table>
+    </div>
+    <div class="rm-foot" id="rpFoot"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* =========================================================
+   状态与数据
+   ========================================================= */
+const fieldGroups = [
+  { title: '基础信息', items: [
+    ['relatedNo','关联单号'], ['dest','目的地'], ['destHub','运达网点'], ['destHubPhone','运达网点电话'],
+    ['originHub','始发网点'], ['originHubPhone','始发网点电话'], ['senderName','发货人'], ['senderPhone','发货人电话'],
+    ['receiverName','收货人'], ['receiverPhone','收货人电话'], ['receiverAddress','收货地址']
+  ]},
+  { title: '货物信息', items: [
+    ['goodsName','货物名称'], ['package','包装'], ['quantity','件数'], ['weight','重量'], ['volume','体积']
+  ]},
+  { title: '费用与送货', items: [
+    ['deliveryMethod','送货方式'], ['declaredValue','声明价值'], ['payMethod','付款方式'],
+    ['totalFee','运费合计'], ['codAmount','代收款'], ['collectTotal','到付合计']
+  ]},
+  { title: '其他', items: [
+    ['waitNotice','是否等通知'], ['receiptCount','回单数量'], ['remark','运单备注'], ['qrCode','二维码'], ['signature','客户签字']
+  ]}
+];
+
+function baseShow(overrides = {}) {
+  return Object.assign({
+    relatedNo: true, dest: true, destHub: true, destHubPhone: true, originHub: true, originHubPhone: true,
+    senderName: true, senderPhone: true, receiverName: true, receiverPhone: true, receiverAddress: true,
+    goodsName: true, package: true, quantity: true, weight: true, volume: true,
+    deliveryMethod: true, declaredValue: true, payMethod: true, totalFee: true,
+    codAmount: true, collectTotal: true, waitNotice: true, receiptCount: true, remark: true,
+    qrCode: true, signature: true,
+    showTitle: true, showHotline: true, showLogo: false, showFooter: true
+  }, overrides);
+}
+
+const DEFAULT_FOOTER = '感谢您对君达集配的认可。\n无包装货物，保丢不保损。本次托运未声明货物价值货物毁损灭失，双方约定按本次运费的3倍赔偿，最高不超过3000元';
+
+const state = {
+  page: 'setting',
+  config: { labelW: 70, labelH: 90, orientation: 'portrait', maxCopies: 50, company: '君达集配', hotline: '4006065656' },
+  printers: {
+    label: 'TSC TE244', receipt: 'POS-80C', manifest: 'HP LaserJet Pro M404dn',
+    available: ['TSC TE244', 'Zebra ZD421', '佳博 GP-1324D', 'Godex G500', 'POS-80C', 'XP-58IIH', '芯烨 XP-Q200', 'HP LaserJet Pro M404dn', 'Canon LBP2900', 'Brother HL-L2350DW']
+  },
+  machine: { configured: true },
+  globalTemplates: [
+    { id: 1, name: '默认客户联', width: 80, title: '君达集配客户联', isDefault: true, footer: DEFAULT_FOOTER, show: baseShow() },
+    { id: 2, name: '简约客户联', width: 80, title: '君达集配客户联', isDefault: false, footer: DEFAULT_FOOTER, show: baseShow({ declaredValue: false, totalFee: false, codAmount: false, collectTotal: false }) }
+  ],
+  templates: [
+    { id: 1, name: '默认客户联', width: 80, title: '君达集配客户联', isDefault: true, footer: DEFAULT_FOOTER, show: baseShow() },
+    { id: 2, name: '简约客户联', width: 80, title: '君达集配客户联', isDefault: false, footer: DEFAULT_FOOTER, show: baseShow({ declaredValue: false, totalFee: false, codAmount: false, collectTotal: false }) },
+    { id: 3, name: '门店核对联', width: 76, title: '君达集配 · 门店核对联', isDefault: false, footer: '内部核对使用，请勿交付客户。', show: baseShow({ showFooter: true }) }
+  ],
+  currentTemplateId: 1,
+  selectedTemplateId: null,
+  labelCopies: 2,
+  receiptCopies: 1,
+  quantity: 2,
+  labelCopiesTouched: false,
+  waybills: [
+    { id: 101, no: 'YD20261202000001', dest: '广州市/白云区', qty: 2, status: '已开单', time: '2026-12-02 11:20' },
+    { id: 102, no: 'YD20261202000002', dest: '深圳市/宝安区', qty: 5, status: '已开单', time: '2026-12-02 11:25' },
+    { id: 103, no: 'YD20261202000003', dest: '东莞市/长安镇', qty: 1, status: '已开单', time: '2026-12-02 11:31' }
+  ],
+  selectedWaybills: new Set()
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+const clamp = (n, min, max) => Math.min(max, Math.max(min, Number(n) || min));
+
+function getTemplate(id) { return state.templates.find(t => Number(t.id) === Number(id)) || state.templates[0]; }
+function getPersonalDefault() { return state.templates.find(t => t.isDefault) || null; }
+function getGlobalDefault() { return state.globalTemplates.find(t => t.isDefault) || state.globalTemplates[0]; }
+function getDefaultTemplate() { return getPersonalDefault() || getGlobalDefault(); }
+function getEffectiveTemplate() {
+  return getPersonalDefault() || getGlobalDefault() || {
+    id: 0, name: '内置兜底模版', width: 80, title: '君达集配客户联', footer: DEFAULT_FOOTER, show: baseShow()
+  };
+}
+function resolveTemplateKey(key) {
+  if (!key) return null;
+  const [scope, id] = String(key).split('-');
+  const list = scope === 'g' ? state.globalTemplates : state.templates;
+  return list.find(t => Number(t.id) === Number(id)) || null;
+}
+function getSelectedTemplate() {
+  return resolveTemplateKey(state.selectedTemplateId) || getEffectiveTemplate();
+}
+function templateKey(t) {
+  const inPersonal = state.templates.some(x => x === t);
+  return (inPersonal ? 'p-' : 'g-') + t.id;
+}
+
+let toastTimer = null;
+function showToast(msg, type = 'success') {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.className = 'show' + (type === 'warn' ? ' warn' : type === 'error' ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 2800);
+}
+
+/* =========================================================
+   模版列表 / 编辑器（无预览）
+   ========================================================= */
+function renderTemplateList() {
+  const list = $('#templateList');
+  if (!list) return;
+  list.innerHTML = state.templates.map(t => `
+    <div class="tpl-item ${t.id === state.currentTemplateId ? 'active' : ''}" data-id="${t.id}">
+      <div class="tpl-main">
+        <span class="tpl-name">${esc(t.name)}</span>
+        <span class="tpl-meta">${t.width}mm · ${fieldGroups.reduce((n, g) => n + g.items.filter(([k]) => t.show[k]).length, 0)} 项字段</span>
+      </div>
+      ${t.isDefault ? '<span class="badge default">默认</span>' : ''}
+    </div>
+  `).join('');
+  $$('.tpl-item', list).forEach(item => {
+    item.addEventListener('click', () => {
+      state.currentTemplateId = Number(item.dataset.id);
+      renderTemplateList();
+      renderTemplateEditor();
+    });
+  });
+  const defName = $('#defaultTplName');
+  if (defName) defName.textContent = getPersonalDefault() ? getPersonalDefault().name : '未设置（用全局默认）';
+}
+
+function renderGlobalTemplates() {
+  const list = $('#globalTemplateList');
+  if (!list) return;
+  list.innerHTML = state.globalTemplates.map(t => `
+    <div class="global-tpl-item ${t.isDefault ? 'active' : ''}" data-id="${t.id}">
+      <input type="radio" name="globalDefaultTpl" value="${t.id}" ${t.isDefault ? 'checked' : ''}>
+      <span class="g-name">${esc(t.name)}</span>
+      <span class="g-meta">${t.width}mm · ${t.title}</span>
+      <span class="spacer"></span>
+      ${t.isDefault ? '<span class="badge default">全局默认</span>' : '<span class="g-meta">设为全局默认</span>'}
+    </div>
+  `).join('');
+  $$('input[name="globalDefaultTpl"]', list).forEach(radio => {
+    radio.addEventListener('change', () => {
+      state.globalTemplates.forEach(t => t.isDefault = t.id === Number(radio.value));
+      renderGlobalTemplates();
+      renderTemplateMenu();
+      showToast('全局默认模版已更新');
+    });
+  });
+  const def = $('#globalDefaultTplName');
+  if (def) def.textContent = getGlobalDefault().name;
+  const personalDef = $('#defaultTplName');
+  if (personalDef) personalDef.textContent = getPersonalDefault() ? getPersonalDefault().name : '未设置（用全局默认）';
+}
+
+function renderTemplateEditor() {
+  const editor = $('#templateEditor');
+  const t = getTemplate(state.currentTemplateId);
+  if (!editor || !t) return;
+
+  const groupsHtml = fieldGroups.map(g => `
+    <div class="vis-group">
+      <div class="vis-group-title">${g.title}</div>
+      <div class="chk-grid">
+        ${g.items.map(([key, label]) => `
+          <label class="chk"><input type="checkbox" data-show="${key}" ${t.show[key] ? 'checked' : ''}><span>${label}</span></label>
+        `).join('')}
+      </div>
+    </div>
+  `).join('');
+
+  editor.innerHTML = `
+    <div class="editor-head">
+      <div class="field">
+        <label>模版名称</label>
+        <input class="inp" id="tplName" value="${esc(t.name)}">
+      </div>
+      <div class="field">
+        <label>纸张宽度</label>
+        <select class="inp" id="tplWidth">
+          <option value="58" ${t.width === 58 ? 'selected' : ''}>58mm</option>
+          <option value="76" ${t.width === 76 ? 'selected' : ''}>76mm</option>
+          <option value="80" ${t.width === 80 ? 'selected' : ''}>80mm</option>
+        </select>
+      </div>
+    </div>
+    <div class="field" style="margin-bottom:10px">
+      <label>抬头标题</label>
+      <input class="inp" id="tplTitle" value="${esc(t.title)}">
+    </div>
+    <div class="vis-head"><span>显示字段</span><em>取消勾选后，小票对应行不打印</em></div>
+    <div class="vis-group">
+      <div class="vis-group-title">模版级</div>
+      <div class="chk-grid">
+        <label class="chk"><input type="checkbox" data-show="showTitle" ${t.show.showTitle ? 'checked' : ''}><span>抬头标题</span></label>
+        <label class="chk"><input type="checkbox" data-show="showHotline" ${t.show.showHotline ? 'checked' : ''}><span>客服热线</span></label>
+        <label class="chk"><input type="checkbox" data-show="showLogo" ${t.show.showLogo ? 'checked' : ''}><span>Logo</span></label>
+      </div>
+    </div>
+    ${groupsHtml}
+    <div class="field" style="margin-top:12px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <label style="margin:0">底部说明（自定义文案）</label>
+        <label class="chk"><input type="checkbox" id="tplFooterShow" ${t.show.showFooter ? 'checked' : ''}><span>打印底部说明</span></label>
+      </div>
+      <textarea class="inp" id="tplFooter" rows="4" placeholder="支持多行，换行即分段">${esc(t.footer || '')}</textarea>
+      <em>随本模版保存；更换模版即更换底部文案；关闭后整段不打印。建议 500 字以内。</em>
+      <div class="footer-count" id="tplFooterCount"></div>
+    </div>
+    <div class="receipt-schematic">
+      <h4>小票版式示意（静态说明，不参与打印预览）</h4>
+      <div class="rs-sub">仅示意结构，实际出纸由 C-Lodop 直接打印</div>
+      <div class="rs-paper">
+        <div class="rs-title" id="rsTitle">${esc(t.title || '君达集配客户联')}</div>
+        <div class="rs-meta"><span>2026-12-02 11:45:00</span><span>客服 4006065656</span></div>
+        <div class="rs-rows">单号 / 关联单号 / 目的地 / 运达网点 / 始发网点 / 发货人 / 收货人 / 收货地址 / 货物 / 包装 / 件数 / 重量 / 体积 / 送货方式 / 付款方式 / 代收款 / 到付合计 / 客户签字</div>
+        <div class="rs-footer" id="rsFooter"></div>
+      </div>
+    </div>
+    <div class="no-preview-tip">打印时直接发送到小票机，页面不预览。字段勾选与底部文案只控制打印输出，不影响已保存的历史小票。</div>
+    <div class="editor-actions">
+      <button class="btn primary" id="saveTpl">保存模版</button>
+      <button class="btn" id="setDefault">设为默认</button>
+      <button class="btn" id="copyTpl">复制</button>
+      <button class="btn danger" id="deleteTpl">删除</button>
+    </div>
+  `;
+
+  $('#tplName', editor).addEventListener('input', (e) => {
+    t.name = e.target.value;
+    const nameEl = $(`.tpl-item[data-id="${t.id}"] .tpl-name`);
+    if (nameEl) nameEl.textContent = t.name || '未命名模版';
+  });
+  $('#tplWidth', editor).addEventListener('change', (e) => {
+    t.width = Number(e.target.value);
+    renderTemplateList();
+  });
+  $('#tplTitle', editor).addEventListener('input', (e) => {
+    t.title = e.target.value;
+    const rs = $('#rsTitle', editor);
+    if (rs) rs.textContent = t.title || '君达集配客户联';
+  });
+
+  const updateFooterPreview = () => {
+    const raw = t.footer || '';
+    const lines = raw.split('\n').filter(x => x.trim() !== '');
+    const count = $('#tplFooterCount', editor);
+    if (count) count.textContent = `${lines.length} 段 · ${raw.length} 字${raw.length > 500 ? '（超出建议上限 500 字）' : ''}`;
+    const footer = $('#rsFooter', editor);
+    if (footer) {
+      const show = !!t.show.showFooter;
+      footer.className = 'rs-footer' + (show ? '' : ' off');
+      footer.textContent = show ? (raw || '（未填写底部说明）') : '底部说明已关闭，不打印';
+    }
+  };
+  updateFooterPreview();
+
+  $('#tplFooter', editor).addEventListener('input', (e) => { t.footer = e.target.value; updateFooterPreview(); });
+  $('#tplFooterShow', editor).addEventListener('change', (e) => { t.show.showFooter = e.target.checked; updateFooterPreview(); });
+  $$('input[data-show]', editor).forEach(cb => {
+    cb.addEventListener('change', () => { t.show[cb.dataset.show] = cb.checked; });
+  });
+  $('#saveTpl', editor).addEventListener('click', () => {
+    renderTemplateList();
+    showToast(`模版「${t.name}」已保存（原型演示）`);
+  });
+  $('#setDefault', editor).addEventListener('click', () => {
+    state.templates.forEach(x => x.isDefault = x.id === t.id);
+    renderTemplateList();
+    renderTemplateMenu();
+    showToast(`已将「${t.name}」设为我的默认模版`);
+  });
+  $('#copyTpl', editor).addEventListener('click', () => {
+    const id = Math.max(...state.templates.map(x => x.id)) + 1;
+    const copy = JSON.parse(JSON.stringify(t));
+    copy.id = id;
+    copy.name = `${t.name} 副本`;
+    copy.isDefault = false;
+    state.templates.push(copy);
+    state.currentTemplateId = id;
+    renderTemplateList();
+    renderTemplateEditor();
+    showToast('已复制模版，可继续调整字段显隐');
+  });
+  $('#deleteTpl', editor).addEventListener('click', () => {
+    if (t.isDefault) { showToast('默认模版不能删除，请先把其他模版设为默认', 'warn'); return; }
+    if (state.templates.length <= 1) { showToast('至少保留一套小票模版', 'warn'); return; }
+    state.templates = state.templates.filter(x => x.id !== t.id);
+    state.currentTemplateId = state.templates[0].id;
+    renderTemplateList();
+    renderTemplateEditor();
+    renderTemplateMenu();
+    showToast('模版已删除');
+  });
+}
+
+/* =========================================================
+   开单页：份数 / 模版下拉
+   ========================================================= */
+function renderTemplateMenu() {
+  const wrap = $('#templateMenuItems');
+  if (!wrap) return;
+  const eff = getEffectiveTemplate();
+  const source = getPersonalDefault() ? '我的默认' : '全局默认';
+  const defItem = `<div class="menu-item-row ${!state.selectedTemplateId ? 'active' : ''}" data-id="default">
+      <span class="check">${!state.selectedTemplateId ? '✓' : ''}</span>
+      <span>默认模版 <span class="muted" style="font-size:10px">（${source}：${esc(eff.name)}）</span></span>
+      <span class="meta">${eff.width}mm</span>
+    </div>`;
+  const groupTitle = (text) => `<div class="menu-item-row" style="cursor:default;color:#98a2b3;font-size:10px;padding-top:6px;padding-bottom:2px">${text}</div>`;
+  const row = (t, key, prefix) => `
+    <div class="menu-item-row ${state.selectedTemplateId === key ? 'active' : ''}" data-id="${key}">
+      <span class="check">${state.selectedTemplateId === key ? '✓' : ''}</span>
+      <span>${esc(t.name)}</span>
+      <span class="meta">${t.width}mm${t.isDefault ? ' · ' + prefix : ''}</span>
+    </div>`;
+  const personalRows = state.templates.map(t => row(t, 'p-' + t.id, '我的默认')).join('');
+  const globalRows = state.globalTemplates.map(t => row(t, 'g-' + t.id, '全局默认')).join('');
+  wrap.innerHTML = [
+    defItem,
+    groupTitle('我的模版'),
+    personalRows,
+    groupTitle('全局模版（只读）'),
+    globalRows
+  ].join('');
+  $$('.menu-item-row[data-id]', wrap).forEach(r => {
+    if (!r.dataset.id) return;
+    r.addEventListener('click', () => {
+      const key = r.dataset.id;
+      state.selectedTemplateId = key === 'default' ? null : key;
+      renderTemplateMenu();
+      syncSavePrintLabel();
+      closeTemplateMenu();
+    });
+  });
+}
+
+function syncSavePrintLabel() {
+  const el = $('#savePrintSub');
+  if (el) el.textContent = state.selectedTemplateId ? `· ${getSelectedTemplate().name}` : '';
+}
+
+function syncCopiesInputs() {
+  const label = $('#labelCopies');
+  const receipt = $('#receiptCopies');
+  if (label) { label.max = state.config.maxCopies; label.value = state.labelCopies; }
+  if (receipt) receipt.value = state.receiptCopies;
+  const tip = $('#labelCapTip');
+  if (tip) tip.textContent = `默认=件数，最多 ${state.config.maxCopies}`;
+}
+
+function closeTemplateMenu() { const menu = $('#templateMenu'); if (menu) menu.classList.remove('show'); }
+
+/* =========================================================
+   保存并打印结果弹窗（无预览）
+   ========================================================= */
+let resultTimers = [];
+let resultState = null;
+
+function clearResultTimers() { resultTimers.forEach(clearTimeout); resultTimers = []; }
+
+function newResultState(scenario) {
+  return {
+    scenario,
+    save: { status: 'pending', desc: '等待保存' },
+    label: { status: 'pending', desc: '等待保存成功后打印' },
+    receipt: { status: 'pending', desc: '等待保存成功后打印' },
+    overall: 'running',
+    message: '正在保存运单…'
+  };
+}
+
+function setStep(key, status, desc) {
+  resultState[key] = { status, desc };
+  renderResult();
+}
+
+function setOverall(overall, message) {
+  resultState.overall = overall;
+  resultState.message = message;
+  renderResult();
+}
+
+function currentScenario() {
+  const v = $('#demoScenario').value;
+  return v === 'noPrinter' ? 'noMachine' : v;
+}
+
+function openResultModal() {
+  clearResultTimers();
+  resultState = newResultState(currentScenario());
+  $('#resultModal').classList.add('show');
+  renderResult();
+  runSaveAndPrint();
+}
+
+function runSaveAndPrint() {
+  clearResultTimers();
+  resultState = newResultState(currentScenario());
+  renderResult();
+
+  resultTimers.push(setTimeout(() => {
+    if (resultState.scenario === 'saveFail') {
+      setStep('save', 'fail', '目的地线路未匹配，运单保存失败');
+      setStep('label', 'skipped', '保存失败，未发送打印');
+      setStep('receipt', 'skipped', '保存失败，未发送打印');
+      setOverall('fail', '保存失败，未发送任何打印任务');
+      return;
+    }
+    setStep('save', 'success', '运单 YD20261202000001 已保存');
+    if (resultState.scenario === 'noMachine') {
+      setStep('label', 'skipped', '未检测到打印机，未打印');
+      setStep('receipt', 'skipped', '未检测到打印机，未打印');
+      setOverall('noMachine', '运单已保存，但未检测到打印机，未发送打印任务');
+      return;
+    }
+    setStep('label', 'running', `正在提交标签打印：${state.labelCopies} 张 · ${state.printers.label}`);
+    setOverall('running', '运单保存成功，正在打印标签…');
+  }, 650));
+
+  resultTimers.push(setTimeout(() => {
+    if (resultState.scenario === 'saveFail' || resultState.scenario === 'noMachine') return;
+    setStep('label', 'success', `${state.labelCopies} 张已提交 · JOB-10241`);
+    setStep('receipt', 'running', `正在提交小票打印：${state.receiptCopies} 张 · ${state.printers.receipt}`);
+    setOverall('running', '标签已提交，正在打印小票…');
+  }, 1350));
+
+  resultTimers.push(setTimeout(() => {
+    if (resultState.scenario === 'saveFail' || resultState.scenario === 'noMachine') return;
+    if (resultState.scenario === 'partial') {
+      setStep('receipt', 'fail', '打印机脱机或缺纸，任务未完成');
+      setOverall('partial', '运单已保存，小票打印失败；标签已成功');
+    } else {
+      setStep('receipt', 'success', `${state.receiptCopies} 张已提交 · JOB-10242`);
+      setOverall('success', '保存并打印成功：标签和小票均已提交打印');
+    }
+  }, 2050));
+}
+
+function statusText(status) {
+  return ({ pending: '未执行', running: '进行中', success: '成功', fail: '失败', skipped: '未执行' })[status] || status;
+}
+function statusDot(status) {
+  return ({ pending: '—', running: '', success: '✓', fail: '✕', skipped: '—' })[status] || '';
+}
+
+function renderResult() {
+  if (!resultState) return;
+  const banner = $('#resultBanner');
+  const icon = $('#resultIcon');
+  const title = $('#resultTitle');
+  const desc = $('#resultDesc');
+  const map = {
+    running: { cls: 'running', icon: '…', title: resultState.message },
+    success: { cls: 'success', icon: '✓', title: '保存并打印成功' },
+    partial: { cls: 'partial', icon: '!', title: '运单已保存，部分打印失败' },
+    noMachine: { cls: 'partial', icon: '!', title: '运单已保存，未检测到打印机' },
+    fail: { cls: 'fail', icon: '✕', title: '保存失败，未发送打印任务' }
+  };
+  const m = map[resultState.overall] || map.running;
+  banner.className = 'result-banner ' + m.cls;
+  icon.textContent = m.icon;
+  title.textContent = m.title;
+  desc.textContent = resultState.message;
+
+  const stepDefs = [
+    ['save', '保存运单', '调用运单保存接口，成功后才允许打印'],
+    ['label', `打印标签 · ${state.labelCopies} 张`, `目标打印机：${state.printers.label}`],
+    ['receipt', `打印小票 · ${state.receiptCopies} 张`, `目标打印机：${state.printers.receipt} · 模版：${getSelectedTemplate().name}`]
+  ];
+  $('#stepList').innerHTML = stepDefs.map(([key, name, sub]) => {
+    const s = resultState[key];
+    return `<div class="step">
+      <div class="step-dot ${s.status}">${statusDot(s.status)}</div>
+      <div class="step-main">
+        <div class="step-title">${esc(name)}</div>
+        <div class="step-desc">${esc(s.desc || sub)}</div>
+      </div>
+      <div class="step-status ${s.status}">${statusText(s.status)}</div>
+    </div>`;
+  }).join('');
+
+  const detailRows = [
+    ['运单保存', '—', '—', resultState.save.status, resultState.save.desc],
+    ['标签打印', state.printers.label, `${state.labelCopies} 张`, resultState.label.status, resultState.label.desc],
+    ['小票打印', state.printers.receipt, `${state.receiptCopies} 张`, resultState.receipt.status, resultState.receipt.desc]
+  ];
+  $('#detailBody').innerHTML = detailRows.map(([name, printer, copies, st, desc]) => `
+    <tr>
+      <td>${esc(name)}</td>
+      <td>${esc(printer)}</td>
+      <td class="num">${esc(copies)}</td>
+      <td><span class="status-text ${st}">${statusText(st)}</span></td>
+      <td>${esc(desc)}</td>
+    </tr>
+  `).join('');
+
+  const foot = $('#rmFoot');
+  if (resultState.overall === 'noMachine') {
+    foot.innerHTML = '<button class="btn" id="rmCloseNM">关闭</button><button class="btn primary" id="rmGoSetting">去设置打印机</button>';
+    $('#rmCloseNM').onclick = closeResultModal;
+    $('#rmGoSetting').onclick = () => { closeResultModal(); showPage('setting'); };
+  } else if (resultState.overall === 'fail') {
+    foot.innerHTML = '<button class="btn" id="rmBack">返回修改</button><button class="btn primary" id="rmRetrySave">重试保存</button>';
+    $('#rmBack').onclick = closeResultModal;
+    $('#rmRetrySave').onclick = () => { runSaveAndPrint(); };
+  } else if (resultState.overall === 'partial') {
+    foot.innerHTML = '<button class="btn" id="rmClose2">关闭</button><button class="btn" id="rmRetryFailed">重试失败项</button><button class="btn primary" id="rmDone2">完成并继续开单</button>';
+    $('#rmClose2').onclick = closeResultModal;
+    $('#rmRetryFailed').onclick = retryFailed;
+    $('#rmDone2').onclick = finishAndContinue;
+  } else if (resultState.overall === 'success') {
+    foot.innerHTML = '<button class="btn" id="rmClose3">关闭</button><button class="btn primary" id="rmDone3">完成并继续开单</button>';
+    $('#rmClose3').onclick = closeResultModal;
+    $('#rmDone3').onclick = finishAndContinue;
+  } else {
+    foot.innerHTML = '<button class="btn ghost" disabled>打印中…</button>';
+  }
+}
+
+function retryFailed() {
+  if (!resultState) return;
+  setStep('receipt', 'running', '正在重试小票打印…');
+  setOverall('running', '正在重试失败项：小票打印…');
+  resultTimers.push(setTimeout(() => {
+    setStep('receipt', 'success', `${state.receiptCopies} 张已提交 · JOB-10243`);
+    setOverall('success', '重试成功：小票已重新提交打印');
+    showToast('小票重试成功');
+  }, 900));
+}
+
+function finishAndContinue() {
+  closeResultModal();
+  showToast('保存并打印完成，表单已重置，可继续开单（原型演示）');
+}
+
+function closeResultModal() {
+  clearResultTimers();
+  $('#resultModal').classList.remove('show');
+}
+
+/* =========================================================
+   页面切换与事件
+   ========================================================= */
+function showPage(page) {
+  state.page = page;
+  $('#page-config').hidden = page !== 'config';
+  $('#page-create').hidden = page !== 'create';
+  $('#page-setting').hidden = page !== 'setting';
+  $('#page-waybill').hidden = page !== 'waybill';
+  $$('.proto-nav button[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === page));
+  $$('.menu-item[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === page));
+  const meta = {
+    setting: ['系统管理', '打印机设置'],
+    config: ['系统管理', '系统配置'],
+    create: ['运营管理', '开单揽收'],
+    waybill: ['运营管理', '运单管理']
+  }[page] || ['首页', '首页'];
+  const crumb = $('#breadcrumb');
+  if (crumb) crumb.innerHTML = `<span>${meta[0]}</span><span>/</span><b>${meta[1]}</b>`;
+  const tags = $$('.crumb-tag');
+  if (tags.length > 1) tags[1].innerHTML = meta[1] + ' <span class="x">×</span>';
+  closeTemplateMenu();
+}
+
+/* =========================================================
+   打印机检测状态（机器识别全部后端自动，页面只给最简提示）
+   ========================================================= */
+function syncPrinterDetectHint() {
+  const detected = state.machine.configured;
+  const missing = [state.printers.label, state.printers.receipt].filter(p => p && !state.printers.available.includes(p));
+  const dot = $('#printerDot');
+  const conn = $('#printerConnText');
+  const hint = $('#printerDetectHint');
+  if (dot) dot.className = 'dot ' + (detected ? 'ok' : 'warn');
+  if (conn) conn.textContent = detected ? `已连接 · 检测到 ${state.printers.available.length} 台打印机` : '未检测到打印机';
+  if (hint) {
+    hint.hidden = detected && missing.length === 0;
+    if (!detected) hint.textContent = '未检测到打印机，请确认打印插件已启动。';
+    else if (missing.length) hint.textContent = `已绑定的打印机不在本机：${missing.join('、')}，请重新选择。`;
+  }
+}
+
+/* =========================================================
+   运单管理：批量补打
+   ========================================================= */
+let reprintCtx = null;
+
+function renderWaybills() {
+  const body = $('#wbBody');
+  if (!body) return;
+  body.innerHTML = state.waybills.map(w => `
+    <tr>
+      <td><input type="checkbox" data-wb="${w.id}" ${state.selectedWaybills.has(w.id) ? 'checked' : ''}></td>
+      <td>${esc(w.no)}</td>
+      <td>${esc(w.dest)}</td>
+      <td class="num">${w.qty}</td>
+      <td>${esc(w.status)}</td>
+      <td class="num">${esc(w.time)}</td>
+    </tr>
+  `).join('');
+  $$('input[data-wb]', body).forEach(cb => {
+    cb.addEventListener('change', () => {
+      const id = Number(cb.dataset.wb);
+      if (cb.checked) state.selectedWaybills.add(id); else state.selectedWaybills.delete(id);
+      syncWaybillSelection();
+    });
+  });
+  syncWaybillSelection();
+}
+
+function syncWaybillSelection() {
+  const n = state.selectedWaybills.size;
+  const count = $('#wbSelectedCount'); if (count) count.textContent = n;
+  const labelBtn = $('#reprintLabelBtn'); if (labelBtn) labelBtn.disabled = n === 0;
+  const receiptBtn = $('#reprintReceiptBtn'); if (receiptBtn) receiptBtn.disabled = n === 0;
+  const checkAll = $('#wbCheckAll');
+  if (checkAll) checkAll.checked = n > 0 && n === state.waybills.length;
+}
+
+function selectedWaybillList() {
+  return state.waybills.filter(w => state.selectedWaybills.has(w.id));
+}
+
+function openReprint(type) {
+  const items = selectedWaybillList();
+  if (items.length === 0) { showToast('请先勾选运单', 'warn'); return; }
+  if (!state.machine.configured) {
+    showToast('未检测到打印机，请确认打印插件已启动。', 'warn');
+    return;
+  }
+  reprintCtx = {
+    type,
+    items: items.map(w => ({ ...w, status: 'pending', desc: '' })),
+    labelCopies: 1,
+    receiptCopies: 1,
+    templateKey: state.selectedTemplateId || 'default',
+    running: false
+  };
+  $('#rpTitle').textContent = type === 'LABEL' ? '补打标签' : '补打小票';
+  $('#rpSub').textContent = `已选 ${items.length} 票 · 补打不改变运单状态`;
+  $('#rpConfig').hidden = false;
+  $('#rpResult').hidden = true;
+  renderReprintForm();
+  $('#rpFoot').innerHTML = '<button class="btn" id="rpCancel">取消</button><button class="btn primary" id="rpStart">开始补打</button>';
+  $('#rpCancel').onclick = closeReprint;
+  $('#rpStart').onclick = startReprint;
+  $('#reprintModal').classList.add('show');
+}
+
+function calcReprintCopies(item) {
+  if (reprintCtx.type === 'RECEIPT') return clamp(reprintCtx.receiptCopies, 1, 20);
+  return clamp(reprintCtx.labelCopies, 1, state.config.maxCopies);
+}
+
+function renderReprintForm() {
+  const form = $('#rpForm');
+  const c = reprintCtx;
+  if (c.type === 'LABEL') {
+    form.innerHTML = `
+      <div class="field" style="max-width:220px">
+        <label>每票份数</label>
+        <div class="unit-input"><input id="rpLabelCopies" type="number" value="${c.labelCopies}" min="1" max="${state.config.maxCopies}"><span>张</span></div>
+        <em>手动输入，1–${state.config.maxCopies} 张；不与运单件数联动。</em>
+      </div>
+      <div class="machine-hint">打印机：${esc(state.printers.label)} · 标签编号将追加份数序号，如 YD...001-1、YD...001-2。</div>
+    `;
+    $('#rpLabelCopies').addEventListener('input', (e) => {
+      c.labelCopies = clamp(e.target.value, 1, state.config.maxCopies);
+      e.target.value = c.labelCopies;
+      updateReprintEstimate();
+    });
+  } else {
+    const eff = getEffectiveTemplate();
+    const personalOptions = state.templates.map(t => `<option value="p-${t.id}" ${c.templateKey === 'p-' + t.id ? 'selected' : ''}>我的 · ${esc(t.name)}${t.isDefault ? '（我的默认）' : ''}</option>`).join('');
+    const globalOptions = state.globalTemplates.map(t => `<option value="g-${t.id}" ${c.templateKey === 'g-' + t.id ? 'selected' : ''}>全局 · ${esc(t.name)}${t.isDefault ? '（全局默认）' : ''}</option>`).join('');
+    const defaultLabel = getPersonalDefault() ? `默认（我的：${getPersonalDefault().name}）` : `默认（全局：${getGlobalDefault().name}）`;
+    form.innerHTML = `
+      <div class="field" style="max-width:220px">
+        <label>每票份数</label>
+        <div class="unit-input"><input id="rpReceiptCopies" type="number" value="${c.receiptCopies}" min="1" max="20"><span>张</span></div>
+      </div>
+      <div class="field">
+        <label>小票模版</label>
+        <select class="inp" id="rpTemplate">
+          <option value="default" ${c.templateKey === 'default' ? 'selected' : ''}>${esc(defaultLabel)}</option>
+          ${personalOptions}
+          ${globalOptions}
+        </select>
+        <em>默认取个人默认；无个人默认用全局默认。切换模版即切换底部文案。</em>
+      </div>
+      <div class="machine-hint">打印机：${esc(state.printers.receipt)} · 当前生效默认：${esc(eff.name)}</div>
+    `;
+    $('#rpReceiptCopies').addEventListener('input', (e) => {
+      c.receiptCopies = clamp(e.target.value, 1, 20); e.target.value = c.receiptCopies; updateReprintEstimate();
+    });
+    $('#rpTemplate').addEventListener('change', (e) => { c.templateKey = e.target.value; updateReprintEstimate(); });
+  }
+  updateReprintEstimate();
+}
+
+function updateReprintEstimate() {
+  const c = reprintCtx;
+  if (!c) return;
+  const copies = calcReprintCopies(c.items[0] || {});
+  const total = c.items.reduce((n, it) => n + calcReprintCopies(it), 0);
+  if (c.type === 'LABEL') {
+    const first = c.items[0];
+    const codes = copies <= 3
+      ? Array.from({ length: copies }, (_, i) => `${first.no}-${i + 1}`).join('、')
+      : `${first.no}-1 … ${first.no}-${copies}`;
+    $('#rpEstimate').innerHTML = `预估：${c.items.length} 票 × ${copies} 张 = <b>${total} 张</b><br>编号示例：${esc(codes)}（不补零）`;
+  } else {
+    $('#rpEstimate').innerHTML = `预估：${c.items.length} 票 × ${copies} 张 = <b>${total} 张</b><br>小票运单号不加后缀。`;
+  }
+}
+
+function startReprint() {
+  const c = reprintCtx;
+  if (!c || c.running) return;
+  c.running = true;
+  c.batchNo = 'B' + Date.now().toString().slice(-8);
+  c.items.forEach(it => { it.copies = calcReprintCopies(it); it.status = 'running'; it.desc = '提交中…'; });
+  $('#rpConfig').hidden = true;
+  $('#rpResult').hidden = false;
+  $('#rpBanner').className = 'result-banner running';
+  $('#rpIcon').textContent = '…';
+  $('#rpResultTitle').textContent = '正在补打…';
+  $('#rpResultDesc').textContent = `批次 ${c.batchNo} · 补打不重新保存运单`;
+  $('#rpFoot').innerHTML = '<button class="btn ghost" disabled>打印中…</button>';
+  renderReprintResult();
+
+  setTimeout(() => {
+    const partialDemo = $('#demoScenario').value === 'partial';
+    c.items.forEach((it, idx) => {
+      if (partialDemo && idx === c.items.length - 1) {
+        it.status = 'fail'; it.desc = '打印机脱机或缺纸，任务未完成';
+      } else {
+        it.status = 'success'; it.desc = `已提交 · JOB-${20400 + idx}`;
+      }
+    });
+    c.running = false;
+    const failed = c.items.filter(x => x.status === 'fail').length;
+    const success = c.items.length - failed;
+    const total = c.items.reduce((n, it) => n + it.copies, 0);
+    if (failed === 0) {
+      $('#rpBanner').className = 'result-banner success';
+      $('#rpIcon').textContent = '✓';
+      $('#rpResultTitle').textContent = '批量补打完成';
+      $('#rpResultDesc').textContent = `成功 ${success} 票 / 共 ${total} 张 · 批次 ${c.batchNo}`;
+      $('#rpFoot').innerHTML = '<button class="btn" id="rpResultClose">关闭</button>';
+      $('#rpResultClose').onclick = closeReprint;
+    } else {
+      $('#rpBanner').className = 'result-banner partial';
+      $('#rpIcon').textContent = '!';
+      $('#rpResultTitle').textContent = '部分补打失败';
+      $('#rpResultDesc').textContent = `成功 ${success} 票 / 失败 ${failed} 票 · 批次 ${c.batchNo}`;
+      $('#rpFoot').innerHTML = '<button class="btn" id="rpResultClose2">关闭</button><button class="btn primary" id="rpRetry">重试失败项</button>';
+      $('#rpResultClose2').onclick = closeReprint;
+      $('#rpRetry').onclick = retryReprintFailed;
+    }
+    renderReprintResult();
+  }, 1000);
+}
+
+function renderReprintResult() {
+  const c = reprintCtx;
+  if (!c) return;
+  const typeName = c.type === 'LABEL' ? '标签' : '小票';
+  const printer = c.type === 'LABEL' ? state.printers.label : state.printers.receipt;
+  $('#rpResultBody').innerHTML = c.items.map(it => {
+    const copies = it.copies || calcReprintCopies(it);
+    const noText = c.type === 'LABEL'
+      ? (copies > 1 ? `${it.no}-1 ~ -${copies}` : `${it.no}-1`)
+      : it.no;
+    return `
+    <tr>
+      <td>${esc(noText)}</td>
+      <td>${typeName}</td>
+      <td>${esc(printer)}</td>
+      <td class="num">${copies}</td>
+      <td><span class="status-text ${it.status}">${statusText(it.status)}</span></td>
+      <td>${esc(it.desc || '')}</td>
+    </tr>`;
+  }).join('');
+}
+
+function retryReprintFailed() {
+  const c = reprintCtx;
+  if (!c || c.running) return;
+  const failed = c.items.filter(x => x.status === 'fail');
+  if (failed.length === 0) return;
+  c.running = true;
+  c.batchNo = 'B' + Date.now().toString().slice(-8);
+  failed.forEach(it => { it.status = 'running'; it.desc = '重试中…'; });
+  $('#rpBanner').className = 'result-banner running';
+  $('#rpIcon').textContent = '…';
+  $('#rpResultTitle').textContent = '正在重试失败项…';
+  $('#rpResultDesc').textContent = `新批次 ${c.batchNo} · 仅重打失败票`;
+  $('#rpFoot').innerHTML = '<button class="btn ghost" disabled>重试中…</button>';
+  renderReprintResult();
+  setTimeout(() => {
+    failed.forEach((it, idx) => { it.status = 'success'; it.desc = `重试成功 · JOB-${20500 + idx}`; });
+    c.running = false;
+    const total = c.items.reduce((n, it) => n + it.copies, 0);
+    $('#rpBanner').className = 'result-banner success';
+    $('#rpIcon').textContent = '✓';
+    $('#rpResultTitle').textContent = '重试完成';
+    $('#rpResultDesc').textContent = `全部成功 / 共 ${total} 张 · 批次 ${c.batchNo}`;
+    $('#rpFoot').innerHTML = '<button class="btn" id="rpResultClose3">关闭</button>';
+    $('#rpResultClose3').onclick = closeReprint;
+    renderReprintResult();
+  }, 800);
+}
+
+function closeReprint() {
+  $('#reprintModal').classList.remove('show');
+  reprintCtx = null;
+}
+
+function testPrint(kind) {
+  const target = kind === 'label' ? state.printers.label : kind === 'receipt' ? state.printers.receipt : state.printers.manifest;
+  const name = kind === 'label' ? '标签' : kind === 'receipt' ? '小票' : '清单';
+  const el = $('#testResult');
+  el.className = 'test-result';
+  el.innerHTML = `最近一次测试：<b>${name} · ${esc(target)} · 已提交打印</b>`;
+  showToast(`${name}测试页已提交到 ${target}（C-Lodop 直接打印，无预览）`);
+}
+
+function bindEvents() {
+  $$('.proto-nav button[data-page]').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
+  $$('.menu-item[data-page]').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
+
+  $$('.config-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      $$('.config-tab').forEach(x => x.classList.toggle('active', x === tab));
+      const isPrint = tab.dataset.tab === 'print';
+      $('#printPanel').hidden = !isPrint;
+      $('#basicPanel').hidden = isPrint;
+    });
+  });
+
+  $('#saveAll')?.addEventListener('click', () => showToast('全部配置已保存（原型演示）'));
+  $('#savePrinters')?.addEventListener('click', () => {
+    state.printers.label = $('#printerLabel').value;
+    state.printers.receipt = $('#printerReceipt').value;
+    state.printers.manifest = $('#printerManifest').value;
+    state.machine.configured = true;
+    syncPrinterDetectHint();
+    showToast(`打印机已保存：${state.printers.label} / ${state.printers.receipt}`);
+  });
+  $('#testPrintAll')?.addEventListener('click', () => testPrint('label'));
+
+  $('#redetectPrinter')?.addEventListener('click', () => {
+    state.machine.configured = true;
+    syncPrinterDetectHint();
+    showToast(`已重新检测：${state.printers.available.length} 台打印机`);
+  });
+  $('#demoScenario')?.addEventListener('change', (e) => {
+    state.machine.configured = e.target.value !== 'noPrinter';
+    syncPrinterDetectHint();
+  });
+
+  ['labelW','labelH','maxCopies','companyName','hotline'].forEach(id => {
+    const el = $('#' + id);
+    if (!el) return;
+    el.addEventListener('input', () => {
+      if (id === 'companyName') state.config.company = el.value;
+      else if (id === 'hotline') state.config.hotline = el.value;
+      else if (id === 'maxCopies') {
+        state.config.maxCopies = clamp(el.value, 1, 200);
+        state.labelCopies = clamp(state.labelCopies, 1, state.config.maxCopies);
+        syncCopiesInputs();
+      } else if (id === 'labelW') state.config.labelW = clamp(el.value, 40, 150);
+      else if (id === 'labelH') state.config.labelH = clamp(el.value, 40, 200);
+    });
+  });
+  $$('input[name="orientation"]').forEach(r => r.addEventListener('change', () => {
+    state.config.orientation = r.value;
+    showToast(`标签方向已切换为${r.value === 'portrait' ? '竖向' : '横向'}（原型演示）`);
+  }));
+  $('#logoBtn')?.addEventListener('click', () => $('#logoFile').click());
+  $('#logoFile')?.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    $('#logoName').textContent = file.name;
+    showToast('Logo 已更新（原型仅本地记录，不上传）');
+  });
+
+  $('#addTemplate')?.addEventListener('click', () => {
+    const id = Math.max(...state.templates.map(x => x.id)) + 1;
+    state.templates.push({ id, name: `新模版 ${id}`, width: 80, title: '君达集配客户联', isDefault: false, footer: DEFAULT_FOOTER, show: baseShow() });
+    state.currentTemplateId = id;
+    renderTemplateList();
+    renderTemplateEditor();
+    showToast('已新增模版，可修改名称与显示字段');
+  });
+
+  $('#copyGlobalTemplate')?.addEventListener('click', () => {
+    const src = getGlobalDefault();
+    const id = Math.max(...state.templates.map(x => x.id)) + 1;
+    const copy = JSON.parse(JSON.stringify(src));
+    copy.id = id;
+    copy.name = `${src.name}（我的副本）`;
+    copy.isDefault = false;
+    state.templates.push(copy);
+    state.currentTemplateId = id;
+    renderTemplateList();
+    renderTemplateEditor();
+    showToast(`已从全局模版复制「${src.name}」为个人模版，可继续修改`);
+  });
+
+  $('#goodsQty')?.addEventListener('input', (e) => {
+    state.quantity = clamp(e.target.value, 1, 9999);
+    if (!state.labelCopiesTouched) {
+      state.labelCopies = Math.min(state.quantity, state.config.maxCopies);
+      syncCopiesInputs();
+    }
+  });
+  $('#labelCopies')?.addEventListener('input', (e) => {
+    state.labelCopiesTouched = true;
+    state.labelCopies = clamp(e.target.value, 1, state.config.maxCopies);
+    e.target.value = state.labelCopies;
+  });
+  $('#labelCopies')?.addEventListener('blur', (e) => {
+    state.labelCopies = clamp(e.target.value, 1, state.config.maxCopies);
+    e.target.value = state.labelCopies;
+  });
+  $('#receiptCopies')?.addEventListener('input', (e) => {
+    state.receiptCopies = clamp(e.target.value, 1, 20);
+    e.target.value = state.receiptCopies;
+  });
+
+  $('#templateMenuBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    $('#templateMenu').classList.toggle('show');
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.split-btn')) closeTemplateMenu(); });
+
+  $('#savePrintBtn')?.addEventListener('click', openResultModal);
+  $('#saveBtn')?.addEventListener('click', () => showToast('运单已保存（原型演示）'));
+  $('#resetBtn')?.addEventListener('click', () => {
+    state.labelCopiesTouched = false;
+    state.quantity = 2;
+    state.labelCopies = Math.min(state.quantity, state.config.maxCopies);
+    state.receiptCopies = 1;
+    state.selectedTemplateId = null;
+    const qty = $('#goodsQty');
+    if (qty) qty.value = 2;
+    syncCopiesInputs();
+    renderTemplateMenu();
+    syncSavePrintLabel();
+    showToast('表单已重置');
+  });
+
+  $('#rmClose')?.addEventListener('click', closeResultModal);
+  $('#resultModal')?.addEventListener('click', (e) => { if (e.target === $('#resultModal')) closeResultModal(); });
+
+  // 运单管理批量补打
+  $('#reprintLabelBtn')?.addEventListener('click', () => openReprint('LABEL'));
+  $('#reprintReceiptBtn')?.addEventListener('click', () => openReprint('RECEIPT'));
+  $('#wbCheckAll')?.addEventListener('change', (e) => {
+    state.selectedWaybills.clear();
+    if (e.target.checked) state.waybills.forEach(w => state.selectedWaybills.add(w.id));
+    renderWaybills();
+  });
+  $('#rpClose')?.addEventListener('click', closeReprint);
+  $('#reprintModal')?.addEventListener('click', (e) => { if (e.target === $('#reprintModal')) closeReprint(); });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { closeResultModal(); closeTemplateMenu(); closeReprint(); }
+  });
+}
+
+function init() {
+  bindEvents();
+  syncPrinterDetectHint();
+  renderGlobalTemplates();
+  renderTemplateList();
+  renderTemplateEditor();
+  renderTemplateMenu();
+  syncSavePrintLabel();
+  syncCopiesInputs();
+  renderWaybills();
+  showPage('setting');
+}
+
+init();
+</script>
+</body>
+</html>

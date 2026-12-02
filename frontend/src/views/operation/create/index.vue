@@ -502,8 +502,9 @@
       <span class="bottom-tip">运费合计=运费+送货费+提货费+其他费+回单费+制单费+保费；支付分摊对象为运费合计，不含声明价值</span>
       <div class="bottom-actions">
         <el-button @click="resetForm">重置</el-button>
-        <el-button :loading="saving" @click="save(false)">保存</el-button>
-        <el-button type="primary" :loading="saving" @click="save(true)">保存并继续开单</el-button>
+        <el-button :loading="saving" @click="save()">保存</el-button>
+        <el-button :loading="saving" @click="save()">保存并继续开单</el-button>
+        <el-button type="primary" :loading="saving" @click="save(true)">保存并打印</el-button>
       </div>
     </div>
   </div>
@@ -522,6 +523,8 @@ import {
   matchCustomer
 } from '@/api/operation'
 import { getRegionChildren } from '@/api/system/region'
+import { getMachineConfig, getPrintTask } from '@/api/print'
+import { computeFingerprint, listPrinters, loadLodop, lodopVersion, printLabel, printReceipt } from '@/utils/lodop'
 import type { RegionNode } from '@/types/region'
 import type { PreOrder, RouteCandidate, WaybillSavePayload } from '@/types/operation'
 
@@ -1131,7 +1134,7 @@ function buildPayload(): WaybillSavePayload {
   }
 }
 
-async function save(continueNext: boolean) {
+async function save(printAfter = false) {
   submitted.value = true
   errorList.value = collectErrors()
   if (errorList.value.length) {
@@ -1142,13 +1145,54 @@ async function save(continueNext: boolean) {
   try {
     const result = await createWaybill(buildPayload())
     ElMessage.success(`运单 ${result.waybillNo} 已生成`)
-    if (continueNext) {
-      resetForm()
-    } else {
-      resetForm()
+    if (printAfter) {
+      await printWaybill(result.id, result.waybillNo)
     }
+    resetForm()
   } finally {
     saving.value = false
+  }
+}
+
+/** 保存成功后才会走到这里；未检测到打印机只提示，不影响已保存运单。 */
+async function printWaybill(waybillId: number, waybillNo: string) {
+  let lodop
+  try {
+    lodop = await loadLodop()
+  } catch {
+    ElMessage.warning('运单已保存，但未检测到打印机，未发送打印任务')
+    return
+  }
+  try {
+    const printers = listPrinters(lodop)
+    const fingerprint = await computeFingerprint(printers, lodopVersion(lodop))
+    const machine = await getMachineConfig({ printers, fingerprint, lodopVersion: lodopVersion(lodop) })
+    if (!machine.detected || !machine.labelPrinter) {
+      ElMessage.warning('运单已保存，但未检测到打印机，未发送打印任务')
+      return
+    }
+    const quantity = form.goodsList.reduce((sum, row) => sum + Number(row.quantity ?? 0), 0)
+    const task = await getPrintTask(waybillId, { labelCopies: Math.max(1, quantity), receiptCopies: 1 })
+    const failures: string[] = []
+    try {
+      printLabel(lodop, task, machine.labelPrinter)
+    } catch {
+      failures.push('标签')
+    }
+    if (machine.receiptPrinter) {
+      try {
+        printReceipt(lodop, task, machine.receiptPrinter)
+      } catch {
+        failures.push('小票')
+      }
+    }
+    if (failures.length) {
+      ElMessage.warning(`运单 ${waybillNo} 已保存，${failures.join('/')}打印失败，可到运单管理补打`)
+    } else {
+      ElMessage.success(`运单 ${waybillNo} 已保存并发送打印`)
+    }
+  } catch {
+    ElMessage.warning('运单已保存，但打印数据获取失败，未发送打印任务')
   }
 }
 

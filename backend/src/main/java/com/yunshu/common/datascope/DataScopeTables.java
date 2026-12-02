@@ -41,6 +41,10 @@ public final class DataScopeTables {
             "sys_vehicle_scope_dept",
             "sys_vehicle_file",
             "biz_export_task",
+            "sys_print_config",
+            "sys_print_template",
+            "sys_print_machine_config",
+            "sys_print_reprint_log",
             "flyway_schema_history"
     );
 
