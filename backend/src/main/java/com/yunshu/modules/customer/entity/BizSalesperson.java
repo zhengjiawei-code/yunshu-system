@@ -1,6 +1,6 @@
-package com.yunshu.modules.operation.entity;
+package com.yunshu.modules.customer.entity;
 
-import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -10,34 +10,30 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/** 简易客户表，对应 biz_customer；开单只读匹配，不在开单页新建 */
+/** 业务员主数据，对应 biz_salesperson */
 @Data
-@TableName("biz_customer")
-public class BizCustomer {
+@TableName("biz_salesperson")
+public class BizSalesperson {
 
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    private String customerName;
+    private String salespersonName;
 
-    private String contactPhone;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String phone;
 
-    private String address;
-
-    /** 1=启用 0=停用 */
-    private Integer status;
-
-    private String remark;
-
-    @TableField(fill = FieldFill.INSERT)
     private Long deptId;
 
-    @TableField(fill = FieldFill.INSERT)
+    private Integer status;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String remark;
+
     private Long createBy;
 
     private LocalDateTime createTime;
 
-    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long updateBy;
 
     private LocalDateTime updateTime;

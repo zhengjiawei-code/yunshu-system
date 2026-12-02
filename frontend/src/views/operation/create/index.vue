@@ -67,7 +67,14 @@
         <div class="grid four">
           <label class="field"><span class="lbl">运单号</span><el-input model-value="保存后自动生成" disabled /></label>
           <label class="field"><span class="lbl">关联单号</span><el-input v-model="form.relatedNo" placeholder="客户/上游单据号" /></label>
-          <label class="field"><span class="lbl">业务员</span><el-input v-model="form.salesName" placeholder="选填" /></label>
+          <label class="field"><span class="lbl">业务员</span>
+            <el-input
+              v-model="form.salesName"
+              :disabled="salespersonLocked"
+              :placeholder="salespersonLocked ? '已按客户+线路自动带出' : '选填'"
+            />
+            <span v-if="salespersonLocked" class="inline-hint">自动带出，不可修改</span>
+          </label>
           <div class="field"><span class="lbl">业务类型</span>
             <el-radio-group v-model="form.bizType" class="seg">
               <el-radio-button :value="1">整车</el-radio-button>
@@ -205,15 +212,59 @@
               <el-input v-model="form.senderCompany" placeholder="选填" />
             </label>
             <label class="field"><span class="lbl"><i class="star">*</i>发货人</span>
-              <el-input v-model="form.senderName" :class="{ 'is-empty': !form.senderName }" @input="onSenderInput" />
+              <el-input v-model="form.senderName" :class="{ 'is-empty': !form.senderName }" @input="onSenderNameInput" />
             </label>
             <label class="field"><span class="lbl"><i class="star">*</i>发货电话</span>
-              <el-input v-model="form.senderPhone" :class="{ 'is-empty': !form.senderPhone }" @input="onSenderInput" />
+              <el-input v-model="form.senderPhone" :class="{ 'is-empty': !form.senderPhone }" @input="onSenderPhoneInput" />
             </label>
             <label class="field span2"><span class="lbl">客户名称</span>
-              <div class="readonly-box">
-                <template v-if="customerMatched"><span class="matched">{{ customerName }}</span><span class="matched-tag">已匹配</span></template>
-                <span v-else class="muted">—</span>
+              <el-select
+                v-if="customerCandidates.length > 1 && !selectedCustomerId"
+                v-model="selectedCustomerId"
+                class="customer-select"
+                placeholder="匹配到多个客户，请按电话选择"
+                @change="onCustomerSelected"
+              >
+                <el-option
+                  v-for="item in customerCandidates"
+                  :key="item.id"
+                  :value="item.id"
+                  :label="customerOptionLabel(item)"
+                />
+              </el-select>
+              <div v-else-if="selectedCustomerId" class="readonly-box">
+                <el-input v-model="customerName" class="customer-name-input" maxlength="100" />
+                <span class="matched-tag">已匹配</span>
+                <el-button
+                  v-if="customerCandidates.length > 1"
+                  link
+                  type="primary"
+                  @click="clearCustomerSelection"
+                >重选</el-button>
+              </div>
+              <div v-else class="readonly-box">
+                <span v-if="customerCandidates.length === 0 && (form.senderName || form.senderPhone)" class="muted">
+                  未匹配，保存运单后自动建档
+                </span>
+                <span v-else class="muted">输入发货人或发货电话后自动匹配</span>
+              </div>
+              <div v-if="phoneChanged" class="customer-warn">
+                发货电话已变更，将按新电话新建客户，不覆盖原客户档案
+              </div>
+              <div v-else-if="selectedCustomer && customerName !== selectedCustomer.customerName" class="customer-warn">
+                仅本单修改客户名称，不影响客户档案
+              </div>
+              <div v-if="selectedCustomer" class="customer-extra">
+                <span>{{ selectedCustomer.customerCode }}</span>
+                <span>{{ selectedCustomer.contactPhone }}</span>
+                <span>
+                  授信：{{ selectedCustomer.creditUnlimited ? '不限' : moneyText(selectedCustomer.creditLimit) }}
+                  <template v-if="!selectedCustomer.creditUnlimited">（已用 {{ moneyText(selectedCustomer.creditUsed) }}）</template>
+                </span>
+                <el-tag :type="selectedCustomer.monthlyAllowed ? 'success' : 'info'" size="small">
+                  {{ selectedCustomer.monthlyAllowed ? '允许月结' : '不月结' }}
+                </el-tag>
+                <el-tag v-if="selectedCustomer.signed" type="success" size="small">已签约</el-tag>
               </div>
             </label>
             <label class="field span2"><span class="lbl">发货地址</span>
@@ -522,11 +573,12 @@ import {
   getRouteCandidates,
   matchCustomer
 } from '@/api/operation'
+import { resolveCustomerSalesperson } from '@/api/customer'
 import { getRegionChildren } from '@/api/system/region'
 import { getMachineConfig, getPrintTask } from '@/api/print'
 import { computeFingerprint, listPrinters, loadLodop, lodopVersion, printLabel, printReceipt } from '@/utils/lodop'
 import type { RegionNode } from '@/types/region'
-import type { PreOrder, RouteCandidate, WaybillSavePayload } from '@/types/operation'
+import type { CustomerMatchItem, PreOrder, RouteCandidate, WaybillSavePayload } from '@/types/operation'
 
 interface GoodsRow {
   goodsName: string
@@ -893,31 +945,123 @@ function updateRegionHint() {
 watch(() => form.receiverAddress, updateRegionHint)
 
 /* ---------- 客户匹配 ---------- */
+const customerCandidates = ref<CustomerMatchItem[]>([])
+const selectedCustomerId = ref<number>()
 const customerName = ref('')
 const customerMatched = ref(false)
+const salespersonLocked = ref(false)
+const phoneChanged = ref(false)
 let customerTimer: number | undefined
 
-function onSenderInput() {
+const selectedCustomer = computed(() =>
+  customerCandidates.value.find((item) => item.id === selectedCustomerId.value)
+)
+
+function customerOptionLabel(item: CustomerMatchItem) {
+  const suffix = item.contactPhone ? `（尾号${item.contactPhone.slice(-4)}）` : ''
+  return `${item.customerName}${suffix}${item.customerCode ? ' · ' + item.customerCode : ''}`
+}
+
+function moneyText(value?: number) {
+  return Number(value || 0).toFixed(2)
+}
+
+function scheduleCustomerMatch() {
   if (customerTimer) window.clearTimeout(customerTimer)
   customerTimer = window.setTimeout(runCustomerMatch, 250)
 }
 
+function onSenderNameInput() {
+  if (selectedCustomerId.value) {
+    // 已加载客户后修改发货人姓名不重新匹配；客户名称是否修改以客户名称输入框为准
+    return
+  }
+  phoneChanged.value = false
+  scheduleCustomerMatch()
+}
+
+function onSenderPhoneInput() {
+  if (selectedCustomerId.value
+      && selectedCustomer.value?.contactPhone !== form.senderPhone.trim()) {
+    // 电话变了就是另一个客户：清空当前选择，保存时按新电话匹配或自动建档
+    selectedCustomerId.value = undefined
+    customerMatched.value = false
+    customerName.value = ''
+    customerCandidates.value = []
+    phoneChanged.value = true
+    if (salespersonLocked.value) form.salesName = ''
+    salespersonLocked.value = false
+  }
+  scheduleCustomerMatch()
+}
+
+function clearCustomerSelection() {
+  selectedCustomerId.value = undefined
+  customerName.value = ''
+  customerMatched.value = false
+}
+
 async function runCustomerMatch() {
   const senderName = form.senderName.trim()
-  if (!senderName) {
-    customerName.value = ''
+  const senderPhone = form.senderPhone.trim()
+  if (!senderName && !senderPhone) {
+    customerCandidates.value = []
     customerMatched.value = false
+    customerName.value = ''
     return
   }
   try {
-    const result = await matchCustomer({ senderName, senderPhone: form.senderPhone.trim() || undefined })
-    customerMatched.value = !!result.matched
-    customerName.value = result.matched && result.candidates.length ? result.candidates[0].customerName : ''
+    const result = await matchCustomer({
+      senderName: senderName || undefined,
+      senderPhone: senderPhone || undefined
+    })
+    customerCandidates.value = result.candidates || []
+    if (customerCandidates.value.length === 1) {
+      onCustomerSelected(customerCandidates.value[0].id)
+    } else {
+      selectedCustomerId.value = undefined
+      customerMatched.value = false
+      customerName.value = ''
+      if (salespersonLocked.value) form.salesName = ''
+      salespersonLocked.value = false
+    }
   } catch {
+    customerCandidates.value = []
     customerMatched.value = false
     customerName.value = ''
   }
 }
+
+function onCustomerSelected(id: number) {
+  const item = customerCandidates.value.find((candidate) => candidate.id === id)
+  if (!item) return
+  selectedCustomerId.value = item.id
+  customerName.value = item.customerName
+  customerMatched.value = true
+  phoneChanged.value = false
+  applyAutoSalesperson(item.id)
+}
+
+async function applyAutoSalesperson(customerId: number) {
+  try {
+    const result = await resolveCustomerSalesperson(customerId, selectedRoute.value?.routeKeys || [])
+    if (result?.locked && result.salespersonId) {
+      form.salesName = result.salespersonName || ''
+      salespersonLocked.value = true
+    } else {
+      if (salespersonLocked.value) form.salesName = ''
+      salespersonLocked.value = false
+    }
+  } catch {
+    salespersonLocked.value = false
+  }
+}
+
+watch(selectedRoute, () => {
+  if (selectedCustomerId.value) {
+    applyAutoSalesperson(selectedCustomerId.value)
+  }
+})
 
 /* ---------- 金额（按分计算） ---------- */
 function cents(value: number | undefined) {
@@ -1084,6 +1228,8 @@ function buildPayload(): WaybillSavePayload {
     relatedNo: form.relatedNo.trim() || undefined,
     salesId: form.salesId,
     salesName: form.salesName.trim() || undefined,
+    customerId: selectedCustomerId.value,
+    customerName: selectedCustomerId.value ? customerName.value.trim() || undefined : undefined,
     bizType: form.bizType,
     destDistrictCode: form.destDistrictCode,
     routeKeys: selectedRoute.value?.routeKeys || [],
@@ -1223,6 +1369,10 @@ function resetForm() {
   receiverRegionHint.value = ''
   customerName.value = ''
   customerMatched.value = false
+  selectedCustomerId.value = undefined
+  customerCandidates.value = []
+  salespersonLocked.value = false
+  phoneChanged.value = false
 }
 
 /* ---------- 初始化与点击外部关闭 ---------- */
@@ -1536,6 +1686,51 @@ onBeforeUnmount(() => {
 
 .muted {
   color: var(--color-text-placeholder);
+}
+
+.customer-select {
+  width: 100%;
+}
+
+.customer-name-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.customer-name-input :deep(.el-input__wrapper) {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.customer-name-input :deep(.el-input__inner) {
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.customer-warn {
+  margin-top: 4px;
+  color: var(--color-warning-text);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.customer-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  white-space: normal;
+}
+
+.inline-hint {
+  margin-top: 2px;
+  color: var(--color-text-placeholder);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .seg :deep(.el-radio-button__inner) {

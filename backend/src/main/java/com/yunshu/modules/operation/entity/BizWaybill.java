@@ -55,6 +55,9 @@ public class BizWaybill {
 
     private String salesName;
 
+    /** 业务员主数据ID：biz_salesperson.id；客户+线路命中绑定时写入，手填业务员为空 */
+    private Long salespersonId;
+
     /** 1=整车 2=零担 */
     private Integer bizType;
 
@@ -204,6 +207,15 @@ public class BizWaybill {
 
     private Integer waitNotice;
 
+    /** 签收人：提货/派送/外转签收统一回写到运单，列表免三表 join */
+    private String signName;
+
+    /** 签收时间：提货/派送/外转签收统一回写 */
+    private LocalDateTime signTime;
+
+    /** 签收前状态：100到站待提 / 110到站待送 / 120到站待转 */
+    private Integer signBeforeStatus;
+
     private String remark;
 
     /** 派送状态：0=待派送 2=派送中 3=派送完成 */
@@ -311,14 +323,6 @@ public class BizWaybill {
     /** 派送列表派生字段：派送明细状态，非库表列 */
     @TableField(exist = false)
     private Integer itemStatus;
-
-    /** 派送列表派生字段：签收人，非库表列 */
-    @TableField(exist = false)
-    private String signName;
-
-    /** 派送列表派生字段：签收时间，非库表列 */
-    @TableField(exist = false)
-    private LocalDateTime signTime;
 
     /** 列表派生字段：有效子单数，非库表列 */
     @TableField(exist = false)

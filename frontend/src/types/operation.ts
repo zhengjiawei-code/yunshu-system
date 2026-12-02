@@ -57,9 +57,18 @@ export interface RouteCandidate {
 
 export interface CustomerMatchItem {
   id: number
+  customerCode?: string
   customerName: string
   contactPhone?: string
   address?: string
+  customerNature?: number
+  monthlyAllowed?: number
+  signed?: number
+  creditLimit?: number
+  creditUsed?: number
+  creditUnlimited?: boolean
+  primarySenderName?: string
+  primarySenderPhone?: string
 }
 
 export interface CustomerMatch {
@@ -82,6 +91,9 @@ export interface WaybillSavePayload {
   relatedNo?: string
   salesId?: number
   salesName?: string
+  salespersonId?: number
+  customerId?: number
+  customerName?: string
   bizType: number
   destDistrictCode: string
   routeKeys: string[]

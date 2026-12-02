@@ -11,17 +11,19 @@ import com.yunshu.modules.operation.constant.WaybillEnums;
 import com.yunshu.modules.operation.dto.WaybillAmendRequest;
 import com.yunshu.modules.operation.dto.WaybillSaveRequest;
 import com.yunshu.modules.operation.dto.WaybillVoidRequest;
-import com.yunshu.modules.operation.entity.BizCustomer;
+import com.yunshu.modules.customer.entity.BizCustomer;
+import com.yunshu.modules.customer.mapper.BizCustomerMapper;
+import com.yunshu.modules.customer.service.CustomerCreditService;
+import com.yunshu.modules.customer.service.CustomerService;
+import com.yunshu.modules.customer.vo.CustomerSalespersonResolveVO;
 import com.yunshu.modules.operation.entity.BizWaybill;
 import com.yunshu.modules.operation.entity.BizWaybillGoods;
 import com.yunshu.modules.operation.entity.BizWaybillLog;
 import com.yunshu.modules.operation.entity.BizWaybillRouteNode;
-import com.yunshu.modules.operation.mapper.BizCustomerMapper;
 import com.yunshu.modules.operation.mapper.BizWaybillGoodsMapper;
 import com.yunshu.modules.operation.mapper.BizWaybillLogMapper;
 import com.yunshu.modules.operation.mapper.BizWaybillMapper;
 import com.yunshu.modules.operation.mapper.BizWaybillRouteNodeMapper;
-import com.yunshu.modules.operation.vo.CustomerMatchVO;
 import com.yunshu.modules.operation.vo.RouteCandidateVO;
 import com.yunshu.modules.operation.vo.WaybillAmendLogVO;
 import com.yunshu.modules.operation.vo.WaybillAmendVO;
@@ -73,7 +75,8 @@ public class WaybillService {
     private final SysUserMapper userMapper;
     private final SysRegionMapper regionMapper;
     private final UserOrgService userOrgService;
-    private final CustomerMatchService customerMatchService;
+    private final CustomerService customerService;
+    private final CustomerCreditService customerCreditService;
     private final RouteCandidateService routeCandidateService;
     private final WaybillAmountCalculator amountCalculator;
     private final WaybillNoGenerator noGenerator;
@@ -108,7 +111,12 @@ public class WaybillService {
         RouteCandidateVO route = requireSelectedRoute(request, originDeptId);
         validateRouteService(route, request.getDeliveryMethod());
         WaybillAmountCalculator.AmountResult amounts = amountCalculator.calculate(request);
-        BizCustomer customer = resolveCustomer(request.getSenderName(), request.getSenderPhone());
+        BizCustomer customer = customerService.resolveForWaybill(request.getCustomerId(),
+                request.getSenderName(), request.getSenderPhone());
+        customerCreditService.assertMonthlyAllowed(customer, request.getPayMethod(), amounts.monthlyFee());
+        customerCreditService.assertWithinCredit(customer, creditExposure(amounts), null);
+        CustomerSalespersonResolveVO autoSalesperson = customerService.resolveSalesperson(
+                customer.getId(), request.getRouteKeys());
 
         GoodsSummary goods = summarize(request.getGoodsList());
         assertMainTotalsMatch(request, goods);
@@ -128,12 +136,20 @@ public class WaybillService {
                 userOrgService.deptMap());
         waybill.setCompanyDeptId(company == null ? null : company.id());
         waybill.setCompanyName(company == null ? "" : company.name());
-        waybill.setSalesId(request.getSalesId());
-        if (request.getSalesId() != null) {
-            SysUser sales = userMapper.selectById(request.getSalesId());
-            waybill.setSalesName(sales == null ? null : sales.getRealName());
+        if (autoSalesperson != null && autoSalesperson.getSalespersonId() != null) {
+            // 客户+线路命中绑定：服务端强制覆盖，前端自动带出的业务员不允许修改
+            waybill.setSalespersonId(autoSalesperson.getSalespersonId());
+            waybill.setSalesId(null);
+            waybill.setSalesName(autoSalesperson.getSalespersonName());
         } else {
-            waybill.setSalesName(trimToNull(request.getSalesName()));
+            waybill.setSalespersonId(null);
+            waybill.setSalesId(request.getSalesId());
+            if (request.getSalesId() != null) {
+                SysUser sales = userMapper.selectById(request.getSalesId());
+                waybill.setSalesName(sales == null ? null : sales.getRealName());
+            } else {
+                waybill.setSalesName(trimToNull(request.getSalesName()));
+            }
         }
         waybill.setBizType(request.getBizType() == null ? 2 : request.getBizType());
 
@@ -161,7 +177,16 @@ public class WaybillService {
         waybill.setRouteEndType(route.getEndType());
 
         waybill.setCustomerId(customer == null ? null : customer.getId());
-        waybill.setCustomerName(customer == null ? "" : customer.getCustomerName());
+        // 已加载客户后只改“客户名称”：仅本单快照生效，不回写客户档案
+        String snapshotName = customer == null ? "" : customer.getCustomerName();
+        if (customer != null && request.getCustomerId() != null
+                && request.getCustomerId().equals(customer.getId())
+                && request.getCustomerName() != null
+                && !request.getCustomerName().trim().isEmpty()
+                && !request.getCustomerName().trim().equals(customer.getCustomerName())) {
+            snapshotName = request.getCustomerName().trim();
+        }
+        waybill.setCustomerName(snapshotName);
         waybill.setCustomerPhone(customer == null ? null : customer.getContactPhone());
 
         waybill.setSenderName(request.getSenderName().trim());
@@ -422,6 +447,23 @@ public class WaybillService {
         // 派生金额逐列与库值比较，值相同的列不写
         Set<String> amountDirty = amounts == null ? new LinkedHashSet<>() : diffAmounts(waybill, amounts);
 
+        // 发货人变更时按电话重新匹配/自动建档；客户与金额任一变化都重新校验授信
+        BizCustomer resolvedCustomer = null;
+        if (fields.contains("senderName") || fields.contains("senderPhone")) {
+            String newName = fields.contains("senderName") ? request.getSenderName() : waybill.getSenderName();
+            String newPhone = fields.contains("senderPhone") ? request.getSenderPhone() : waybill.getSenderPhone();
+            resolvedCustomer = customerService.resolveForWaybill(null, newName, newPhone);
+        }
+        BizCustomer creditCustomer = resolvedCustomer != null ? resolvedCustomer
+                : (waybill.getCustomerId() == null ? null : customerMapper.selectById(waybill.getCustomerId()));
+        if (creditCustomer != null && (amounts != null || resolvedCustomer != null)) {
+            BigDecimal newExposure = amounts != null ? creditExposure(amounts) : creditExposure(waybill);
+            Integer newPayMethod = fields.contains("payMethod") ? request.getPayMethod() : waybill.getPayMethod();
+            BigDecimal newMonthlyFee = amounts != null ? amounts.monthlyFee() : waybill.getMonthlyFee();
+            customerCreditService.assertMonthlyAllowed(creditCustomer, newPayMethod, newMonthlyFee);
+            customerCreditService.assertWithinCredit(creditCustomer, newExposure, waybill.getId());
+        }
+
         List<WaybillFieldChangeVO> changes = diffAmend(waybill, oldGoods, request, fields, region, amounts,
                 amountDirty, goodsItems);
         if (changes.isEmpty()) {
@@ -432,6 +474,11 @@ public class WaybillService {
         UpdateWrapper<BizWaybill> update = Wrappers.<BizWaybill>update();
         update.eq("id", waybill.getId()).eq("update_time", version);
         applyAmendSets(update, request, fields);
+        if (resolvedCustomer != null) {
+            update.set("customer_id", resolvedCustomer.getId())
+                    .set("customer_name", resolvedCustomer.getCustomerName())
+                    .set("customer_phone", resolvedCustomer.getContactPhone());
+        }
         applyRegionSets(update, waybill, region);
         applyGoodsSets(update, waybill, goods);
         applyAmountSets(update, amounts, amountDirty);
@@ -1389,13 +1436,17 @@ public class WaybillService {
                 .orElseThrow(() -> new BizException(409, "路由已变更，请重新选择"));
     }
 
-    private BizCustomer resolveCustomer(String senderName, String senderPhone) {
-        CustomerMatchVO matched = customerMatchService.match(senderName, senderPhone);
-        if (!Boolean.TRUE.equals(matched.getMatched()) || matched.getCandidates().isEmpty()) {
-            return null;
-        }
-        Long id = matched.getCandidates().get(0).getId();
-        return id == null ? null : customerMapper.selectById(id);
+    /** 本单新增授信占用：未结算现付 + 未结算回付 + 未结算月结；到付不计入 */
+    private BigDecimal creditExposure(WaybillAmountCalculator.AmountResult amounts) {
+        return nzDecimal(amounts.prepaidFee())
+                .add(nzDecimal(amounts.returnFee()))
+                .add(nzDecimal(amounts.monthlyFee()));
+    }
+
+    private BigDecimal creditExposure(BizWaybill waybill) {
+        return nzDecimal(waybill.getPrepaidFee())
+                .add(nzDecimal(waybill.getReturnFee()))
+                .add(nzDecimal(waybill.getMonthlyFee()));
     }
 
     private record GoodsSummary(String name, String type, String packageType, Integer quantity,

@@ -7,8 +7,8 @@ import java.util.List;
 
 /**
  * 开单保存请求（Tab1 直接开单）。
- * 刻意不接收：运单号、客户字段、始发/运达网点、路由名称/节点数、派生金额，
- * 这些一律由服务端按规则生成或计算，客户端传值即使携带也不落库。
+ * 刻意不接收：运单号、客户名称/电话快照、始发/运达网点、路由名称/节点数、派生金额，
+ * 这些一律由服务端按规则生成或计算。客户端只传 customerId（用户已选客户）和 salespersonId（手填业务员）。
  */
 @Data
 public class WaybillSaveRequest {
@@ -20,8 +20,17 @@ public class WaybillSaveRequest {
 
     private Long salesId;
 
-    /** 业务员姓名：无用户 id 时按手填快照落库 */
+    /** 业务员姓名：无用户 id / 无客户线路绑定时按手填快照落库 */
     private String salesName;
+
+    /** 业务员主数据 id：客户+线路命中绑定时由服务端覆盖 */
+    private Long salespersonId;
+
+    /** 用户已选客户 id；为空时服务端按发货人/电话匹配，仍未命中则自动建档 */
+    private Long customerId;
+
+    /** 仅本单客户名称快照：用户在开单页改了客户名称时传值，不用于建档、不回写客户档案 */
+    private String customerName;
 
     /** 1=整车 2=零担，默认零担 */
     private Integer bizType;

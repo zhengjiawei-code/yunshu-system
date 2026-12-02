@@ -33,6 +33,7 @@ public final class DataScopeTables {
             "biz_waybill_no_seq",
             "biz_pre_waybill_no_seq",
             "biz_trip_no_seq",
+            "biz_sign_apply_no_seq",
             "biz_verification_no_seq",
             "biz_verification_item",
             "biz_verification_settle",
@@ -44,6 +45,15 @@ public final class DataScopeTables {
             "sys_vehicle_model",
             "sys_vehicle_scope_dept",
             "sys_vehicle_file",
+            // 客户域：可见性由 CustomerScopeService 按“管理范围 + 使用范围”显式计算；
+            // 授信统计必须跨机构全量，不能按当前机构裁剪。
+            "biz_customer",
+            "biz_customer_sender",
+            "biz_customer_use_dept",
+            "biz_customer_contract_file",
+            "biz_customer_salesperson",
+            "biz_salesperson",
+            "biz_customer_no_seq",
             "biz_export_task",
             "sys_print_config",
             "sys_print_template",
