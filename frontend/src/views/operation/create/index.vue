@@ -1167,17 +1167,26 @@ async function printWaybill(waybillId: number, waybillNo: string) {
     const printers = listPrinters(lodop)
     const fingerprint = await computeFingerprint(printers, lodopVersion(lodop))
     const machine = await getMachineConfig({ printers, fingerprint, lodopVersion: lodopVersion(lodop) })
-    if (!machine.detected || !machine.labelPrinter) {
-      ElMessage.warning('运单已保存，但未检测到可用打印机；请到「打印机设置」检查后补打')
+    if (!machine.detected) {
+      ElMessage.warning('运单已保存，但本机未检测到打印机；请到「打印机设置」检查后补打')
+      return
+    }
+    const missingTypes: string[] = []
+    if (!machine.labelPrinter) missingTypes.push('标签')
+    if (!machine.receiptPrinter) missingTypes.push('小票')
+    if (missingTypes.length === 2) {
+      ElMessage.warning('运单已保存，本机未配置标签/小票打印机，未发送打印任务；请到「打印机设置」选择后补打')
       return
     }
     const quantity = form.goodsList.reduce((sum, row) => sum + Number(row.quantity ?? 0), 0)
     const task = await getPrintTask(waybillId, { labelCopies: Math.max(1, quantity), receiptCopies: 1 })
     const failures: string[] = []
-    try {
-      printLabel(lodop, task, machine.labelPrinter)
-    } catch {
-      failures.push('标签')
+    if (machine.labelPrinter) {
+      try {
+        printLabel(lodop, task, machine.labelPrinter)
+      } catch {
+        failures.push('标签')
+      }
     }
     if (machine.receiptPrinter) {
       try {
@@ -1186,8 +1195,12 @@ async function printWaybill(waybillId: number, waybillNo: string) {
         failures.push('小票')
       }
     }
+    const notConfigured = missingTypes.join('/')
     if (failures.length) {
-      ElMessage.warning(`运单 ${waybillNo} 已保存，${failures.join('/')}打印失败，可到运单管理补打`)
+      const extra = missingTypes.length ? `，本机未配置${notConfigured}打印机` : ''
+      ElMessage.warning(`运单 ${waybillNo} 已保存，${failures.join('/')}打印失败${extra}，可到运单管理补打`)
+    } else if (missingTypes.length) {
+      ElMessage.warning(`运单 ${waybillNo} 已保存，本机未配置${notConfigured}打印机，未打印${notConfigured}；请到「打印机设置」选择后补打`)
     } else {
       ElMessage.success(`运单 ${waybillNo} 已保存并发送打印`)
     }

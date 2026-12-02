@@ -81,10 +81,10 @@ public class PrintReprintService {
         String labelPrinter = machine.getLabelPrinter();
         String receiptPrinter = machine.getReceiptPrinter();
         if (types.contains("LABEL") && labelPrinter == null) {
-            throw new BizException("请先在打印机设置中保存标签打印机");
+            throw new BizException("本机未配置标签打印机，请到「打印机设置」选择标签打印机后重试");
         }
         if (types.contains("RECEIPT") && receiptPrinter == null) {
-            throw new BizException("请先在打印机设置中保存小票打印机");
+            throw new BizException("本机未配置小票打印机，请到「打印机设置」选择小票打印机后重试");
         }
 
         DataScopeContext context = DataScopeContext.current();

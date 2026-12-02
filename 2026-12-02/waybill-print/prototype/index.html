@@ -639,7 +639,7 @@
           <div class="machine-hint warn" id="printerDetectHint" hidden></div>
           <div class="printer-grid">
             <div class="field">
-              <label>标签打印机 <span class="muted">（必填）</span></label>
+              <label>标签打印机 <span class="muted">（选填，至少选一种）</span></label>
               <select class="inp" id="printerLabel">
                 <option>TSC TE244</option>
                 <option>Zebra ZD421</option>
@@ -649,7 +649,7 @@
               <em>默认 70 × 90mm 热敏标签纸</em>
             </div>
             <div class="field">
-              <label>小票打印机 <span class="muted">（必填）</span></label>
+              <label>小票打印机 <span class="muted">（选填，至少选一种）</span></label>
               <select class="inp" id="printerReceipt">
                 <option>POS-80C</option>
                 <option>XP-58IIH</option>
@@ -667,7 +667,7 @@
               <em>运输清单 / A4 激光打印</em>
             </div>
           </div>
-          <div class="account-tip">保存后只对这台电脑生效，换电脑需重新选择；已绑定的打印机不在本机时会提示重选，不静默换纸。</div>
+          <div class="account-tip">标签 / 小票 / 清单至少选一种即可保存；未配置的类型在开单或补打时会提示去「打印机设置」配置。保存后只对这台电脑生效，换电脑需重新选择。</div>
         </div>
         <div class="block-foot">
           <button class="btn primary" id="savePrinters">保存打印机</button>

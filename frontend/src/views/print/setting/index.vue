@@ -74,14 +74,14 @@
 
         <div class="printer-grid">
           <label class="field">
-            <span class="lbl">标签打印机</span>
-            <el-select v-model="draft.labelPrinter" :disabled="!canEdit || !printers.length" placeholder="请选择" filterable>
+            <span class="lbl">标签打印机 <em>选填</em></span>
+            <el-select v-model="draft.labelPrinter" :disabled="!canEdit || !printers.length" placeholder="暂不启用" clearable filterable>
               <el-option v-for="p in printers" :key="p" :label="p" :value="p" />
             </el-select>
           </label>
           <label class="field">
-            <span class="lbl">小票打印机</span>
-            <el-select v-model="draft.receiptPrinter" :disabled="!canEdit || !printers.length" placeholder="请选择" filterable>
+            <span class="lbl">小票打印机 <em>选填</em></span>
+            <el-select v-model="draft.receiptPrinter" :disabled="!canEdit || !printers.length" placeholder="暂不启用" clearable filterable>
               <el-option v-for="p in printers" :key="p" :label="p" :value="p" />
             </el-select>
           </label>
@@ -94,10 +94,10 @@
         </div>
 
         <div class="block-foot">
-          <span class="tip">保存后只对这台电脑生效，换电脑需重新选择；已绑定的打印机不在本机时会提示重选，不静默换纸。</span>
+          <span class="tip">标签 / 小票 / 清单至少选一种即可保存；未配置的类型在开单或补打时会提示去配置。保存后只对这台电脑生效，换电脑需重新选择。</span>
           <div>
-            <el-button :disabled="!printers.length" :loading="testing" @click="testPrintLabel">测试标签</el-button>
-            <el-button :disabled="!printers.length" :loading="testing" @click="testPrintReceipt">测试小票</el-button>
+            <el-button :disabled="!draft.labelPrinter" :loading="testing" @click="testPrintLabel">测试标签</el-button>
+            <el-button :disabled="!draft.receiptPrinter" :loading="testing" @click="testPrintReceipt">测试小票</el-button>
             <el-button type="primary" :disabled="!canEdit" :loading="savingPrinters" @click="savePrinters">保存打印机</el-button>
           </div>
         </div>
@@ -320,8 +320,8 @@ function openDownload(url: string) {
 }
 
 async function savePrinters() {
-  if (!draft.labelPrinter || !draft.receiptPrinter) {
-    ElMessage.warning('请选择标签打印机和小票打印机')
+  if (!draft.labelPrinter && !draft.receiptPrinter && !draft.manifestPrinter) {
+    ElMessage.warning('请至少选择一种打印机（标签 / 小票 / 清单）')
     return
   }
   savingPrinters.value = true

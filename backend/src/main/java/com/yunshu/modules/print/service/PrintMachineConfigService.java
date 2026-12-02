@@ -62,6 +62,9 @@ public class PrintMachineConfigService {
             if (config.getReceiptPrinter() != null && !list.contains(config.getReceiptPrinter())) {
                 missing.add(config.getReceiptPrinter());
             }
+            if (config.getManifestPrinter() != null && !list.contains(config.getManifestPrinter())) {
+                missing.add(config.getManifestPrinter());
+            }
         }
         vo.setMissingPrinters(missing);
         return vo;
@@ -69,20 +72,32 @@ public class PrintMachineConfigService {
 
     @Transactional(rollbackFor = Exception.class)
     public SysPrintMachineConfig save(String cookieKey, MachineConfigSaveRequest request) {
+        String labelPrinter = PrintConfigService.trim(request.getLabelPrinter(), 128);
+        String receiptPrinter = PrintConfigService.trim(request.getReceiptPrinter(), 128);
+        String manifestPrinter = PrintConfigService.trim(request.getManifestPrinter(), 128);
+        if (labelPrinter == null && receiptPrinter == null && manifestPrinter == null) {
+            throw new BizException("请至少选择一种打印机（标签/小票/清单）");
+        }
+        List<String> printers = request.getPrinters();
+        requireOnMachine(printers, labelPrinter, "标签打印机");
+        requireOnMachine(printers, receiptPrinter, "小票打印机");
+        requireOnMachine(printers, manifestPrinter, "清单打印机");
+
         SysPrintMachineConfig config = resolve(cookieKey, request.getFingerprint(), request.getLodopVersion());
-        config.setLabelPrinter(requirePrinter(request.getLabelPrinter(), "标签打印机"));
-        config.setReceiptPrinter(requirePrinter(request.getReceiptPrinter(), "小票打印机"));
-        config.setManifestPrinter(PrintConfigService.trim(request.getManifestPrinter(), 128));
-        if (request.getPrinters() != null && !request.getPrinters().contains(config.getLabelPrinter())) {
-            throw new BizException("标签打印机不在本机，请重新选择");
-        }
-        if (request.getPrinters() != null && !request.getPrinters().contains(config.getReceiptPrinter())) {
-            throw new BizException("小票打印机不在本机，请重新选择");
-        }
+        config.setLabelPrinter(labelPrinter);
+        config.setReceiptPrinter(receiptPrinter);
+        config.setManifestPrinter(manifestPrinter);
         config.setUpdateBy(currentUserId());
         config.setUpdateTime(LocalDateTime.now());
         mapper.updateById(config);
         return config;
+    }
+
+    /** 只校验已选择的类型：未选择的允许为空，实际用到时由开单/补打入口提示去配置。 */
+    private void requireOnMachine(List<String> printers, String printer, String label) {
+        if (printer != null && printers != null && !printers.contains(printer)) {
+            throw new BizException(label + "不在本机，请重新选择");
+        }
     }
 
     private SysPrintMachineConfig touch(SysPrintMachineConfig config, String fingerprint, String lodopVersion) {
@@ -114,14 +129,6 @@ public class PrintMachineConfigService {
         config.setUpdateTime(LocalDateTime.now());
         mapper.insert(config);
         return config;
-    }
-
-    private String requirePrinter(String value, String label) {
-        String printer = PrintConfigService.trim(value, 128);
-        if (printer == null) {
-            throw new BizException(label + "不能为空");
-        }
-        return printer;
     }
 
     private Long currentUserId() {

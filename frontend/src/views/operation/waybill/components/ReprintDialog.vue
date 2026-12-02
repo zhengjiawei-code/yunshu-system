@@ -21,7 +21,7 @@
       <div class="rp-row" v-if="type === 'RECEIPT'">
         <span class="rp-label">小票模版</span>
         <el-select v-model="templateId" :disabled="running" placeholder="默认模版" clearable style="width: 300px">
-          <el-option v-for="t in templates" :key="t.id" :label="`${t.name}${t.isDefault ? '（默认）' : ''}`" :value="t.id" />
+          <el-option v-for="t in templates" :key="t.id" :label="`${t.name}${t.scope === 'PERSONAL' && t.isDefault ? '（默认）' : ''}`" :value="t.id" />
         </el-select>
       </div>
       <div class="rp-estimate">
@@ -30,16 +30,18 @@
           编号示例：{{ waybills[0]?.waybillNo }}-1<span v-if="copies > 1"> … {{ waybills[0]?.waybillNo }}-{{ copies }}</span>（不补零）
         </div>
         <div v-else class="rp-sub">小票运单号不加后缀。</div>
-        <div class="rp-sub">打印机：{{ type === 'LABEL' ? labelPrinter : receiptPrinter }}</div>
+        <div class="rp-sub">打印机：{{ (type === 'LABEL' ? labelPrinter : receiptPrinter) || '未配置' }}</div>
       </div>
-      <el-alert
-        v-if="hint"
-        :title="hint"
-        type="warning"
-        :closable="false"
-        show-icon
-        class="rp-hint"
-      />
+      <div v-if="hint" class="rp-hint-row">
+        <el-alert
+          :title="hint"
+          type="warning"
+          :closable="false"
+          show-icon
+          class="rp-hint"
+        />
+        <el-button v-if="!pluginMissing" link type="primary" @click="goSetting">去「打印机设置」</el-button>
+      </div>
       <div v-if="pluginMissing" class="rp-install">
         <el-button
           v-for="item in installers"
@@ -93,6 +95,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { createReprintTask, getEffectiveTemplate, getMachineConfig, listTemplates, reportReprintResult } from '@/api/print'
 import type { PrintTemplate, ReprintItem } from '@/types/print'
@@ -104,6 +107,8 @@ const props = defineProps<{
   type: 'LABEL' | 'RECEIPT'
   waybills: WaybillRecord[]
 }>()
+
+const router = useRouter()
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
@@ -146,8 +151,8 @@ async function onOpen() {
     receiptPrinter.value = machine.receiptPrinter || ''
     maxCopies.value = 50
     if (!machine.detected) hint.value = '未检测到打印机，请确认打印插件已启动。'
-    else if (props.type === 'LABEL' && !machine.labelPrinter) hint.value = '请先在打印机设置中保存标签打印机。'
-    else if (props.type === 'RECEIPT' && !machine.receiptPrinter) hint.value = '请先在打印机设置中保存小票打印机。'
+    else if (props.type === 'LABEL' && !machine.labelPrinter) hint.value = '本机未配置标签打印机，补打标签前请先到「打印机设置」选择标签打印机。'
+    else if (props.type === 'RECEIPT' && !machine.receiptPrinter) hint.value = '本机未配置小票打印机，补打小票前请先到「打印机设置」选择小票打印机。'
     if (props.type === 'RECEIPT') {
       const [effective, personal, global] = await Promise.all([
         getEffectiveTemplate(),
@@ -165,6 +170,11 @@ async function onOpen() {
 
 function openDownload(url: string) {
   window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+function goSetting() {
+  emit('update:modelValue', false)
+  router.push('/print/setting')
 }
 
 async function run(ids: number[]) {
@@ -254,7 +264,13 @@ function close() {
   font-size: 12px;
   color: var(--color-text-secondary);
 }
+.rp-hint-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .rp-hint {
+  flex: 1;
   margin-top: 4px;
 }
 .rp-install {
