@@ -32,6 +32,7 @@ public class PrintTemplateService {
 
     private final SysPrintTemplateMapper mapper;
     private final ObjectMapper objectMapper;
+    private final PrintPermissionService permissionService;
 
     public List<PrintTemplateVO> list(String scope) {
         String normalized = normalizeScope(scope);
@@ -84,10 +85,12 @@ public class PrintTemplateService {
     @Transactional(rollbackFor = Exception.class)
     public PrintTemplateVO create(PrintTemplateSaveRequest request) {
         String scope = normalizeScope(request.getScope());
+        Long ownerId = null;
         if (SCOPE_GLOBAL.equals(scope)) {
-            throw new BizException(403, "全局模版只读，请复制为个人模版后再修改");
+            permissionService.requireConfigEdit();
+        } else {
+            ownerId = currentUserId();
         }
-        Long ownerId = currentUserId();
         validateName(scope, ownerId, request.getName(), null);
         SysPrintTemplate entity = new SysPrintTemplate();
         entity.setScope(scope);
@@ -254,7 +257,8 @@ public class PrintTemplateService {
             throw new BizException("小票模版不存在");
         }
         if (SCOPE_GLOBAL.equals(entity.getScope())) {
-            throw new BizException(403, "全局模版只读，请复制为个人模版后再修改");
+            permissionService.requireConfigEdit();
+            return entity;
         }
         if (!currentUserId().equals(entity.getOwnerUserId())) {
             throw new BizException(403, "无权修改该小票模版");

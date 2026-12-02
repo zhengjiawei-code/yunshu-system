@@ -8,11 +8,25 @@ function esc(value: unknown): string {
     .replace(/"/g, '&quot;')
 }
 
+/** 配置里的 Logo 存相对地址，打印时按当前访问端补全，保证 C-Lodop 能取到图。 */
+function logoSrc(value: unknown): string {
+  const url = String(value ?? '')
+  if (!url) return ''
+  return url.startsWith('/') ? `${window.location.origin}${url}` : url
+}
+
 /** 70×90mm 标签：库区 / 到达网点 / 目的地 / 货物 / 收发货人 / 底部条码 */
 export function buildLabelHtml(task: LabelTask): string {
   const f = task.fields
   const barcode = esc(task.barcodeValue)
+  const width = task.paper?.widthMm || 70
+  const height = task.paper?.heightMm || 90
+  const logo = logoSrc(f.logoUrl)
   return `<div class="label">
+  <div class="brand">
+    ${logo ? `<img class="logo" src="${esc(logo)}"/>` : ''}
+    <span>${esc(f.companyName)}</span>
+  </div>
   <div class="row top">
     <div class="area">${esc(f.warehouseArea) || '—'}</div>
     <div class="hub">${esc(f.destHubName) || '—'}</div>
@@ -41,7 +55,9 @@ export function buildLabelHtml(task: LabelTask): string {
   </div>
 </div>
 <style>
-  .label{width:70mm;height:90mm;box-sizing:border-box;padding:3mm;font-family:"Microsoft YaHei",Arial,sans-serif;color:#000;display:flex;flex-direction:column;gap:1.5mm;overflow:hidden}
+  .label{width:${width}mm;height:${height}mm;box-sizing:border-box;padding:3mm;font-family:"Microsoft YaHei",Arial,sans-serif;color:#000;display:flex;flex-direction:column;gap:1.5mm;overflow:hidden}
+  .brand{display:flex;align-items:center;justify-content:center;gap:2mm;font-size:3mm;font-weight:700}
+  .brand .logo{height:6mm;max-width:28mm;object-fit:contain}
   .row.top{display:flex;align-items:center;justify-content:space-between}
   .area{font-size:10mm;font-weight:800;line-height:1}
   .hub{font-size:3.6mm;font-weight:700}
@@ -68,6 +84,10 @@ export function buildReceiptHtml(task: ReceiptTask): string {
     `<div class="block"><div class="block-label">${esc(label)}</div><div>${esc(value)}</div></div>`
 
   const parts: string[] = []
+  const logo = logoSrc(f.logoUrl)
+  if (s.showLogo !== false && logo) {
+    parts.push(`<div class="logo-box"><img src="${esc(logo)}"/></div>`)
+  }
   if (s.showTitle !== false) {
     parts.push(`<div class="title">${esc(task.title)}</div>`)
     if (f.hotline) parts.push(`<div class="sub">服务热线 ${esc(f.hotline)}</div>`)
@@ -110,6 +130,8 @@ export function buildReceiptHtml(task: ReceiptTask): string {
   return `<div class="receipt">${parts.join('')}</div>
 <style>
   .receipt{width:${task.paperWidthMm || 80}mm;font-family:"Microsoft YaHei",Arial,sans-serif;color:#000;font-size:3mm;line-height:1.5;padding:2mm 3mm;box-sizing:border-box}
+  .logo-box{text-align:center;margin-bottom:1mm}
+  .logo-box img{max-width:40mm;max-height:14mm;object-fit:contain}
   .title{text-align:center;font-size:5mm;font-weight:800;letter-spacing:1mm}
   .sub{text-align:center;font-size:2.6mm;margin-bottom:1mm}
   .no{text-align:center;font-size:4mm;font-weight:800;letter-spacing:.5mm;border-bottom:.3mm solid #000;padding-bottom:1.5mm;margin-bottom:1.5mm}

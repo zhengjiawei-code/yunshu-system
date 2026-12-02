@@ -19,6 +19,7 @@ public class PrintConfigService {
     private static final long CONFIG_ID = 1L;
 
     private final SysPrintConfigMapper mapper;
+    private final PrintPermissionService permissionService;
 
     public PrintConfigVO get() {
         SysPrintConfig entity = mapper.selectById(CONFIG_ID);
@@ -27,6 +28,7 @@ public class PrintConfigService {
 
     @Transactional(rollbackFor = Exception.class)
     public PrintConfigVO save(PrintConfigSaveRequest request) {
+        permissionService.requireConfigEdit();
         SysPrintConfig entity = mapper.selectById(CONFIG_ID);
         boolean insert = entity == null;
         if (insert) {

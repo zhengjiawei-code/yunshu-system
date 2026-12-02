@@ -89,6 +89,7 @@ public class PrintTaskService {
         fields.put("relatedNo", nullToEmpty(waybill.getRelatedNo()));
         fields.put("waybillNo", nullToEmpty(waybill.getWaybillNo()));
         fields.put("companyName", config.getCompanyName() == null ? "" : config.getCompanyName());
+        fields.put("logoUrl", config.getLogoUrl() == null ? "" : config.getLogoUrl());
         fields.put("createTime", waybill.getCreateTime() == null ? "" : waybill.getCreateTime().format(TIME_FORMAT));
         fields.put("remark", nullToEmpty(waybill.getRemark()));
         label.setFields(fields);
@@ -134,6 +135,7 @@ public class PrintTaskService {
         fields.put("remark", nullToEmpty(waybill.getRemark()));
         fields.put("hotline", config.getHotline() == null ? "" : config.getHotline());
         fields.put("companyName", config.getCompanyName() == null ? "" : config.getCompanyName());
+        fields.put("logoUrl", config.getLogoUrl() == null ? "" : config.getLogoUrl());
         fields.put("createTime", waybill.getCreateTime() == null ? "" : waybill.getCreateTime().format(TIME_FORMAT));
         receipt.setFields(fields);
 

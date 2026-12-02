@@ -1,6 +1,8 @@
 package com.yunshu.modules.print.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -23,10 +25,14 @@ public class SysPrintConfig {
 
     private Integer labelMaxCopies;
 
+    // 允许显式清空：updateById 默认忽略 null，公司名/热线/Logo 需要能置空
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String companyName;
 
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String hotline;
 
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String logoUrl;
 
     private String manifestPaper;

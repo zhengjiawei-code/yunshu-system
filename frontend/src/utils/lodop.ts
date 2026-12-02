@@ -177,7 +177,8 @@ export function lodopVersion(lodop: Lodop): string {
 export function printLabel(lodop: Lodop, task: PrintTask, printer: string): void {
   const label = task.label
   lodop.SET_PRINTER_INDEX(printer)
-  lodop.SET_PRINT_PAGESIZE(1, label.paper.widthMm * 10, label.paper.heightMm * 10, '')
+  const orient = label.paper.orientation === 'LANDSCAPE' ? 2 : 1
+  lodop.SET_PRINT_PAGESIZE(orient, label.paper.widthMm * 10, label.paper.heightMm * 10, '')
   lodop.SET_PRINT_COPIES(1)
   for (let i = 1; i <= label.copies; i += 1) {
     if (i > 1) lodop.NewPage()

@@ -17,6 +17,17 @@ export function savePrintConfig(data: PrintConfig) {
   return request<PrintConfig>({ url: '/v1/print/config', method: 'put', data })
 }
 
+export function uploadPrintLogo(file: File) {
+  const data = new FormData()
+  data.append('file', file)
+  return request<string>({
+    url: '/v1/print/logo',
+    method: 'post',
+    data,
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}
+
 export function getMachineConfig(params: {
   printers: string[]
   fingerprint: string
