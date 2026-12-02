@@ -5,18 +5,16 @@ import type {
   VehicleFormOptions,
   VehicleFileInfo,
   VehicleModelOption,
-  VehicleModelQueryParams,
   VehicleModelSavePayload,
   VehicleModelVO,
   VehicleOptionVO,
-  VehicleQueryParams,
   VehicleSavePayload,
   VehicleVO
 } from '@/types/capacity'
 
 /* ------------------------------ 车型 ------------------------------ */
 
-export function getVehicleModelPage(params: VehicleModelQueryParams) {
+export function getVehicleModelPage(params: Record<string, unknown>) {
   return request<CapacityPage<VehicleModelVO>>({
     url: '/v1/capacity/vehicle-models/page',
     method: 'get',
@@ -50,7 +48,7 @@ export function deleteVehicleModel(id: number) {
 
 /* ------------------------------ 车辆 ------------------------------ */
 
-export function getVehiclePage(params: VehicleQueryParams) {
+export function getVehiclePage(params: Record<string, unknown>) {
   return request<CapacityPage<VehicleVO>>({ url: '/v1/capacity/vehicles/page', method: 'get', params })
 }
 

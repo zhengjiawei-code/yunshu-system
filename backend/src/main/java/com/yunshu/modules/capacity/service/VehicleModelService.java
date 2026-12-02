@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -57,16 +58,23 @@ public class VehicleModelService {
         String keyword = trim(query.getKeyword());
         Map<Long, SysDept> depts = userOrgService.deptMap();
         Map<Long, Set<Long>> scopeMap = scopeService.scopeMap(VehicleScopeService.BIZ_MODEL);
+        List<SysVehicleModel> all = modelMapper.selectList(Wrappers.<SysVehicleModel>lambdaQuery()
+                .orderByAsc(SysVehicleModel::getSortOrder)
+                .orderByAsc(SysVehicleModel::getId));
+        Map<Long, String> userNames = resolveUserNames(all);
 
-        List<SysVehicleModel> filtered = modelMapper.selectList(Wrappers.<SysVehicleModel>lambdaQuery()
-                        .orderByAsc(SysVehicleModel::getSortOrder)
-                        .orderByAsc(SysVehicleModel::getId))
-                .stream()
+        List<SysVehicleModel> filtered = all.stream()
                 .filter(item -> keyword == null || contains(item.getModelName(), keyword))
+                .filter(item -> contains(item.getModelName(), query.getModelName()))
+                .filter(item -> contains(item.getRemark(), query.getRemark()))
+                .filter(item -> query.getUpdateByName() == null
+                        || contains(userNames.get(item.getUpdateBy()), query.getUpdateByName()))
+                .filter(item -> query.getDeptId() == null || Objects.equals(query.getDeptId(), item.getDeptId()))
                 .filter(item -> query.getUsageScope() == null
                         || Objects.equals(query.getUsageScope(), item.getUsageScope()))
                 .filter(item -> query.getStatus() == null || Objects.equals(query.getStatus(), item.getStatus()))
-                .sorted(comparator(query, depts))
+                .filter(item -> inRange(item.getLengthM(), query.getLengthMMin(), query.getLengthMMax()))
+                .sorted(comparator(query, depts, userNames))
                 .toList();
 
         int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
@@ -75,7 +83,6 @@ public class VehicleModelService {
         int from = Math.min((pageNum - 1) * pageSize, filtered.size());
         int to = Math.min(from + pageSize, filtered.size());
 
-        Map<Long, String> userNames = resolveUserNames(filtered);
         CapacityPageVO<VehicleModelVO> result = new CapacityPageVO<>();
         result.setRecords(filtered.subList(from, to).stream()
                 .map(item -> toVO(item, depts, userNames, scopeMap.getOrDefault(item.getId(), Set.of())))
@@ -204,7 +211,8 @@ public class VehicleModelService {
         }
     }
 
-    private Comparator<SysVehicleModel> comparator(VehicleModelQuery query, Map<Long, SysDept> depts) {
+    private Comparator<SysVehicleModel> comparator(VehicleModelQuery query, Map<Long, SysDept> depts,
+                                                   Map<Long, String> userNames) {
         Comparator<SysVehicleModel> fallback = Comparator.comparing(SysVehicleModel::getSortOrder,
                         Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(SysVehicleModel::getId);
@@ -226,6 +234,8 @@ public class VehicleModelService {
             case "sortOrder" -> Comparator.comparing(SysVehicleModel::getSortOrder,
                     Comparator.nullsLast(Comparator.naturalOrder()));
             case "updateTime" -> Comparator.comparing(SysVehicleModel::getUpdateTime,
+                    Comparator.nullsLast(Comparator.naturalOrder()));
+            case "updateByName" -> Comparator.comparing(item -> userNames.get(item.getUpdateBy()),
                     Comparator.nullsLast(Comparator.naturalOrder()));
             case "id" -> Comparator.comparing(SysVehicleModel::getId);
             default -> null;
@@ -300,7 +310,21 @@ public class VehicleModelService {
     }
 
     private boolean contains(String source, String keyword) {
-        return source != null && source.toLowerCase(Locale.ROOT).contains(keyword.toLowerCase(Locale.ROOT));
+        return keyword == null || (source != null
+                && source.toLowerCase(Locale.ROOT).contains(keyword.toLowerCase(Locale.ROOT)));
+    }
+
+    private boolean inRange(BigDecimal value, BigDecimal min, BigDecimal max) {
+        if (min == null && max == null) {
+            return true;
+        }
+        if (value == null) {
+            return false;
+        }
+        if (min != null && value.compareTo(min) < 0) {
+            return false;
+        }
+        return max == null || value.compareTo(max) <= 0;
     }
 
     private String trim(String value) {

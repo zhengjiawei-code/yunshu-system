@@ -19,9 +19,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 运力管理 · 车型管理（菜单 1903）。查看不限制，按钮权限由前端控制。
@@ -36,8 +38,8 @@ public class VehicleModelController {
 
     @Operation(summary = "车型分页列表")
     @GetMapping("/page")
-    public ApiResult<CapacityPageVO<VehicleModelVO>> page(VehicleModelQuery query) {
-        return ApiResult.ok(modelService.page(query));
+    public ApiResult<CapacityPageVO<VehicleModelVO>> page(@RequestParam Map<String, String> params) {
+        return ApiResult.ok(modelService.page(VehicleModelQuery.from(params)));
     }
 
     @Operation(summary = "车型下拉（按当前部门使用范围过滤）")

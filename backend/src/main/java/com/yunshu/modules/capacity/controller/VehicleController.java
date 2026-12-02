@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 运力管理 · 车辆管理（菜单 1902）。查看不限制，按钮权限由前端控制。
@@ -38,8 +39,8 @@ public class VehicleController {
 
     @Operation(summary = "车辆分页列表")
     @GetMapping("/page")
-    public ApiResult<CapacityPageVO<VehicleVO>> page(VehicleQuery query) {
-        return ApiResult.ok(vehicleService.page(query));
+    public ApiResult<CapacityPageVO<VehicleVO>> page(@RequestParam Map<String, String> params) {
+        return ApiResult.ok(vehicleService.page(VehicleQuery.from(params)));
     }
 
     @Operation(summary = "车辆表单下拉：类型/能源/车队归属/使用范围/车型/机构")
