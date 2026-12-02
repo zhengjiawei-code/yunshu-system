@@ -29,7 +29,30 @@ public class ExportFileStorage {
         String dir = configuredDir == null || configuredDir.isBlank()
                 ? System.getProperty("user.home") + "/.yunshu/export"
                 : configuredDir.trim();
-        this.baseDir = Paths.get(dir).toAbsolutePath().normalize();
+        this.baseDir = resolveWritableDir(Paths.get(dir).toAbsolutePath().normalize());
+    }
+
+    /** 配置目录不可写（如受限运行环境）时回退到系统临时目录，避免导出任务整体失败 */
+    private static Path resolveWritableDir(Path preferred) {
+        if (writable(preferred)) {
+            return preferred;
+        }
+        Path fallback = Paths.get(System.getProperty("java.io.tmpdir"), "yunshu-export")
+                .toAbsolutePath().normalize();
+        if (!writable(fallback)) {
+            throw new IllegalStateException("导出目录不可写：" + preferred + " / " + fallback);
+        }
+        log.warn("导出目录不可写，已回退到系统临时目录：{}", fallback);
+        return fallback;
+    }
+
+    private static boolean writable(Path dir) {
+        try {
+            Files.createDirectories(dir);
+            return Files.isWritable(dir);
+        } catch (IOException ex) {
+            return false;
+        }
     }
 
     /** 本次导出目标文件 */
