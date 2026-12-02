@@ -1160,7 +1160,7 @@ async function printWaybill(waybillId: number, waybillNo: string) {
   try {
     lodop = await loadLodop()
   } catch {
-    ElMessage.warning('运单已保存，但未检测到打印机，未发送打印任务')
+    ElMessage.warning('运单已保存，但未检测到 C-Lodop 打印插件；请到「打印机设置」下载安装后补打')
     return
   }
   try {
@@ -1168,7 +1168,7 @@ async function printWaybill(waybillId: number, waybillNo: string) {
     const fingerprint = await computeFingerprint(printers, lodopVersion(lodop))
     const machine = await getMachineConfig({ printers, fingerprint, lodopVersion: lodopVersion(lodop) })
     if (!machine.detected || !machine.labelPrinter) {
-      ElMessage.warning('运单已保存，但未检测到打印机，未发送打印任务')
+      ElMessage.warning('运单已保存，但未检测到可用打印机；请到「打印机设置」检查后补打')
       return
     }
     const quantity = form.goodsList.reduce((sum, row) => sum + Number(row.quantity ?? 0), 0)

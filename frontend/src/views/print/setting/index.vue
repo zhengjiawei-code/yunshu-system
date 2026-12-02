@@ -13,15 +13,55 @@
           <div class="block-head">
             <div>
               <div class="block-title">打印机绑定</div>
-              <div class="block-desc">打印机列表来自本机打印插件；选好保存即可用于开单打印。</div>
+              <div class="block-desc">
+                打印机列表来自本机 C-Lodop 打印插件；未安装可
+                <a class="download-link" :href="CLODOP_DOWNLOAD_PAGE" target="_blank" rel="noopener noreferrer">下载打印插件</a>
+                ，选好保存即可用于开单打印。
+              </div>
             </div>
             <div class="block-actions">
               <span class="dot" :class="detected ? 'ok' : 'warn'" />
-              <span class="conn-text">{{ detected ? `已连接 · 检测到 ${printers.length} 台打印机` : '未检测到打印机' }}</span>
+              <span class="conn-text">{{ connText }}</span>
               <el-button size="small" :loading="detecting" @click="refreshPrinters">重新检测</el-button>
             </div>
           </div>
         </template>
+
+        <el-alert
+          v-if="loaded && !pluginReady"
+          type="warning"
+          :closable="false"
+          show-icon
+          class="detect-hint"
+        >
+          <template #title>未检测到 C-Lodop 打印插件</template>
+          <div class="plugin-guide">
+            <p>开单打印依赖本机的 C-Lodop 打印服务，请先下载安装并保持运行，再回来重新检测。</p>
+            <p v-if="installers.length > 1" class="plugin-note">未识别到操作系统，已同时列出 Windows 与 macOS 安装包。</p>
+            <div class="plugin-actions">
+              <el-button
+                v-for="item in installers"
+                :key="item.os"
+                type="primary"
+                size="small"
+                @click="openDownload(item.url)"
+              >
+                {{ item.buttonText }}
+              </el-button>
+              <el-button size="small" :loading="detecting" @click="refreshPrinters">重新检测</el-button>
+            </div>
+            <div class="plugin-meta">
+              <div v-for="item in installers" :key="item.os">
+                {{ item.osLabel }}：{{ item.version }}；来源 lodop.net 官方下载中心；SHA-256 {{ item.sha256 }}
+              </div>
+            </div>
+            <ol class="plugin-steps">
+              <li>下载对应系统的安装包并完成安装；</li>
+              <li>安装后保持打印服务运行（默认端口 8000，备用 18000）；</li>
+              <li>回到本页点「重新检测」，检测到打印机后选择并保存。</li>
+            </ol>
+          </div>
+        </el-alert>
 
         <el-alert
           v-if="detectHint"
@@ -173,7 +213,17 @@ import {
 import { getWaybillPage } from '@/api/operation'
 import type { MachineConfig, PrintTemplate } from '@/types/print'
 import { useUserStore } from '@/stores/user'
-import { computeFingerprint, listPrinters, loadLodop, lodopVersion, printLabel, printReceipt } from '@/utils/lodop'
+import {
+  CLODOP_DOWNLOAD_PAGE,
+  CLODOP_MISSING_MESSAGE,
+  computeFingerprint,
+  installersForClient,
+  listPrinters,
+  loadLodop,
+  lodopVersion,
+  printLabel,
+  printReceipt
+} from '@/utils/lodop'
 
 defineOptions({ name: 'PrintSetting' })
 
@@ -182,6 +232,8 @@ const canEdit = computed(() => userStore.hasPerm('print:setting:edit'))
 
 const detecting = ref(false)
 const printers = ref<string[]>([])
+const pluginReady = ref(false)
+const installers = installersForClient()
 const lodop = ref<Awaited<ReturnType<typeof loadLodop>> | null>(null)
 const fingerprint = ref('')
 const version = ref('')
@@ -196,10 +248,15 @@ const globalTemplates = ref<PrintTemplate[]>([])
 const selected = ref<PrintTemplate | null>(null)
 const savingTemplate = ref(false)
 
-const detected = computed(() => printers.value.length > 0 && machine.value?.detected !== false)
+const detected = computed(() => pluginReady.value && printers.value.length > 0 && machine.value?.detected !== false)
+const connText = computed(() => {
+  if (!pluginReady.value) return '未检测到打印插件'
+  if (!printers.value.length) return '插件已连接 · 未检测到打印机'
+  return `已连接 · 检测到 ${printers.value.length} 台打印机`
+})
 const detectHint = computed(() => {
-  if (!loaded.value) return ''
-  if (!printers.value.length) return '未检测到打印机，请确认打印插件已启动。'
+  if (!loaded.value || !pluginReady.value) return ''
+  if (!printers.value.length) return '打印插件已连接，但未检测到本机打印机，请检查打印机连接与驱动后重新检测。'
   const missing = machine.value?.missingPrinters || []
   if (missing.length) return `已绑定的打印机不在本机：${missing.join('、')}，请重新选择。`
   return ''
@@ -234,6 +291,7 @@ async function refreshPrinters() {
   try {
     const instance = await loadLodop()
     lodop.value = instance
+    pluginReady.value = true
     printers.value = listPrinters(instance)
     version.value = lodopVersion(instance)
     fingerprint.value = await computeFingerprint(printers.value, version.value)
@@ -249,11 +307,16 @@ async function refreshPrinters() {
   } catch {
     printers.value = []
     lodop.value = null
+    pluginReady.value = false
     loaded.value = true
-    ElMessage.warning('未检测到打印机，请确认打印插件已启动。')
+    ElMessage.warning(CLODOP_MISSING_MESSAGE)
   } finally {
     detecting.value = false
   }
+}
+
+function openDownload(url: string) {
+  window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 async function savePrinters() {
@@ -292,7 +355,7 @@ async function testPrintReceipt() {
 
 async function testPrint(type: 'LABEL' | 'RECEIPT') {
   if (!lodop.value) {
-    ElMessage.warning('未检测到打印机，请确认打印插件已启动。')
+    ElMessage.warning(CLODOP_MISSING_MESSAGE)
     return
   }
   testing.value = true
@@ -454,6 +517,43 @@ onMounted(async () => {
 }
 .detect-hint {
   margin-bottom: 12px;
+}
+.download-link {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+.download-link:hover {
+  text-decoration: underline;
+}
+.plugin-guide {
+  line-height: 1.7;
+}
+.plugin-guide p {
+  margin: 0 0 8px;
+}
+.plugin-note {
+  color: var(--color-warning, #b88230);
+}
+.plugin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.plugin-meta {
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  word-break: break-all;
+}
+.plugin-steps {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.plugin-steps li {
+  margin: 2px 0;
 }
 .printer-grid {
   display: grid;

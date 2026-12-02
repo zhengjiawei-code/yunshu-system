@@ -258,13 +258,23 @@ C-Lodop `SET_PRINT_PAGESIZE(intOrient, width, height, pageName)`，宽高单位 
 - **端口冲突**：C-Lodop 会自动调整端口或由 IT 在管理界面改端口；系统配置页显示实际连通端口。
 - **版本**：前端启动时 `getLodop()`，并在配置页显示 C-Lodop 版本；低于最低版本（建议 6.6.x）提示升级。
 - **升级**：官方安装包覆盖安装，重启服务；同时更新前端静态资源中的 `LodopFuncs.js`，保持与 C-Lodop 版本匹配。
-- **分发**：安装包和版本由 IT 统一管理；系统只做版本检测和提示，不自动下载安装。
+- **分发**：安装包和版本由 IT 统一登记；系统内置官方下载入口，按访问端系统自动给出 Windows / macOS 对应安装包，识别不出时两者都列；只跳转官方下载，不自动安装。
+- **官方安装包登记（2026-12-02 核对）**：
+
+| 系统 | 安装包 | 版本说明 | 官方地址 | SHA-256 |
+|---|---|---|---|---|
+| Windows | `Lodop6.226_Clodop6.647.zip` | Lodop 6.226 + C-Lodop 6.647，含 32/64 位 Windows 安装包 | https://www.lodop.net/download/Lodop6.226_Clodop6.647.zip | `628663f1bcbd7450a2617a0e266ee4d077eb3f900e94b4a338af644264733fcd` |
+| macOS | `Lodop7.142_MacOS_X64_CN.zip` | Lodop7 1.142 macOS X64 中文版（Intel；Apple 芯片需 Rosetta） | https://www.lodop.net/download/Lodop7.142_MacOS_X64_CN.zip | `94662ada1f9ef363c1b5d9995f446672bbb963770fce0194c93d3724b48ca3dd` |
+
+  - 校验：Windows 用 `certutil -hashfile <包> SHA256`，macOS 用 `shasum -a 256 <包>`，与上表不一致不得安装。
+  - 来源：Lodop 官网下载中心 https://www.lodop.net/download.html ；版本升级时同步更新本表与前端常量 `LODOP_INSTALLERS`。
+  - macOS 版为 Lodop7 本地 Web 打印服务，接口与 C-Lodop 一致；若现场只用 Windows 开单电脑，以 Windows 包为准。
 
 ### 2.9 失败诊断与提示
 
 | 现象 | 判断 | 提示/处理 |
 |---|---|---|
-| `getLodop()` 返回 null | C-Lodop 未安装/未启动 | 「请安装并启动 C-Lodop 打印服务」，给官方下载/IT 联系方式 |
+| `getLodop()` 返回 null | C-Lodop 未安装/未启动 | 「未检测到 C-Lodop 打印插件」+ 按系统给出 Windows/macOS 官方下载按钮 + 「重新检测」；提示安装后保持服务运行 |
 | HTTP 8000/18000 都连不上 | 服务未启动/端口被占/防火墙 | 检查服务状态与端口；给出实际端口配置说明 |
 | HTTPS 8443 连不上 | 服务未启动/证书过期/浏览器拦截 | 升级 C-Lodop、检查 8443、放行本地网络权限 |
 | 打印机名为空或不存在 | 本机配置的打印机不在当前打印机列表 | 重新选择打印机；不回落默认打印机 |

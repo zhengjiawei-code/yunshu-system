@@ -13,37 +13,123 @@ type Lodop = {
   GET_PRINTER_NAME: (index: number) => string
   GET_LAST_ERROR?: () => string
   Version?: string
+  VERSION?: string
   CLODOP_VERSION?: string
+  CVERSION?: string
+  Printers?: { list?: Array<{ name: string }> }
 }
 
 declare global {
   interface Window {
-    getLodop?: () => Lodop
+    /** Windows 版 C-Lodop 暴露的入口 */
+    getLodop?: () => Lodop | null
+    /** macOS/Linux 版 Lodop7 暴露的入口；runing=true 时跳过就绪检查 */
+    getCLodop?: (runing?: boolean) => Lodop | null
+    CLODOP?: Lodop | null
+    CLODOP2015_7028?: Lodop | null
+    LODOP?: Lodop | null
   }
 }
 
+/** C-Lodop 官方下载中心；按访问端系统给出对应安装包，识别不出时两个都给。 */
+export const CLODOP_DOWNLOAD_PAGE = 'https://www.lodop.net/download.html'
+
+export interface LodopInstaller {
+  os: 'windows' | 'mac'
+  osLabel: string
+  buttonText: string
+  url: string
+  version: string
+  sha256: string
+}
+
+/** 官方安装包（2026-12-02 核对，来源 lodop.net 下载中心）。 */
+export const LODOP_INSTALLERS: LodopInstaller[] = [
+  {
+    os: 'windows',
+    osLabel: 'Windows',
+    buttonText: '下载 Windows 版',
+    url: 'https://www.lodop.net/download/Lodop6.226_Clodop6.647.zip',
+    version: 'Lodop 6.226 + C-Lodop 6.647（含 32/64 位 Windows 安装包）',
+    sha256: '628663f1bcbd7450a2617a0e266ee4d077eb3f900e94b4a338af644264733fcd'
+  },
+  {
+    os: 'mac',
+    osLabel: 'macOS',
+    buttonText: '下载 macOS 版',
+    url: 'https://www.lodop.net/download/Lodop7.142_MacOS_X64_CN.zip',
+    version: 'Lodop7 1.142 macOS X64 中文版（Intel，Apple 芯片需 Rosetta）',
+    sha256: '94662ada1f9ef363c1b5d9995f446672bbb963770fce0194c93d3724b48ca3dd'
+  }
+]
+
+/** 按浏览器 UA 判断访问端系统；判断不出返回 other，由调用方展示全部安装包。 */
+export function detectClientOs(): 'windows' | 'mac' | 'other' {
+  const ua = navigator.userAgent.toLowerCase()
+  if (ua.includes('windows')) return 'windows'
+  if (ua.includes('mac os') || ua.includes('macintosh')) return 'mac'
+  return 'other'
+}
+
+export function installersForClient(): LodopInstaller[] {
+  const os = detectClientOs()
+  return os === 'other' ? LODOP_INSTALLERS : LODOP_INSTALLERS.filter((item) => item.os === os)
+}
+
+/** 插件未安装/未启动时的统一提示，页面可据此引导下载。 */
+export const CLODOP_MISSING_MESSAGE = '未检测到 C-Lodop 打印插件，请先安装并启动'
+
 let lodopPromise: Promise<Lodop> | null = null
 
-/** 加载 C-Lodop：优先 8000，失败再试 18000；不依赖后端。 */
-export function loadLodop(): Promise<Lodop> {
-  if (window.getLodop) {
-    try {
-      return Promise.resolve(window.getLodop())
-    } catch {
-      // 继续走脚本重载
-    }
+/** 从不同版本插件暴露的全局入口取实例：Windows 用 getLodop，macOS/Linux Lodop7 用 getCLodop。 */
+function resolveLodopInstance(): Lodop | null {
+  try {
+    const win = window.getLodop?.()
+    if (win) return win
+  } catch {
+    // 继续尝试其它入口
   }
+  try {
+    const cloud = window.getCLodop?.(true)
+    if (cloud) return cloud
+  } catch {
+    // 继续尝试全局对象
+  }
+  return window.CLODOP || window.CLODOP2015_7028 || window.LODOP || null
+}
+
+/** 探测地址：HTTP 页面走 8000/18000，HTTPS 页面走官方 8443；同时覆盖 localhost 与 127.0.0.1。 */
+function lodopScriptUrls(): string[] {
+  if (window.location.protocol === 'https:') {
+    return [
+      'https://localhost.lodop.net:8443/CLodopfuncs.js?priority=1',
+      'https://localhost.c-lodop.com:8443/CLodopfuncs.js?priority=1',
+      'https://localhost:8443/CLodopfuncs.js?priority=1'
+    ]
+  }
+  return ['localhost', '127.0.0.1'].flatMap((host) => [
+    `http://${host}:8000/CLodopfuncs.js?priority=1`,
+    `http://${host}:18000/CLodopfuncs.js?priority=1`
+  ])
+}
+
+/** 加载打印插件：多协议/多端口探测，兼容 Windows C-Lodop 与 macOS/Linux Lodop7。 */
+export function loadLodop(): Promise<Lodop> {
+  const existing = resolveLodopInstance()
+  if (existing) return Promise.resolve(existing)
   if (lodopPromise) return lodopPromise
   lodopPromise = new Promise((resolve, reject) => {
-    const ports = ['8000', '18000']
+    const urls = lodopScriptUrls()
     let index = 0
     const tryNext = () => {
-      if (index >= ports.length) {
-        reject(new Error('未检测到打印机，请确认打印插件已启动。'))
+      if (index >= urls.length) {
+        // 失败后清空缓存，确保安装插件后「重新检测」能真正重试
+        lodopPromise = null
+        reject(new Error(CLODOP_MISSING_MESSAGE))
         return
       }
       const script = document.createElement('script')
-      script.src = `http://localhost:${ports[index++]}/CLodopfuncs.js?priority=1`
+      script.src = urls[index++]
       script.async = true
       const timer = window.setTimeout(() => {
         script.remove()
@@ -51,14 +137,13 @@ export function loadLodop(): Promise<Lodop> {
       }, 3000)
       script.onload = () => {
         window.clearTimeout(timer)
-        try {
-          const lodop = window.getLodop?.()
-          if (!lodop) throw new Error('打印插件未就绪')
+        const lodop = resolveLodopInstance()
+        if (lodop) {
           resolve(lodop)
-        } catch {
-          script.remove()
-          tryNext()
+          return
         }
+        script.remove()
+        tryNext()
       }
       script.onerror = () => {
         window.clearTimeout(timer)
@@ -79,11 +164,13 @@ export function listPrinters(lodop: Lodop): string[] {
     const name = lodop.GET_PRINTER_NAME?.(i)
     if (name) names.push(name)
   }
-  return names
+  if (names.length) return names
+  // 部分 Lodop7 版本把打印机列表直接挂在实例的 Printers 上
+  return (lodop.Printers?.list || []).map((item) => item.name).filter(Boolean)
 }
 
 export function lodopVersion(lodop: Lodop): string {
-  return lodop.Version || lodop.CLODOP_VERSION || '6.x'
+  return lodop.Version || lodop.VERSION || lodop.CLODOP_VERSION || lodop.CVERSION || '6.x'
 }
 
 /** 打印标签：每张不同编号，运单号后缀 -1…-N，条码/二维码同值。 */

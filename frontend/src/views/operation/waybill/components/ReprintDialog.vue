@@ -40,6 +40,18 @@
         show-icon
         class="rp-hint"
       />
+      <div v-if="pluginMissing" class="rp-install">
+        <el-button
+          v-for="item in installers"
+          :key="item.os"
+          type="primary"
+          size="small"
+          @click="openDownload(item.url)"
+        >
+          {{ item.buttonText }}
+        </el-button>
+        <span class="rp-install-tip">安装并启动 C-Lodop 后，请重新打开本弹窗。</span>
+      </div>
     </div>
 
     <div v-else class="rp-result">
@@ -85,7 +97,7 @@ import { ElMessage } from 'element-plus'
 import { createReprintTask, getEffectiveTemplate, getMachineConfig, listTemplates, reportReprintResult } from '@/api/print'
 import type { PrintTemplate, ReprintItem } from '@/types/print'
 import type { WaybillRecord } from '@/types/operation'
-import { computeFingerprint, listPrinters, loadLodop, lodopVersion, printLabel, printReceipt } from '@/utils/lodop'
+import { computeFingerprint, installersForClient, listPrinters, loadLodop, lodopVersion, printLabel, printReceipt, CLODOP_MISSING_MESSAGE } from '@/utils/lodop'
 
 const props = defineProps<{
   modelValue: boolean
@@ -113,6 +125,8 @@ const batchNo = ref('')
 const labelPrinter = ref('')
 const receiptPrinter = ref('')
 const hint = ref('')
+const pluginMissing = ref(false)
+const installers = installersForClient()
 
 const successCount = computed(() => results.value.filter((r) => r.status === 'SUCCESS').length)
 const failCount = computed(() => results.value.filter((r) => r.status === 'FAIL').length)
@@ -122,6 +136,7 @@ async function onOpen() {
   batchNo.value = ''
   copies.value = 1
   hint.value = ''
+  pluginMissing.value = false
   try {
     const instance = await loadLodop()
     const printers = listPrinters(instance)
@@ -143,8 +158,13 @@ async function onOpen() {
       templateId.value = effective.template.id || undefined
     }
   } catch {
-    hint.value = '未检测到打印机，请确认打印插件已启动。'
+    pluginMissing.value = true
+    hint.value = CLODOP_MISSING_MESSAGE
   }
+}
+
+function openDownload(url: string) {
+  window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 async function run(ids: number[]) {
@@ -236,6 +256,16 @@ function close() {
 }
 .rp-hint {
   margin-top: 4px;
+}
+.rp-install {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.rp-install-tip {
+  font-size: 12px;
+  color: var(--color-text-secondary);
 }
 .rp-summary {
   display: flex;

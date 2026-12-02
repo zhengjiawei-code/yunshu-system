@@ -154,6 +154,13 @@
   /* 检测提示 */
   .machine-hint { margin-top: 12px; padding: 8px 10px; border-radius: 4px; background: #f8fafc; border: 1px solid var(--color-border-light); color: var(--color-text-secondary); font-size: 11px; line-height: 1.6; }
   .machine-hint.warn { background: var(--color-warning-light-5); border-color: #ead9bb; color: var(--color-warning-text); }
+  .plugin-guide-card { margin-top: 4px; margin-bottom: 12px; padding: 12px 14px; border-radius: 6px; background: var(--color-warning-light-5); border: 1px solid #ead9bb; color: var(--color-warning-text); font-size: 12px; line-height: 1.7; }
+  .plugin-guide-title { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+  .plugin-guide-card p { margin: 0 0 8px; }
+  .plugin-guide-note { margin-bottom: 8px; }
+  .plugin-guide-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .plugin-guide-meta { font-size: 11px; color: var(--color-text-secondary); word-break: break-all; margin-bottom: 8px; }
+  .plugin-guide-steps { margin: 0; padding-left: 18px; font-size: 11px; color: var(--color-text-secondary); }
   .inp.readonly { background: #f7f8fa; color: var(--color-text-secondary); }
 
   /* 小票版式示意（静态说明，非打印预览） */
@@ -608,7 +615,7 @@
         <div class="block-head">
           <div>
             <div class="block-title">打印机绑定</div>
-            <div class="block-desc">打印机列表来自本机打印插件；选好保存即可用于开单打印。</div>
+            <div class="block-desc">打印机列表来自本机 C-Lodop 打印插件；未安装可 <a href="https://www.lodop.net/download.html" target="_blank" rel="noopener" style="color:var(--color-primary)">下载打印插件</a>；选好保存即可用于开单打印。</div>
           </div>
           <div class="agent-state">
             <span class="dot ok" id="printerDot"></span>
@@ -617,7 +624,19 @@
           </div>
         </div>
         <div class="block-body">
-          <div class="machine-hint warn" id="printerDetectHint" hidden>未检测到打印机，请确认打印插件已启动。</div>
+          <div class="plugin-guide-card" id="pluginGuide" hidden>
+            <div class="plugin-guide-title">未检测到 C-Lodop 打印插件</div>
+            <p>开单打印依赖本机的 C-Lodop 打印服务，请先下载安装并保持运行，再回来重新检测。</p>
+            <div class="plugin-guide-note" id="pluginGuideNote" hidden>未识别到操作系统，已同时列出 Windows 与 macOS 安装包。</div>
+            <div class="plugin-guide-actions" id="pluginGuideActions"></div>
+            <div class="plugin-guide-meta" id="pluginGuideMeta"></div>
+            <ol class="plugin-guide-steps">
+              <li>下载对应系统的安装包并完成安装；</li>
+              <li>安装后保持打印服务运行（默认端口 8000，备用 18000）；</li>
+              <li>回到本页点「重新检测」，检测到打印机后选择并保存。</li>
+            </ol>
+          </div>
+          <div class="machine-hint warn" id="printerDetectHint" hidden></div>
           <div class="printer-grid">
             <div class="field">
               <label>标签打印机 <span class="muted">（必填）</span></label>
@@ -1457,18 +1476,45 @@ function showPage(page) {
 /* =========================================================
    打印机检测状态（机器识别全部后端自动，页面只给最简提示）
    ========================================================= */
+/* 官方安装包（2026-12-02 核对，来源 lodop.net 下载中心） */
+const LODOP_INSTALLERS = [
+  { os: 'windows', osLabel: 'Windows', buttonText: '下载 Windows 版', url: 'https://www.lodop.net/download/Lodop6.226_Clodop6.647.zip', version: 'Lodop 6.226 + C-Lodop 6.647（含 32/64 位 Windows 安装包）', sha256: '628663f1bcbd7450a2617a0e266ee4d077eb3f900e94b4a338af644264733fcd' },
+  { os: 'mac', osLabel: 'macOS', buttonText: '下载 macOS 版', url: 'https://www.lodop.net/download/Lodop7.142_MacOS_X64_CN.zip', version: 'Lodop7 1.142 macOS X64 中文版（Intel，Apple 芯片需 Rosetta）', sha256: '94662ada1f9ef363c1b5d9995f446672bbb963770fce0194c93d3724b48ca3dd' }
+];
+function detectClientOs() {
+  const ua = navigator.userAgent.toLowerCase();
+  if (ua.includes('windows')) return 'windows';
+  if (ua.includes('mac os') || ua.includes('macintosh')) return 'mac';
+  return 'other';
+}
+function installersForClient() {
+  const os = detectClientOs();
+  return os === 'other' ? LODOP_INSTALLERS : LODOP_INSTALLERS.filter(i => i.os === os);
+}
+
 function syncPrinterDetectHint() {
   const detected = state.machine.configured;
   const missing = [state.printers.label, state.printers.receipt].filter(p => p && !state.printers.available.includes(p));
   const dot = $('#printerDot');
   const conn = $('#printerConnText');
   const hint = $('#printerDetectHint');
+  const guide = $('#pluginGuide');
   if (dot) dot.className = 'dot ' + (detected ? 'ok' : 'warn');
-  if (conn) conn.textContent = detected ? `已连接 · 检测到 ${state.printers.available.length} 台打印机` : '未检测到打印机';
+  if (conn) conn.textContent = detected ? `已连接 · 检测到 ${state.printers.available.length} 台打印机` : '未检测到打印插件';
+  if (guide) {
+    guide.hidden = detected;
+    if (!detected) {
+      const list = installersForClient();
+      const note = $('#pluginGuideNote'); if (note) note.hidden = list.length <= 1;
+      const actions = $('#pluginGuideActions');
+      if (actions) actions.innerHTML = list.map(i => `<a class="btn primary tiny" href="${i.url}" target="_blank" rel="noopener">${i.buttonText}</a>`).join('');
+      const meta = $('#pluginGuideMeta');
+      if (meta) meta.innerHTML = list.map(i => `${i.osLabel}：${i.version}；来源 lodop.net 官方下载中心；SHA-256 ${i.sha256}`).join('<br>');
+    }
+  }
   if (hint) {
-    hint.hidden = detected && missing.length === 0;
-    if (!detected) hint.textContent = '未检测到打印机，请确认打印插件已启动。';
-    else if (missing.length) hint.textContent = `已绑定的打印机不在本机：${missing.join('、')}，请重新选择。`;
+    hint.hidden = !detected || missing.length === 0;
+    if (detected && missing.length) hint.textContent = `已绑定的打印机不在本机：${missing.join('、')}，请重新选择。`;
   }
 }
 
@@ -1517,7 +1563,7 @@ function openReprint(type) {
   const items = selectedWaybillList();
   if (items.length === 0) { showToast('请先勾选运单', 'warn'); return; }
   if (!state.machine.configured) {
-    showToast('未检测到打印机，请确认打印插件已启动。', 'warn');
+    showToast('未检测到 C-Lodop 打印插件，请在「打印机设置」页下载安装后重试。', 'warn');
     return;
   }
   reprintCtx = {
