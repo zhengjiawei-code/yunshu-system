@@ -69,8 +69,8 @@
             <el-empty description="运输轨迹将在下一阶段开放" :image-size="80" />
           </el-tab-pane>
 
-          <el-tab-pane label="核销信息" name="verify">
-            <el-empty description="核销信息将在下一阶段开放" :image-size="80" />
+          <el-tab-pane label="核销信息" name="verify" lazy>
+            <waybill-verify-panel :waybill-id="idOfRoute()" />
           </el-tab-pane>
 
           <el-tab-pane label="回单信息" name="receipt">
@@ -151,6 +151,7 @@ import {
 import WaybillForm, { type WaybillFormModel } from './components/WaybillForm.vue'
 import WaybillChildrenPanel from './components/WaybillChildrenPanel.vue'
 import WaybillVoidDialog from './components/WaybillVoidDialog.vue'
+import WaybillVerifyPanel from './components/WaybillVerifyPanel.vue'
 
 defineOptions({ name: 'OperationWaybillDetail' })
 

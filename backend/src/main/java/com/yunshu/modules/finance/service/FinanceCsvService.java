@@ -8,6 +8,7 @@ import com.yunshu.modules.finance.dto.VerificationListQuery;
 import com.yunshu.modules.finance.entity.BizVerificationBill;
 import com.yunshu.modules.finance.entity.SysPayChannel;
 import com.yunshu.modules.finance.vo.VerificationRowVO;
+import com.yunshu.modules.finance.vo.WaybillVerifyRowVO;
 import com.yunshu.modules.system.dept.entity.SysDept;
 import com.yunshu.modules.system.dept.mapper.SysDeptMapper;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +66,35 @@ public class FinanceCsvService {
                 line.add(money(fee.getAmount()));
             }
             appendLine(csv, line);
+        }
+        return withBom(csv.toString());
+    }
+
+    /** 运单详情 · 核销信息导出：一行一个费用项 */
+    public byte[] exportWaybillVerifyInfo(Long waybillId, VerificationListQuery query) {
+        List<WaybillVerifyRowVO> rows = verificationQueryService.waybillRows(waybillId, query);
+        StringBuilder csv = new StringBuilder();
+        appendLine(csv, List.of("费用项", "账单号", "核销金额", "已核金额", "未核金额",
+                "核销状态", "审核状态", "结算状态", "发起时间", "发起人",
+                "审核时间", "核销审核人", "结算时间", "结算操作人", "摘要"));
+        for (WaybillVerifyRowVO row : rows) {
+            appendLine(csv, List.of(
+                    nullSafe(row.getFeeName()),
+                    row.getBillNos() == null || row.getBillNos().isEmpty() ? "未发起" : String.join("、", row.getBillNos()),
+                    money(row.getAmount()),
+                    money(row.getSettledAmount()),
+                    money(row.getUnsettledAmount()),
+                    verifyStatusName(row.getVerifyStatus()),
+                    row.getAuditStatus() == null ? "" : auditStatusName(row.getAuditStatus()),
+                    row.getSettleStatus() == null ? "" : settleStatusName(row.getSettleStatus()),
+                    time(row.getVerifyTime()),
+                    nullSafe(row.getVerifyByName()),
+                    time(row.getAuditTime()),
+                    nullSafe(row.getAuditByName()),
+                    time(row.getSettleTime()),
+                    nullSafe(row.getSettleByName()),
+                    nullSafe(row.getSummary())
+            ));
         }
         return withBom(csv.toString());
     }
@@ -154,6 +185,10 @@ public class FinanceCsvService {
 
     private String nullSafe(String value) {
         return value == null ? "" : value;
+    }
+
+    private String time(LocalDateTime value) {
+        return value == null ? "" : value.toString().replace('T', ' ');
     }
 
     private String verifyStatusName(Integer code) {

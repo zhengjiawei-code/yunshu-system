@@ -177,6 +177,39 @@ export interface PayChannel {
   createTime?: string | null
 }
 
+/** 运单详情 · 核销信息：一行 = 一个费用项 */
+export interface WaybillVerifyRow {
+  feeCode: string
+  feeName: string
+  billNos: string[]
+  amount: number
+  settledAmount: number
+  unsettledAmount: number
+  verifyStatus: number
+  auditStatus?: number | null
+  settleStatus?: number | null
+  verifyTime?: string | null
+  verifyByName?: string | null
+  auditTime?: string | null
+  auditByName?: string | null
+  settleTime?: string | null
+  settleByName?: string | null
+  summary?: string | null
+}
+
+export interface WaybillVerifyInfo {
+  waybillId: number
+  waybillNo: string
+  customerName?: string | null
+  status?: number | null
+  records: WaybillVerifyRow[]
+  total: number
+  allTotal: number
+  rejectedCount: number
+  unstartedCount: number
+  summary: Record<string, number>
+}
+
 export interface PayChannelPayload {
   channelType: number | null
   channelName: string

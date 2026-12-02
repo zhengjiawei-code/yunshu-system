@@ -223,4 +223,58 @@
         LIMIT #{maxRows}
     </select>
 
+    <!-- 运单核销信息：费用基数（单表，受数据权限过滤） -->
+    <select id="selectWaybillFeeBase" resultType="java.util.LinkedHashMap">
+        SELECT
+            w.id            AS waybill_id,
+            w.waybill_no    AS waybill_no,
+            w.customer_name AS customer_name,
+            w.status        AS status,
+            w.prepaid_fee   AS prepaid_fee,
+            w.collect_fee   AS collect_fee,
+            w.return_fee    AS return_fee,
+            w.monthly_fee   AS monthly_fee
+        FROM biz_waybill w
+        WHERE w.id = #{waybillId} AND w.deleted = 0
+    </select>
+
+    <!-- 运单核销信息：成本/返款/代收费用事实行（单表，按 fee_code 聚合） -->
+    <select id="selectWaybillFeeFacts" resultType="java.util.LinkedHashMap">
+        SELECT
+            fee_code            AS fee_code,
+            IFNULL(MAX(amount), 0) AS amount
+        FROM biz_waybill_fee
+        WHERE row_type = 1 AND fee_status = 1 AND deleted = 0
+          AND fee_level = 1 AND waybill_id = #{waybillId}
+          AND trip_id = 0 AND trip_dest_id = 0
+          AND fee_code IN
+          <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+        GROUP BY fee_code
+    </select>
+
+    <!-- 运单核销信息：已发起账单明细（item 豁免表 JOIN bill 受过滤表） -->
+    <select id="selectWaybillVerifyBills" resultType="java.util.LinkedHashMap">
+        SELECT
+            i.fee_code      AS fee_code,
+            i.actual_amount AS actual_amount,
+            b.id            AS bill_id,
+            b.bill_no       AS bill_no,
+            b.audit_status  AS audit_status,
+            b.settle_status AS settle_status,
+            b.summary       AS summary,
+            b.verify_time   AS verify_time,
+            b.verify_by_name  AS verify_by_name,
+            b.audit_time    AS audit_time,
+            b.audit_by_name AS audit_by_name,
+            b.settle_time   AS settle_time,
+            b.settle_by_name AS settle_by_name
+        FROM biz_verification_item i
+        JOIN biz_verification_bill b ON b.id = i.bill_id AND b.deleted = 0
+        WHERE i.deleted = 0
+          AND i.source_type = 1
+          AND i.source_id = #{waybillId}
+          AND b.bill_type = 1
+        ORDER BY b.verify_time DESC, b.id DESC
+    </select>
+
 </mapper>

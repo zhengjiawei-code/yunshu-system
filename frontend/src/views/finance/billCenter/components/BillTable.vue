@@ -132,6 +132,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { Download } from '@element-plus/icons-vue'
 import SmartTable from '@/components/base/SmartTable.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
@@ -161,6 +162,7 @@ const emit = defineEmits<{
   action: [payload: { kind: string; row: BillRecord }]
 }>()
 
+const route = useRoute()
 const userStore = useUserStore()
 const canAudit = computed(() => userStore.hasPerm('finance:bill:audit'))
 const canUnaudit = computed(() => userStore.hasPerm('finance:bill:unaudit'))
@@ -359,6 +361,9 @@ async function handleColumnReset() {
 
 onMounted(async () => {
   initFilters()
+  // 运单核销信息点击账单号深链：预填账单号筛选并加载
+  const initialBillNo = typeof route.query.billNo === 'string' ? route.query.billNo : ''
+  if (initialBillNo) filters.billNo = initialBillNo
   await loadColumnConfig()
   await loadPage()
 })

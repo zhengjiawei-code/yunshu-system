@@ -9,6 +9,7 @@ import com.yunshu.modules.finance.service.VerificationService;
 import com.yunshu.modules.finance.vo.BillDetailVO;
 import com.yunshu.modules.finance.vo.VerificationPageVO;
 import com.yunshu.modules.finance.vo.VerificationTabVO;
+import com.yunshu.modules.finance.vo.WaybillVerifyInfoVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -62,6 +63,24 @@ public class VerificationController {
         byte[] data = csvService.exportVerification(VerificationListQuery.from(params));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=verification.csv")
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(data);
+    }
+
+    @Operation(summary = "运单详情核销信息：一个费用项一行")
+    @GetMapping("/waybill/{waybillId}/verify-info")
+    public ApiResult<WaybillVerifyInfoVO> waybillVerifyInfo(@PathVariable Long waybillId,
+                                                            @RequestParam Map<String, String> params) {
+        return ApiResult.ok(queryService.waybillInfo(waybillId, VerificationListQuery.from(params)));
+    }
+
+    @Operation(summary = "运单详情核销信息导出 CSV")
+    @GetMapping("/waybill/{waybillId}/verify-info/export")
+    public ResponseEntity<byte[]> exportWaybillVerifyInfo(@PathVariable Long waybillId,
+                                                          @RequestParam Map<String, String> params) {
+        byte[] data = csvService.exportWaybillVerifyInfo(waybillId, VerificationListQuery.from(params));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=waybill-verification.csv")
                 .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
                 .body(data);
     }

@@ -8,6 +8,8 @@ import com.yunshu.modules.finance.mapper.VerificationQueryMapper;
 import com.yunshu.modules.finance.vo.VerificationPageVO;
 import com.yunshu.modules.finance.vo.VerificationRowVO;
 import com.yunshu.modules.finance.vo.VerificationTabVO;
+import com.yunshu.modules.finance.vo.WaybillVerifyInfoVO;
+import com.yunshu.modules.finance.vo.WaybillVerifyRowVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -36,6 +38,15 @@ public class VerificationQueryService {
     private static final int MAX_ROWS = 20000;
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
+    /** 运单核销信息：展示顺序即费用项顺序 */
+    private static final List<String> WAYBILL_FEE_CODES = List.of(
+            "INC01", "INC02", "INC03", "INC04",
+            "FEE0024", "FEE0025", "FEE0023", "FEE0027", "FEE0022", "FEE0026", "FEE0029");
+
+    /** 运单核销信息：走 biz_waybill_fee 事实行的费用编码 */
+    private static final List<String> WAYBILL_FACT_CODES = List.of(
+            "FEE0024", "FEE0025", "FEE0023", "FEE0027", "FEE0022", "FEE0026", "FEE0029");
 
     private final VerificationQueryMapper queryMapper;
 
@@ -400,5 +411,305 @@ public class VerificationQueryService {
             }
         }
         return null;
+    }
+
+    /* ------------------------- 运单详情 · 核销信息 ------------------------- */
+
+    public WaybillVerifyInfoVO waybillInfo(Long waybillId, VerificationListQuery query) {
+        Map<String, Object> base = requireWaybillBase(waybillId);
+        List<WaybillVerifyRowVO> all = loadWaybillRows(waybillId, base);
+        List<WaybillVerifyRowVO> records = filterAndSortWaybill(all, query);
+
+        WaybillVerifyInfoVO vo = new WaybillVerifyInfoVO();
+        vo.setWaybillId(longValue(base.get("waybill_id")));
+        vo.setWaybillNo(str(base.get("waybill_no")));
+        vo.setCustomerName(str(base.get("customer_name")));
+        vo.setStatus(intValue(base.get("status")));
+        vo.setRecords(records);
+        vo.setTotal(records.size());
+        vo.setAllTotal(all.size());
+
+        int rejected = 0;
+        int unstarted = 0;
+        for (WaybillVerifyRowVO row : all) {
+            if (row.getAuditStatus() != null && row.getAuditStatus() == FinanceEnums.AUDIT_REJECTED) {
+                rejected++;
+            }
+            if (row.getBillNos() == null || row.getBillNos().isEmpty()) {
+                unstarted++;
+            }
+        }
+        vo.setRejectedCount(rejected);
+        vo.setUnstartedCount(unstarted);
+
+        Map<String, BigDecimal> summary = new LinkedHashMap<>();
+        summary.put("amount", BigDecimal.ZERO);
+        summary.put("settledAmount", BigDecimal.ZERO);
+        summary.put("unsettledAmount", BigDecimal.ZERO);
+        for (WaybillVerifyRowVO row : records) {
+            summary.merge("amount", row.getAmount(), BigDecimal::add);
+            summary.merge("settledAmount", row.getSettledAmount(), BigDecimal::add);
+            summary.merge("unsettledAmount", row.getUnsettledAmount(), BigDecimal::add);
+        }
+        vo.setSummary(summary);
+        return vo;
+    }
+
+    /** 导出用：返回当前筛选与排序下的全量费用行 */
+    public List<WaybillVerifyRowVO> waybillRows(Long waybillId, VerificationListQuery query) {
+        return filterAndSortWaybill(loadWaybillRows(waybillId, requireWaybillBase(waybillId)), query);
+    }
+
+    private Map<String, Object> requireWaybillBase(Long waybillId) {
+        Map<String, Object> base = queryMapper.selectWaybillFeeBase(waybillId);
+        if (base == null) {
+            throw new BizException(403, "运单不存在或无权访问");
+        }
+        return base;
+    }
+
+    private List<WaybillVerifyRowVO> loadWaybillRows(Long waybillId, Map<String, Object> base) {
+        Map<String, BigDecimal> baseFees = new LinkedHashMap<>();
+        baseFees.put("INC01", decimal(base.get("prepaid_fee")));
+        baseFees.put("INC02", decimal(base.get("collect_fee")));
+        baseFees.put("INC03", decimal(base.get("return_fee")));
+        baseFees.put("INC04", decimal(base.get("monthly_fee")));
+
+        Map<String, BigDecimal> factFees = new LinkedHashMap<>();
+        for (Map<String, Object> fact : queryMapper.selectWaybillFeeFacts(waybillId, WAYBILL_FACT_CODES)) {
+            factFees.put(str(fact.get("fee_code")), decimal(fact.get("amount")));
+        }
+
+        Map<String, List<Map<String, Object>>> billMap = new LinkedHashMap<>();
+        for (Map<String, Object> bill : queryMapper.selectWaybillVerifyBills(waybillId)) {
+            billMap.computeIfAbsent(str(bill.get("fee_code")), key -> new ArrayList<>()).add(bill);
+        }
+
+        List<WaybillVerifyRowVO> rows = new ArrayList<>();
+        for (String code : WAYBILL_FEE_CODES) {
+            BigDecimal amount = baseFees.containsKey(code)
+                    ? baseFees.get(code)
+                    : factFees.getOrDefault(code, BigDecimal.ZERO);
+            List<Map<String, Object>> bills = billMap.getOrDefault(code, List.of());
+
+            BigDecimal settled = BigDecimal.ZERO;
+            BigDecimal pending = BigDecimal.ZERO;
+            BigDecimal actualTotal = BigDecimal.ZERO;
+            for (Map<String, Object> bill : bills) {
+                BigDecimal actual = decimal(bill.get("actual_amount"));
+                actualTotal = actualTotal.add(actual);
+                Integer audit = intValue(bill.get("audit_status"));
+                Integer settle = intValue(bill.get("settle_status"));
+                int auditCode = audit == null ? -1 : audit;
+                int settleCode = settle == null ? -1 : settle;
+                if (auditCode == FinanceEnums.AUDIT_PASSED && settleCode == FinanceEnums.SETTLE_DONE) {
+                    settled = settled.add(actual);
+                } else if ((auditCode == FinanceEnums.AUDIT_PENDING || auditCode == FinanceEnums.AUDIT_PASSED)
+                        && settleCode == FinanceEnums.SETTLE_NONE) {
+                    pending = pending.add(actual);
+                }
+            }
+            // 费用基数为 0 但已有明细时，按明细实核合计兜底
+            if (amount.signum() <= 0 && !bills.isEmpty()) {
+                amount = actualTotal;
+            }
+            if (amount.signum() <= 0 && bills.isEmpty()) {
+                continue;
+            }
+
+            WaybillVerifyRowVO row = new WaybillVerifyRowVO();
+            row.setFeeCode(code);
+            row.setFeeName(FinanceEnums.feeName(code));
+            row.setAmount(amount);
+            row.setSettledAmount(settled);
+            BigDecimal unsettled = amount.subtract(settled);
+            row.setUnsettledAmount(unsettled.signum() < 0 ? BigDecimal.ZERO : unsettled);
+            row.setVerifyStatus(waybillVerifyStatus(amount, settled, pending));
+
+            List<String> billNos = new ArrayList<>();
+            Map<String, Object> recent = null;
+            for (Map<String, Object> bill : bills) {
+                String billNo = str(bill.get("bill_no"));
+                if (billNo != null && !billNos.contains(billNo)) {
+                    billNos.add(billNo);
+                }
+                Integer audit = intValue(bill.get("audit_status"));
+                if (recent == null && (audit == null || audit != FinanceEnums.AUDIT_REJECTED)) {
+                    recent = bill;
+                }
+            }
+            // 全部驳回时取第一条，保证审核状态能显示“已驳回”
+            if (recent == null && !bills.isEmpty()) {
+                recent = bills.get(0);
+            }
+            row.setBillNos(billNos);
+            if (recent != null) {
+                row.setAuditStatus(intValue(recent.get("audit_status")));
+                row.setSettleStatus(intValue(recent.get("settle_status")));
+                row.setVerifyTime(dateTime(recent.get("verify_time")));
+                row.setVerifyByName(str(recent.get("verify_by_name")));
+                row.setAuditTime(dateTime(recent.get("audit_time")));
+                row.setAuditByName(str(recent.get("audit_by_name")));
+                row.setSettleTime(dateTime(recent.get("settle_time")));
+                row.setSettleByName(str(recent.get("settle_by_name")));
+                row.setSummary(str(recent.get("summary")));
+            }
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    private int waybillVerifyStatus(BigDecimal amount, BigDecimal settled, BigDecimal pending) {
+        if (pending.signum() > 0) {
+            return FinanceEnums.VERIFY_PENDING;
+        }
+        if (settled.signum() > 0 && settled.compareTo(amount) >= 0) {
+            return FinanceEnums.VERIFY_DONE;
+        }
+        if (settled.signum() > 0) {
+            return FinanceEnums.VERIFY_PARTIAL;
+        }
+        return FinanceEnums.VERIFY_UNVERIFIED;
+    }
+
+    private List<WaybillVerifyRowVO> filterAndSortWaybill(List<WaybillVerifyRowVO> rows, VerificationListQuery query) {
+        List<WaybillVerifyRowVO> filtered = rows.stream()
+                .filter(row -> matchWaybill(row, query.getFilters()))
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        if (StringUtils.hasText(query.getSortBy())) {
+            filtered.sort(waybillComparator(query.getSortBy(), query.getSortOrder()));
+        }
+        return filtered;
+    }
+
+    private boolean matchWaybill(WaybillVerifyRowVO row, Map<String, String> filters) {
+        if (filters == null || filters.isEmpty()) {
+            return true;
+        }
+        for (Map.Entry<String, String> entry : filters.entrySet()) {
+            String key = entry.getKey();
+            String value = entry.getValue();
+            if (!StringUtils.hasText(value)) {
+                continue;
+            }
+            switch (key) {
+                case "feeCode" -> {
+                    if (!multiMatch(value, row.getFeeCode())) {
+                        return false;
+                    }
+                }
+                case "billNo" -> {
+                    String text = value.trim().toLowerCase(Locale.ROOT);
+                    boolean hit = false;
+                    for (String billNo : row.getBillNos()) {
+                        if (contains(billNo, text)) {
+                            hit = true;
+                            break;
+                        }
+                    }
+                    if (!hit) {
+                        return false;
+                    }
+                }
+                case "amount" -> {
+                    if (!rangeMatch(value, row.getAmount())) {
+                        return false;
+                    }
+                }
+                case "settledAmount" -> {
+                    if (!rangeMatch(value, row.getSettledAmount())) {
+                        return false;
+                    }
+                }
+                case "unsettledAmount" -> {
+                    if (!rangeMatch(value, row.getUnsettledAmount())) {
+                        return false;
+                    }
+                }
+                case "verifyStatus" -> {
+                    if (!multiMatch(value, String.valueOf(row.getVerifyStatus()))) {
+                        return false;
+                    }
+                }
+                case "auditStatus" -> {
+                    if (!multiMatch(value, row.getAuditStatus() == null ? "" : String.valueOf(row.getAuditStatus()))) {
+                        return false;
+                    }
+                }
+                case "settleStatus" -> {
+                    if (!multiMatch(value, row.getSettleStatus() == null ? "" : String.valueOf(row.getSettleStatus()))) {
+                        return false;
+                    }
+                }
+                case "verifyTime" -> {
+                    if (!dateMatch(value, row.getVerifyTime())) {
+                        return false;
+                    }
+                }
+                case "auditTime" -> {
+                    if (!dateMatch(value, row.getAuditTime())) {
+                        return false;
+                    }
+                }
+                case "settleTime" -> {
+                    if (!dateMatch(value, row.getSettleTime())) {
+                        return false;
+                    }
+                }
+                case "verifyByName" -> {
+                    if (!contains(row.getVerifyByName(), value.trim().toLowerCase(Locale.ROOT))) {
+                        return false;
+                    }
+                }
+                case "auditByName" -> {
+                    if (!contains(row.getAuditByName(), value.trim().toLowerCase(Locale.ROOT))) {
+                        return false;
+                    }
+                }
+                case "settleByName" -> {
+                    if (!contains(row.getSettleByName(), value.trim().toLowerCase(Locale.ROOT))) {
+                        return false;
+                    }
+                }
+                case "summary" -> {
+                    if (!contains(row.getSummary(), value.trim().toLowerCase(Locale.ROOT))) {
+                        return false;
+                    }
+                }
+                default -> {
+                }
+            }
+        }
+        return true;
+    }
+
+    private Comparator<WaybillVerifyRowVO> waybillComparator(String sortBy, String sortOrder) {
+        boolean desc = "desc".equalsIgnoreCase(sortOrder);
+        Collator collator = Collator.getInstance(Locale.CHINA);
+        Comparator<WaybillVerifyRowVO> comparator = switch (sortBy == null ? "" : sortBy) {
+            case "feeCode", "feeName" -> Comparator.comparing(row -> WAYBILL_FEE_CODES.indexOf(row.getFeeCode()));
+            case "billNo" -> Comparator.comparing(
+                    row -> row.getBillNos().isEmpty() ? "" : row.getBillNos().get(0), collator);
+            case "amount" -> Comparator.comparing(WaybillVerifyRowVO::getAmount);
+            case "settledAmount" -> Comparator.comparing(WaybillVerifyRowVO::getSettledAmount);
+            case "unsettledAmount" -> Comparator.comparing(WaybillVerifyRowVO::getUnsettledAmount);
+            case "verifyStatus" -> Comparator.comparing(WaybillVerifyRowVO::getVerifyStatus);
+            case "auditStatus" -> Comparator.comparing(
+                    row -> row.getAuditStatus() == null ? -1 : row.getAuditStatus());
+            case "settleStatus" -> Comparator.comparing(
+                    row -> row.getSettleStatus() == null ? -1 : row.getSettleStatus());
+            case "verifyTime" -> Comparator.comparing(
+                    row -> row.getVerifyTime() == null ? LocalDateTime.MIN : row.getVerifyTime());
+            case "auditTime" -> Comparator.comparing(
+                    row -> row.getAuditTime() == null ? LocalDateTime.MIN : row.getAuditTime());
+            case "settleTime" -> Comparator.comparing(
+                    row -> row.getSettleTime() == null ? LocalDateTime.MIN : row.getSettleTime());
+            case "verifyByName" -> Comparator.comparing(row -> nullSafe(row.getVerifyByName()), collator);
+            case "auditByName" -> Comparator.comparing(row -> nullSafe(row.getAuditByName()), collator);
+            case "settleByName" -> Comparator.comparing(row -> nullSafe(row.getSettleByName()), collator);
+            case "summary" -> Comparator.comparing(row -> nullSafe(row.getSummary()), collator);
+            default -> Comparator.comparing(row -> WAYBILL_FEE_CODES.indexOf(row.getFeeCode()));
+        };
+        return desc ? comparator.reversed() : comparator;
     }
 }

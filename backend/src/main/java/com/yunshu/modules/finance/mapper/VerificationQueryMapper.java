@@ -23,4 +23,14 @@ public interface VerificationQueryMapper {
 
     List<Map<String, Object>> selectDestRows(@Param("codes") List<String> codes,
                                              @Param("maxRows") int maxRows);
+
+    /** 运单费用基数（INC01-04 取运单字段） */
+    Map<String, Object> selectWaybillFeeBase(@Param("waybillId") Long waybillId);
+
+    /** 运单级费用事实行（FEE00xx 取 biz_waybill_fee，按 fee_code 聚合） */
+    List<Map<String, Object>> selectWaybillFeeFacts(@Param("waybillId") Long waybillId,
+                                                    @Param("codes") List<String> codes);
+
+    /** 运单已发起核销明细（item JOIN 账单，只取运单收付款账单） */
+    List<Map<String, Object>> selectWaybillVerifyBills(@Param("waybillId") Long waybillId);
 }

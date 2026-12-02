@@ -8,7 +8,8 @@ import type {
   PayChannelPayload,
   StartVerificationPayload,
   VerificationRow,
-  VerificationTab
+  VerificationTab,
+  WaybillVerifyInfo
 } from '@/types/finance'
 
 /* ------------------------------ 核销管理 ------------------------------ */
@@ -32,6 +33,24 @@ export function startVerification(data: StartVerificationPayload, idemKey: strin
 
 export function exportVerification(params: Record<string, unknown>) {
   return request<Blob>({ url: '/v1/finance/verification/export', method: 'get', params, responseType: 'blob' })
+}
+
+/** 运单详情 · 核销信息（一个费用项一行） */
+export function getWaybillVerifyInfo(waybillId: number, params: Record<string, unknown> = {}) {
+  return request<WaybillVerifyInfo>({
+    url: `/v1/finance/verification/waybill/${waybillId}/verify-info`,
+    method: 'get',
+    params
+  })
+}
+
+export function exportWaybillVerifyInfo(waybillId: number, params: Record<string, unknown> = {}) {
+  return request<Blob>({
+    url: `/v1/finance/verification/waybill/${waybillId}/verify-info/export`,
+    method: 'get',
+    params,
+    responseType: 'blob'
+  })
 }
 
 /* ------------------------------ 账单中心 ------------------------------ */
