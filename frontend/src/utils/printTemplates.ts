@@ -1,3 +1,5 @@
+import qrcode from 'qrcode-generator'
+import JsBarcode from 'jsbarcode'
 import type { LabelTask, ReceiptTask } from '@/types/print'
 
 function esc(value: unknown): string {
@@ -15,62 +17,198 @@ function logoSrc(value: unknown): string {
   return url.startsWith('/') ? `${window.location.origin}${url}` : url
 }
 
-/** 70×90mm 标签：库区 / 到达网点 / 目的地 / 货物 / 收发货人 / 底部条码 */
+/** 姓名脱敏兜底：后端已脱敏则原样返回；2 字首+*、3 字首+*+末、4 字以上首+***+末。 */
+function maskName(raw: unknown): string {
+  const name = String(raw ?? '').trim()
+  if (!name || name.includes('*')) return name
+  const chars = Array.from(name)
+  if (chars.length <= 1) return name
+  if (chars.length === 2) return `${chars[0]}*`
+  return `${chars[0]}${chars.length === 3 ? '*' : '***'}${chars[chars.length - 1]}`
+}
+
+/** 目的地取「市/区」；后端未给 destShort 时从完整地址反推。 */
+function shortDest(raw: unknown): string {
+  const full = String(raw ?? '').trim()
+  const parts = full.split(/[/,，]/).map((item) => item.trim()).filter(Boolean)
+  if (parts.length >= 3) return `${parts[1]}/${parts[2]}`
+  return parts.join('/')
+}
+
+/** 右下始发站：去掉网点后缀。 */
+function shortStation(raw: unknown): string {
+  let name = String(raw ?? '').trim()
+  for (const suffix of ['分拨中心', '集配中心', '集配', '分公司', '营业部', '网点', '有限公司']) {
+    if (name.endsWith(suffix) && name.length > suffix.length) {
+      name = name.slice(0, -suffix.length)
+      break
+    }
+  }
+  return name
+}
+
+/** 二维码：SVG 输出，随容器缩放不糊。 */
+function qrSvg(value: string): string {
+  if (!value) return ''
+  const qr = qrcode(0, 'M')
+  qr.addData(value)
+  qr.make()
+  return qr.createSvgTag(1, 0)
+}
+
+/** Code128：SVG 输出，外层容器按 40×6.55mm 拉伸。 */
+function barcodeSvg(value: string): string {
+  if (!value) return ''
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  JsBarcode(svg, value, {
+    format: 'CODE128',
+    width: 1,
+    height: 60,
+    margin: 0,
+    displayValue: false,
+    background: 'transparent',
+    lineColor: '#000000'
+  })
+  return svg.outerHTML.replace('<svg ', '<svg preserveAspectRatio="none" ')
+}
+
+/**
+ * 70×90mm 标签，按参考图网格重画：
+ * 库区/运达网点/目的地/货物/发件人/线路/二维码/收件人/关联单号/条码。
+ * 尺寸按画布宽高等比换算，字号取宽度比例，行高取高度比例。
+ */
 export function buildLabelHtml(task: LabelTask): string {
   const f = task.fields
-  const barcode = esc(task.barcodeValue)
-  const width = task.paper?.widthMm || 70
-  const height = task.paper?.heightMm || 90
+  const widthMm = Number(task.paper?.widthMm) || 70
+  const heightMm = Number(task.paper?.heightMm) || 90
+  const k = widthMm / 70
+  const headH = (heightMm * 84) / 1004
+  const bodyH = (heightMm * 878) / 1004
+  const blankH = Math.max(0, heightMm - headH - bodyH)
+  const bdMm = Math.max(0.16, 0.2 * k)
+  const innerH = Math.max(0, bodyH - bdMm * 2)
+  const rows = [78, 80, 58, 82, 256, 124, 74, 126]
+  const rowH = (index: number) => `${((innerH * rows[index]) / 878).toFixed(2)}mm`
+  const fs = (mm: number) => `${(mm * k).toFixed(2)}mm`
+  const bd = `${bdMm.toFixed(2)}mm`
+
   const logo = logoSrc(f.logoUrl)
-  return `<div class="label">
-  <div class="brand">
-    ${logo ? `<img class="logo" src="${esc(logo)}"/>` : ''}
-    <span>${esc(f.companyName)}</span>
+  const barcodeValue = task.barcodeValue || String(f.waybillNo ?? '')
+  const text = (key: string) => esc(f[key])
+  const routeType = String(f.routeType ?? '')
+  const transit = f.transit === true || f.transit === 'true' || routeType === '外转'
+  const remark = String(f.remark ?? '').trim()
+  const relatedNo = String(f.relatedNo ?? '').trim()
+  const dest = shortDest(f.destShort ?? f.dest)
+  const routeLabel = String(f.routeLabel || (routeType === '外转' ? '外转' : '线路'))
+  const station = shortStation(f.originStation || f.deptName)
+  const hotline = String(f.hotline || '')
+  const senderName = maskName(f.senderName)
+  const receiverName = maskName(f.receiverName)
+  const t1H = ((innerH * (78 + 80 + 58)) / 878).toFixed(2)
+  const t2H = ((innerH * (82 + 256 + 124 + 74 + 126)) / 878).toFixed(2)
+
+  return `<div class="lb">
+  <div class="lb-head" style="height:${headH.toFixed(2)}mm;line-height:${headH.toFixed(2)}mm">
+    <div class="lb-brand">${logo ? `<img src="${esc(logo)}"/>` : ''}<span>${text('companyName')}</span></div>
+    <div class="lb-hot">服务热线：${esc(hotline)}</div>
   </div>
-  <div class="row top">
-    <div class="area">${esc(f.warehouseArea) || '—'}</div>
-    <div class="hub">${esc(f.destHubName) || '—'}</div>
+  <div class="lb-body" style="height:${bodyH.toFixed(2)}mm;border:${bd} solid #333">
+    <table class="lb-t1" style="height:${t1H}mm">
+      <colgroup><col style="width:12.86%"><col style="width:37.14%"><col style="width:50%"></colgroup>
+      <tr style="height:${rowH(0)}">
+        <td rowspan="2" class="lb-area">${text('warehouseArea')}</td>
+        <td rowspan="2" class="lb-hub">${text('destHubName')}</td>
+        <td class="lb-dest lb-bl">${esc(dest)}${transit ? '<span class="lb-zhuan">转</span>' : ''}</td>
+      </tr>
+      <tr style="height:${rowH(1)}">
+        <td class="lb-goods lb-bl">${text('goodsName')} /${text('weight')}kg/${text('volume')}m³</td>
+      </tr>
+      <tr style="height:${rowH(2)}">
+        <td colspan="2" class="lb-send"><b>【发】</b>${esc(senderName)} <span class="lb-ph">${text('senderPhone')}</span></td>
+        <td class="lb-dept lb-bl">${text('deptName')}</td>
+      </tr>
+    </table>
+    <table class="lb-t2" style="height:${t2H}mm">
+      <colgroup><col style="width:28.57%"><col style="width:42.86%"><col style="width:28.57%"></colgroup>
+      <tr style="height:${rowH(3)}">
+        <td class="lb-copy">${task.copyIndex}/${task.copyTotal}</td>
+        <td rowspan="2" class="lb-qr"><div class="lb-qr-img" style="width:${(26 * k).toFixed(2)}mm;height:${(26 * k).toFixed(2)}mm">${qrSvg(barcodeValue)}</div></td>
+        <td class="lb-delivery">${text('deliveryMethod')}</td>
+      </tr>
+      <tr style="height:${rowH(4)}">
+        <td class="lb-route">${esc(routeLabel)}</td>
+        <td class="lb-remark${remark ? '' : ' lb-remark-empty'}">${remark ? esc(remark) : '备注'}</td>
+      </tr>
+      <tr style="height:${rowH(5)}">
+        <td colspan="3" class="lb-recv"><b>【收】</b>${esc(receiverName)} <span class="lb-ph">${text('receiverPhone')}</span><span class="lb-addr">${text('receiverAddress')}</span></td>
+      </tr>
+      <tr style="height:${rowH(6)}">
+        <td class="lb-rel-label lb-bl">关联单号</td>
+        <td colspan="2" class="lb-rel-no">${relatedNo ? esc(relatedNo) : '—'}</td>
+      </tr>
+      <tr style="height:${rowH(7)}">
+        <td colspan="3" class="lb-code">
+          <table class="lb-code-in"><tr>
+            <td class="lb-code-left">
+              <div class="lb-barcode" style="width:${(40 * k).toFixed(2)}mm;height:${(6.55 * k).toFixed(2)}mm">${barcodeSvg(barcodeValue)}</div>
+              <div class="lb-code-text">${esc(barcodeValue)}</div>
+            </td>
+            <td class="lb-code-right">
+              <div class="lb-station">${esc(station)}</div>
+              <div class="lb-time">${text('createTime')}</div>
+            </td>
+          </tr></table>
+        </td>
+      </tr>
+    </table>
   </div>
-  <div class="dest">${esc(f.dest) || '—'}</div>
-  <div class="goods">
-    <span>${esc(f.goodsName) || '—'}</span>
-    <span>${esc(f.weight)}kg / ${esc(f.volume)}m³</span>
-  </div>
-  <div class="party">
-    <div><b>发</b> ${esc(f.senderName)} ${esc(f.senderPhone)}</div>
-    <div class="dept">${esc(f.deptName)}</div>
-    <div><b>收</b> ${esc(f.receiverName)} ${esc(f.receiverPhone)}</div>
-    <div class="addr">${esc(f.receiverAddress)}</div>
-  </div>
-  <div class="meta">
-    <span>关联单号：${esc(f.relatedNo) || '—'}</span>
-    <span>${esc(f.routeType)} · ${esc(f.deliveryMethod)}</span>
-  </div>
-  <div class="barcode-box">
-    <div class="barcode-text">${barcode}</div>
-  </div>
-  <div class="foot">
-    <span>${esc(f.companyName)}</span>
-    <span>${esc(f.createTime)}</span>
-  </div>
+  <div class="lb-blank" style="height:${blankH.toFixed(2)}mm"></div>
 </div>
 <style>
-  .label{width:${width}mm;height:${height}mm;box-sizing:border-box;padding:3mm;font-family:"Microsoft YaHei",Arial,sans-serif;color:#000;display:flex;flex-direction:column;gap:1.5mm;overflow:hidden}
-  .brand{display:flex;align-items:center;justify-content:center;gap:2mm;font-size:3mm;font-weight:700}
-  .brand .logo{height:6mm;max-width:28mm;object-fit:contain}
-  .row.top{display:flex;align-items:center;justify-content:space-between}
-  .area{font-size:10mm;font-weight:800;line-height:1}
-  .hub{font-size:3.6mm;font-weight:700}
-  .dest{font-size:5mm;font-weight:800;line-height:1.15;border-bottom:.4mm solid #000;padding-bottom:1.5mm}
-  .goods{display:flex;justify-content:space-between;font-size:3.2mm;font-weight:700}
-  .party{font-size:3mm;line-height:1.45}
-  .party b{display:inline-block;width:4mm;height:4mm;line-height:4mm;text-align:center;background:#000;color:#fff;font-size:2.6mm;margin-right:1mm}
-  .dept{font-size:2.8mm;margin:0 0 .8mm 5mm}
-  .addr{font-size:2.9mm;line-height:1.35;max-height:8mm;overflow:hidden}
-  .meta{display:flex;justify-content:space-between;font-size:2.8mm;border-top:.2mm dashed #000;padding-top:1mm}
-  .barcode-box{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-height:16mm}
-  .barcode-text{font-size:3mm;letter-spacing:.4mm;margin-top:1mm}
-  .foot{display:flex;justify-content:space-between;font-size:2.4mm}
+  .lb{box-sizing:border-box;width:${widthMm}mm;height:${heightMm}mm;font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;color:#000;background:#fff;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .lb-head{box-sizing:border-box;padding:0 ${fs(1.2)}}
+  .lb-head:after{content:"";display:block;clear:both}
+  .lb-brand{float:left;font-size:${fs(3.4)};font-weight:700;white-space:nowrap}
+  .lb-brand img{height:${fs(3.8)};vertical-align:middle;margin-right:${fs(1.2)}}
+  .lb-brand span{vertical-align:middle}
+  .lb-hot{float:right;font-size:${fs(1.9)};white-space:nowrap}
+  .lb-body{box-sizing:border-box;width:100%;overflow:hidden}
+  .lb-t1,.lb-t2{width:100%;border-collapse:collapse;table-layout:fixed}
+  .lb-t1 td,.lb-t2 td{box-sizing:border-box;border-bottom:${bd} solid #333;padding:0 ${fs(1.0)};line-height:1.05;vertical-align:middle;overflow:hidden;word-break:break-all}
+  .lb-t2 tr:last-child td{border-bottom:0}
+  .lb-bl{border-left:${bd} solid #333}
+  .lb-t1 td.lb-area{background:#808080;color:#fff;text-align:center;font-size:${fs(4.0)};font-weight:700;white-space:nowrap;padding:0}
+  .lb-hub{text-align:center;font-size:${fs(5.0)};font-weight:700}
+  .lb-dest{font-size:${fs(4.6)};font-weight:700}
+  .lb-zhuan{float:right;display:inline-block;width:${fs(3.9)};height:${fs(3.9)};line-height:${fs(3.9)};border-radius:50%;background:#555;color:#fff;text-align:center;font-size:${fs(2.0)};font-weight:400;margin-top:${fs(0.6)}}
+  .lb-goods{font-size:${fs(2.7)};font-weight:700;white-space:nowrap}
+  .lb-send{font-size:${fs(2.8)};white-space:nowrap}
+  .lb-ph{color:#777}
+  .lb-dept{font-size:${fs(3.0)};color:#444;text-align:center;white-space:nowrap}
+  .lb-copy{text-align:center;font-size:${fs(4.6)}}
+  .lb-t2 td.lb-qr{text-align:center;padding:0}
+  .lb-qr-img{display:inline-block;margin:0 auto;line-height:0}
+  .lb-qr-img svg{width:100%;height:100%;display:block}
+  .lb-delivery{text-align:center;font-size:${fs(4.8)}}
+  .lb-route{text-align:center;font-size:${fs(5.2)}}
+  .lb-remark{text-align:center;font-size:${fs(2.8)};white-space:nowrap}
+  .lb-remark-empty{color:#c9c9c9}
+  .lb-t2 td.lb-recv{font-size:${fs(3.0)};vertical-align:top;white-space:nowrap;padding-top:${fs(0.9)}}
+  .lb-addr{font-size:${fs(2.8)};margin-left:${fs(1.2)}}
+  .lb-rel-label{text-align:center;font-size:${fs(3.2)}}
+  .lb-rel-no{font-size:${fs(3.6)};white-space:nowrap}
+  .lb-t2 td.lb-code{padding:${fs(0.5)} ${fs(0.9)} 0}
+  .lb-code-in{width:100%;border-collapse:collapse}
+  .lb-code-in td{padding:0;border:0;vertical-align:top;line-height:1.05}
+  .lb-code-left{width:62%}
+  .lb-code-right{width:38%;text-align:right}
+  .lb-barcode{line-height:0}
+  .lb-barcode svg{width:100%;height:100%;display:block}
+  .lb-code-text{font-size:${fs(2.0)};letter-spacing:${fs(0.35)};margin-top:${fs(0.35)};white-space:nowrap}
+  .lb-station{font-size:${fs(4.2)};font-weight:700;line-height:1.1}
+  .lb-time{font-size:${fs(2.2)};line-height:1.2;white-space:nowrap;margin-top:${fs(0.4)}}
+  .lb-blank{width:100%}
 </style>`
 }
 

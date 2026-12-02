@@ -43,7 +43,7 @@ export interface LabelTask {
   copyTotal: number
   barcodeValue: string
   paper: { widthMm: number; heightMm: number; orientation: string }
-  fields: Record<string, string | number>
+  fields: Record<string, string | number | boolean>
 }
 
 export interface ReceiptTask {

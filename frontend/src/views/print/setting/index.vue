@@ -397,8 +397,8 @@ async function testPrint(type: 'LABEL' | 'RECEIPT') {
       return
     }
     const task = await getPrintTask(id, type === 'LABEL' ? { labelCopies: 1 } : { receiptCopies: 1 })
-    if (type === 'LABEL') printLabel(lodop.value, task, draft.labelPrinter)
-    else printReceipt(lodop.value, task, draft.receiptPrinter)
+    if (type === 'LABEL') await printLabel(lodop.value, task, draft.labelPrinter)
+    else await printReceipt(lodop.value, task, draft.receiptPrinter)
     ElMessage.success('已发送测试打印')
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '测试打印失败')

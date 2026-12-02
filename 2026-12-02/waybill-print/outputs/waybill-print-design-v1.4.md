@@ -1283,3 +1283,41 @@ const success = l.GET_VALUE('PRINT_STATUS_SUCCESS', job);
 - [Lodop 升级注意事项（官方 Blog 20）](http://www.c-lodop.com/blogs/Blog020.html)
 - [C-Lodop 技术手册（安装与端口设置）](https://liuxufei.gitbooks.io/c-lodop/content/)
 - [C-Lodop 官方下载](https://www.lodop.net/download.html)
+
+---
+
+## 14. 打印通道取舍（2026-12-02 实施补充）
+
+### 14.1 结论
+
+| 访问端 | 打印通道 | 打印机选择 | 交互 |
+|---|---|---|---|
+| macOS | 浏览器打印（隐藏 iframe + `@page` + `window.print()`） | 系统打印对话框内选择 | 每次打印弹系统对话框 |
+| Windows | C-Lodop 插件（`SET_PRINTER_INDEX` 绑定打印机） | 读取已绑定打印机 | 静默打印，无对话框 |
+
+### 14.2 为什么 macOS 不用 Lodop
+
+本机实测 Lodop7 macOS 7.1.4.2 生成的 PDF 内容流缺少坐标翻转（内容 y 为负、无 `1 0 0 -1 0 H cm`），任务返回成功但整页空白；连 `ADD_PRINT_TEXT` + A4 也空白。属于插件自身缺陷，应用侧参数无法修正，因此 macOS 改走浏览器打印。
+
+### 14.3 macOS 浏览器打印的已知限制
+
+1. 每次打印都会弹出系统打印对话框，需人工确认；
+2. 对话框中的打印机由用户选择，应用无法静默指定已绑定的打印机；
+3. 批量补打（多票）会逐票弹对话框，暂未合并为一次打印任务；
+4. 纸张尺寸由 `@page { size: 70mm 90mm; margin: 0 }` 声明，需打印机驱动支持该自定义纸张，否则可能被驱动缩放到可用纸张。
+
+### 14.4 Windows 侧不变
+
+Windows 继续使用 C-Lodop：`SET_PRINTER_INDEX(绑定打印机)` + `SET_PRINT_PAGESIZE` + `ADD_PRINT_HTM`，静默出纸，不受上述限制。
+
+### 14.5 实现位置
+
+- `frontend/src/utils/browserPrint.ts`：iframe 打印通道，等待图片/字体就绪后调起打印；
+- `frontend/src/utils/lodop.ts`：按 `detectClientOs()` 分流，macOS 走浏览器、Windows 走 C-Lodop；
+- `frontend/src/utils/printTemplates.ts`：标签/小票 HTML，标签内置 SVG 二维码与 Code128。
+
+### 14.6 验收记录
+
+- 实际任务 `GET /api/v1/print/waybills/162/task` 数据渲染，Chrome `@page` 输出 PDF 页面 198×255.12pt（70×90mm）；
+- 2 份时输出 2 页，首页显示 `1/2`、条码值 `...-1`；
+- 1 份 PDF 已发送 `HP_Laser_MFP_136w__AA_02_12_`，CUPS 任务 `-109` 完成。

@@ -1,5 +1,6 @@
 import type { LabelTask, PrintTask, ReceiptTask } from '@/types/print'
 import { buildLabelHtml, buildReceiptHtml } from '@/utils/printTemplates'
+import { printHtmlInBrowser } from '@/utils/browserPrint'
 
 type Lodop = {
   SET_PRINTER_INDEX: (printer: string) => void
@@ -173,34 +174,60 @@ export function lodopVersion(lodop: Lodop): string {
   return lodop.Version || lodop.VERSION || lodop.CLODOP_VERSION || lodop.CVERSION || '6.x'
 }
 
-/** 打印标签：每张不同编号，运单号后缀 -1…-N，条码/二维码同值。 */
-export function printLabel(lodop: Lodop, task: PrintTask, printer: string): void {
+/** 每张标签的 HTML：运单号后缀 -1…-N，条码/二维码同值。 */
+function labelPages(task: PrintTask): string[] {
   const label = task.label
-  lodop.SET_PRINTER_INDEX(printer)
-  const orient = label.paper.orientation === 'LANDSCAPE' ? 2 : 1
-  lodop.SET_PRINT_PAGESIZE(orient, label.paper.widthMm * 10, label.paper.heightMm * 10, '')
-  lodop.SET_PRINT_COPIES(1)
+  const pages: string[] = []
   for (let i = 1; i <= label.copies; i += 1) {
-    if (i > 1) lodop.NewPage()
     const copy: LabelTask = {
       ...label,
       copyIndex: i,
       copyTotal: label.copies,
-      barcodeValue: `${task.waybillNo}-${i}`
+      barcodeValue: `${task.waybillNo}-${i}`,
+      // 旧接口标签字段不含热线，回退取小票配置里的同一项
+      fields: { ...label.fields, hotline: label.fields.hotline ?? task.receipt?.fields?.hotline ?? '' }
     }
-    lodop.ADD_PRINT_HTM(0, 0, '100%', '100%', buildLabelHtml(copy))
-    lodop.ADD_PRINT_BARCODE('70mm', '10mm', '50mm', '9mm', '128A', copy.barcodeValue)
+    pages.push(buildLabelHtml(copy))
   }
+  return pages
+}
+
+/**
+ * 打印标签。macOS 走浏览器打印通道（Lodop7 原生版在该系统出白纸）；
+ * Windows 继续用 C-Lodop 静默打印到已绑定的打印机。
+ */
+export async function printLabel(lodop: Lodop | null, task: PrintTask, printer: string): Promise<void> {
+  const label = task.label
+  const pages = labelPages(task)
+  if (detectClientOs() === 'mac') {
+    await printHtmlInBrowser(pages, label.paper.widthMm, label.paper.heightMm)
+    return
+  }
+  if (!lodop) throw new Error(CLODOP_MISSING_MESSAGE)
+  lodop.SET_PRINTER_INDEX(printer)
+  const orient = label.paper.orientation === 'LANDSCAPE' ? 2 : 1
+  lodop.SET_PRINT_PAGESIZE(orient, label.paper.widthMm * 10, label.paper.heightMm * 10, '')
+  lodop.SET_PRINT_COPIES(1)
+  pages.forEach((html, index) => {
+    if (index > 0) lodop.NewPage()
+    lodop.ADD_PRINT_HTM(0, 0, '100%', '100%', html)
+  })
   if (!lodop.PRINT()) {
     throw new Error(lodop.GET_LAST_ERROR?.() || '标签打印失败')
   }
 }
 
-export function printReceipt(lodop: Lodop, task: PrintTask, printer: string): void {
+export async function printReceipt(lodop: Lodop | null, task: PrintTask, printer: string): Promise<void> {
   const receipt: ReceiptTask = task.receipt
+  const html = buildReceiptHtml(receipt)
+  if (detectClientOs() === 'mac') {
+    await printHtmlInBrowser([html], receipt.paperWidthMm || 80)
+    return
+  }
+  if (!lodop) throw new Error(CLODOP_MISSING_MESSAGE)
   lodop.SET_PRINTER_INDEX(printer)
   lodop.SET_PRINT_PAGESIZE(1, (receipt.paperWidthMm || 80) * 10, 0, '')
-  lodop.ADD_PRINT_HTM(0, 0, '100%', '100%', buildReceiptHtml(receipt))
+  lodop.ADD_PRINT_HTM(0, 0, '100%', '100%', html)
   lodop.SET_PRINT_COPIES(receipt.copies)
   if (!lodop.PRINT()) {
     throw new Error(lodop.GET_LAST_ERROR?.() || '小票打印失败')

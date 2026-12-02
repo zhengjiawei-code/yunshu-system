@@ -202,8 +202,8 @@ async function run(ids: number[]) {
     const rows: ResultRow[] = []
     for (const item of task.items) {
       try {
-        if (item.type === 'LABEL') printLabel(instance, item.task, item.printer)
-        else printReceipt(instance, item.task, item.printer)
+        if (item.type === 'LABEL') await printLabel(instance, item.task, item.printer)
+        else await printReceipt(instance, item.task, item.printer)
         rows.push({ ...item, status: 'SUCCESS' })
       } catch (e) {
         rows.push({ ...item, status: 'FAIL', failReason: e instanceof Error ? e.message : '打印失败' })

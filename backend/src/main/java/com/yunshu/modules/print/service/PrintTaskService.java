@@ -38,20 +38,19 @@ public class PrintTaskService {
             throw new BizException(403, "无权访问该运单");
         }
         PrintConfigVO config = configService.get();
-        BizWaybillRouteNode firstNode = routeNodeMapper.selectOne(Wrappers.<BizWaybillRouteNode>lambdaQuery()
+        List<BizWaybillRouteNode> nodes = routeNodeMapper.selectList(Wrappers.<BizWaybillRouteNode>lambdaQuery()
                 .eq(BizWaybillRouteNode::getWaybillId, waybillId)
-                .orderByAsc(BizWaybillRouteNode::getSeq)
-                .last("LIMIT 1"));
+                .orderByAsc(BizWaybillRouteNode::getSeq));
 
         PrintTaskVO vo = new PrintTaskVO();
         vo.setWaybillId(waybill.getId());
         vo.setWaybillNo(waybill.getWaybillNo());
-        vo.setLabel(buildLabel(waybill, firstNode, config, labelCopies));
+        vo.setLabel(buildLabel(waybill, nodes, config, labelCopies));
         vo.setReceipt(buildReceipt(waybill, templateId, receiptCopies, config));
         return vo;
     }
 
-    private PrintTaskVO.Label buildLabel(BizWaybill waybill, BizWaybillRouteNode firstNode,
+    private PrintTaskVO.Label buildLabel(BizWaybill waybill, List<BizWaybillRouteNode> nodes,
                                          PrintConfigVO config, Integer labelCopies) {
         int max = config.getLabelMaxCopies() == null ? 50 : config.getLabelMaxCopies();
         int copies = labelCopies == null
@@ -71,17 +70,21 @@ public class PrintTaskService {
         label.setPaper(paper);
 
         Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("warehouseArea", firstNode == null ? "" : nullToEmpty(firstNode.getWarehouseArea()));
+        fields.put("warehouseArea", warehouseArea(nodes));
         fields.put("destHubName", nullToEmpty(waybill.getDestHubName()));
         fields.put("dest", destText(waybill));
+        fields.put("destShort", destShort(waybill));
+        fields.put("transit", hasTransfer(nodes));
+        fields.put("routeLabel", routeLabel(nodes));
         fields.put("goodsName", nullToEmpty(waybill.getGoodsName()));
         fields.put("weight", decimal(waybill.getWeight()));
         fields.put("volume", decimal(waybill.getVolume()));
         fields.put("quantity", nz(waybill.getQuantity()));
-        fields.put("senderName", nullToEmpty(waybill.getSenderName()));
+        fields.put("senderName", maskName(waybill.getSenderName()));
         fields.put("senderPhone", maskPhone(waybill.getSenderPhone()));
         fields.put("deptName", nullToEmpty(waybill.getDeptName()));
-        fields.put("receiverName", nullToEmpty(waybill.getReceiverName()));
+        fields.put("originStation", stationShort(waybill.getDeptName()));
+        fields.put("receiverName", maskName(waybill.getReceiverName()));
         fields.put("receiverPhone", maskPhone(waybill.getReceiverPhone()));
         fields.put("receiverAddress", nullToEmpty(waybill.getReceiverAddress()));
         fields.put("routeType", routeType(waybill.getRouteEndType()));
@@ -89,11 +92,82 @@ public class PrintTaskService {
         fields.put("relatedNo", nullToEmpty(waybill.getRelatedNo()));
         fields.put("waybillNo", nullToEmpty(waybill.getWaybillNo()));
         fields.put("companyName", config.getCompanyName() == null ? "" : config.getCompanyName());
+        fields.put("hotline", config.getHotline() == null ? "" : config.getHotline());
         fields.put("logoUrl", config.getLogoUrl() == null ? "" : config.getLogoUrl());
         fields.put("createTime", waybill.getCreateTime() == null ? "" : waybill.getCreateTime().format(TIME_FORMAT));
         fields.put("remark", nullToEmpty(waybill.getRemark()));
         label.setFields(fields);
         return label;
+    }
+
+    /** 库区取路由链上第一个非空值（首段缺失时继续向后找）。 */
+    private String warehouseArea(List<BizWaybillRouteNode> nodes) {
+        for (BizWaybillRouteNode node : nodes) {
+            if (node.getWarehouseArea() != null && !node.getWarehouseArea().isBlank()) {
+                return node.getWarehouseArea();
+            }
+        }
+        return "";
+    }
+
+    /** 路由含外转节点时打「转」角标。 */
+    private boolean hasTransfer(List<BizWaybillRouteNode> nodes) {
+        return nodes.stream().anyMatch(node -> Integer.valueOf(2).equals(node.getRouteScope())
+                && Integer.valueOf(2).equals(node.getTransferType()));
+    }
+
+    /** 含干线节点显示「线路」，其余显示「外转」。 */
+    private String routeLabel(List<BizWaybillRouteNode> nodes) {
+        boolean trunk = nodes.stream().anyMatch(node -> Integer.valueOf(1).equals(node.getRouteScope())
+                && Integer.valueOf(2).equals(node.getRouteCategory()));
+        return trunk ? "线路" : "外转";
+    }
+
+    /** 标签目的地只取「市/区」，缺失时逐级回落。 */
+    private String destShort(BizWaybill waybill) {
+        String city = waybill.getDestCityName();
+        String district = waybill.getDestDistrictName();
+        if (city != null && !city.isBlank() && district != null && !district.isBlank()) {
+            return city + "/" + district;
+        }
+        if (city != null && !city.isBlank()) {
+            return city;
+        }
+        if (district != null && !district.isBlank()) {
+            return district;
+        }
+        return nullToEmpty(waybill.getDestName());
+    }
+
+    /** 右下角始发站：去掉网点后缀，如「济南分拨中心」→「济南」。 */
+    static String stationShort(String deptName) {
+        if (deptName == null) {
+            return "";
+        }
+        String name = deptName.trim();
+        for (String suffix : new String[]{"分拨中心", "集配中心", "集配", "分公司", "营业部", "网点", "有限公司"}) {
+            if (name.endsWith(suffix) && name.length() > suffix.length()) {
+                return name.substring(0, name.length() - suffix.length());
+            }
+        }
+        return name;
+    }
+
+    /** 标签姓名脱敏：2 字首+*，3 字首+*+末，4 字以上首+***+末。 */
+    static String maskName(String name) {
+        if (name == null || name.isBlank()) {
+            return "";
+        }
+        int len = name.codePointCount(0, name.length());
+        if (len == 1) {
+            return name;
+        }
+        String first = new String(Character.toChars(name.codePointAt(0)));
+        if (len == 2) {
+            return first + "*";
+        }
+        String last = new String(Character.toChars(name.codePointBefore(name.length())));
+        return first + (len == 3 ? "*" : "***") + last;
     }
 
     private PrintTaskVO.Receipt buildReceipt(BizWaybill waybill, Long templateId, Integer receiptCopies,

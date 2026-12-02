@@ -1183,14 +1183,14 @@ async function printWaybill(waybillId: number, waybillNo: string) {
     const failures: string[] = []
     if (machine.labelPrinter) {
       try {
-        printLabel(lodop, task, machine.labelPrinter)
+        await printLabel(lodop, task, machine.labelPrinter)
       } catch {
         failures.push('标签')
       }
     }
     if (machine.receiptPrinter) {
       try {
-        printReceipt(lodop, task, machine.receiptPrinter)
+        await printReceipt(lodop, task, machine.receiptPrinter)
       } catch {
         failures.push('小票')
       }
