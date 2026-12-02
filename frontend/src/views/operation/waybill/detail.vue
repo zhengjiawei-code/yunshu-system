@@ -65,8 +65,10 @@
             </div>
           </el-tab-pane>
 
-          <el-tab-pane label="运输轨迹" name="track">
-            <el-empty description="运输轨迹将在下一阶段开放" :image-size="80" />
+          <el-tab-pane label="运输轨迹" name="track" lazy>
+            <div class="tab-scroll">
+              <waybill-track-panel :waybill-id="idOfRoute()" />
+            </div>
           </el-tab-pane>
 
           <el-tab-pane label="核销信息" name="verify" lazy>
@@ -150,6 +152,7 @@ import {
 } from '@/utils/operationDict'
 import WaybillForm, { type WaybillFormModel } from './components/WaybillForm.vue'
 import WaybillChildrenPanel from './components/WaybillChildrenPanel.vue'
+import WaybillTrackPanel from './components/WaybillTrackPanel.vue'
 import WaybillVoidDialog from './components/WaybillVoidDialog.vue'
 import WaybillVerifyPanel from './components/WaybillVerifyPanel.vue'
 

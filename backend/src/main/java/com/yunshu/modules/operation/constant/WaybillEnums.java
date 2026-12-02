@@ -88,6 +88,15 @@ public final class WaybillEnums {
             return PROGRESS_ORDER.get(rank);
         }
 
+        /** 状态码 -> 业务进度排名；未知或作废返回 null */
+        public static Integer rankOf(Integer code) {
+            if (code == null) {
+                return null;
+            }
+            int index = PROGRESS_ORDER.indexOf(code);
+            return index < 0 ? null : index;
+        }
+
         /** 子单最落后进度的 SQL 片段：MIN(rankCaseSql) 即最落后状态排名 */
         public static String rankCaseSql() {
             StringBuilder sql = new StringBuilder("CASE status");

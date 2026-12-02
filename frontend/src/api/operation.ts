@@ -11,7 +11,8 @@ import type {
   WaybillDetail,
   WaybillPage,
   WaybillSavePayload,
-  WaybillSaveResult
+  WaybillSaveResult,
+  WaybillTrack
 } from '@/types/operation'
 
 /** 可选开单网点 */
@@ -73,6 +74,11 @@ export function amendWaybill(id: number, data: WaybillAmendPayload) {
     method: 'put',
     data
   })
+}
+
+/** 运单跟踪：开单揽收→签收，同名多段节点合并 */
+export function getWaybillTrack(id: number) {
+  return request<WaybillTrack>({ url: `/v1/operation/waybills/${id}/track`, method: 'get' })
 }
 
 /* ------------------------------ 异步导出 ------------------------------ */

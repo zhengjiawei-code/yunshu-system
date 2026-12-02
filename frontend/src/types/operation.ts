@@ -445,3 +445,78 @@ export interface ExportTask {
   startTime?: string
   finishTime?: string
 }
+
+/* ------------------------------ 运单跟踪 ------------------------------ */
+
+export interface WaybillTrackField {
+  label: string
+  value: string
+  mono?: boolean
+}
+
+export interface WaybillTrackSegment {
+  leg?: number | null
+  time?: string | null
+  operatorName?: string | null
+  fields: WaybillTrackField[]
+  remark?: string | null
+}
+
+export interface WaybillTrackNode {
+  code: string
+  name: string
+  time?: string | null
+  operatorName?: string | null
+  voided?: boolean
+  voidReason?: string | null
+  segments: WaybillTrackSegment[]
+}
+
+export interface WaybillTrackWaybill {
+  id: number
+  waybillNo: string
+  parentNo?: string | null
+  isChild: number
+  childSeq?: number | null
+  tag: string
+  quantity: number
+  weight?: number | null
+  volume?: number | null
+  status: number
+  statusText: string
+  currentHubName?: string | null
+  loadStatus?: number | null
+  deliveryMethod?: number | null
+  legCount: number
+  signedQuantity: number
+  nodes: WaybillTrackNode[]
+  lastUpdateTime?: string | null
+}
+
+export interface WaybillTrackMetrics {
+  totalQuantity: number
+  totalWeight?: number | null
+  totalVolume?: number | null
+  loadedQuantity: number
+  loadedWeight?: number | null
+  loadedVolume?: number | null
+  unallocatedQuantity: number
+  unallocatedWeight?: number | null
+  unallocatedVolume?: number | null
+  signedQuantity: number
+  signedWeight?: number | null
+  signedVolume?: number | null
+  undeliveredQuantity: number
+  undeliveredWeight?: number | null
+  undeliveredVolume?: number | null
+}
+
+export interface WaybillTrack {
+  parentId: number
+  parentNo: string
+  currentWaybillId: number
+  defaultWaybillId: number
+  metrics: WaybillTrackMetrics
+  waybills: WaybillTrackWaybill[]
+  lastUpdateTime?: string | null
+}

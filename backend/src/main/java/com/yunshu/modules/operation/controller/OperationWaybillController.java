@@ -13,6 +13,7 @@ import com.yunshu.modules.operation.service.PreOrderService;
 import com.yunshu.modules.operation.service.RouteCandidateService;
 import com.yunshu.modules.operation.service.WaybillQueryService;
 import com.yunshu.modules.operation.service.WaybillService;
+import com.yunshu.modules.operation.service.WaybillTrackService;
 import com.yunshu.modules.operation.vo.CustomerMatchVO;
 import com.yunshu.modules.operation.vo.DeptOptionVO;
 import com.yunshu.modules.operation.vo.PreOrderPageVO;
@@ -22,6 +23,7 @@ import com.yunshu.modules.operation.vo.WaybillChildrenVO;
 import com.yunshu.modules.operation.vo.WaybillDetailVO;
 import com.yunshu.modules.operation.vo.WaybillPageVO;
 import com.yunshu.modules.operation.vo.WaybillSaveVO;
+import com.yunshu.modules.operation.vo.WaybillTrackVO;
 import com.yunshu.modules.operation.vo.WaybillVoidVO;
 import com.yunshu.modules.operation.entity.BizPreWaybill;
 import io.swagger.v3.oas.annotations.Operation;
@@ -52,6 +54,7 @@ public class OperationWaybillController {
 
     private final WaybillService waybillService;
     private final WaybillQueryService waybillQueryService;
+    private final WaybillTrackService waybillTrackService;
     private final RouteCandidateService routeCandidateService;
     private final CustomerMatchService customerMatchService;
     private final PreOrderService preOrderService;
@@ -106,6 +109,12 @@ public class OperationWaybillController {
     @GetMapping("/waybills/{id}/children")
     public ApiResult<WaybillChildrenVO> children(@PathVariable Long id) {
         return ApiResult.ok(waybillQueryService.children(id));
+    }
+
+    @Operation(summary = "运单跟踪：开单揽收→签收，同名多段节点合并，母单/子单分组与汇总指标")
+    @GetMapping("/waybills/{id}/track")
+    public ApiResult<WaybillTrackVO> track(@PathVariable Long id) {
+        return ApiResult.ok(waybillTrackService.track(id));
     }
 
     @Operation(summary = "作废：一期任意状态可作废，原因必填，写 action_type=4 日志")
