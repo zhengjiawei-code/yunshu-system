@@ -65,8 +65,14 @@ public class WaybillQueryService {
             "create_time", "update_time"
     };
 
-    /** 合计结果缓存：筛选条件不变时翻页复用，TTL 10s */
-    private final ShortTtlCache summaryCache = new ShortTtlCache(10_000);
+    /** 合计结果缓存：筛选条件不变时翻页复用；合计为全表聚合，放宽到 30s，减少重复扫描 */
+    private final ShortTtlCache summaryCache = new ShortTtlCache(30_000);
+
+    /** 已拆母单聚合状态缓存：子单状态变化低频，TTL 15s，避免每次状态筛选都扫全部子单 */
+    private final ShortTtlCache childStatusCache = new ShortTtlCache(15_000);
+
+    /** 大批量 id 条件分片大小：单条 IN 过长会拖慢 SQL 解析并触发解析器上限 */
+    private static final int ID_CONDITION_CHUNK = 500;
 
     private final BizWaybillMapper waybillMapper;
 
@@ -127,6 +133,12 @@ public class WaybillQueryService {
         FeeFilterIds feeFilter = resolveFeeFilterIds(query.getFilters());
         StatusFilter statusFilter = resolveStatusFilter(query.getFilters());
 
+        // 状态筛选涉及「子单聚合状态」，SQL 侧只能退化为超大 NOT IN，实测 20 万数据需 2.8s。
+        // 首屏（不取合计）改为：按其他条件取出有序 id+自身状态，在内存判定展示状态后分页，再按页取整行。
+        if (!query.isIncludeSummary() && statusFilter != null && !statusFilter.progress().isEmpty()) {
+            return pageByStatusInJava(query, pageNum, pageSize, modes, feeFilter, statusFilter);
+        }
+
         QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
         wrapper.eq("is_child", 0);
         applyFeeFilter(wrapper, feeFilter);
@@ -134,10 +146,11 @@ public class WaybillQueryService {
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
         wrapper.select(LIST_SELECT_FIELDS);
 
-        // 合计与总数一次聚合完成；>=2 页时命中 10s 缓存，翻页不再重复全量 SUM
-        Summary summary = summary(query, feeFilter, statusFilter);
+        // 合计与总数一次聚合完成，命中缓存时翻页不再重复全量 SUM。
+        // 首屏可传 includeSummary=false：跳过全表聚合，只做分页 COUNT，合计由前端异步回填。
+        Summary summary = query.isIncludeSummary() ? summary(query, feeFilter, statusFilter) : null;
 
-        Page<BizWaybill> page = new Page<>(pageNum, pageSize, false);
+        Page<BizWaybill> page = new Page<>(pageNum, pageSize, summary == null);
         List<BizWaybill> records = waybillMapper.selectPage(page, wrapper).getRecords();
         fillChildCount(records);
         if (query.isIncludeTripFees()) {
@@ -147,11 +160,139 @@ public class WaybillQueryService {
 
         WaybillPageVO vo = new WaybillPageVO();
         vo.setData(records);
-        vo.setTotal(summary.total());
+        vo.setTotal(summary == null ? page.getTotal() : summary.total());
         vo.setPage(pageNum);
         vo.setPageSize(pageSize);
-        vo.setSummary(new LinkedHashMap<>(summary.values()));
+        vo.setSummary(summary == null ? new LinkedHashMap<>() : new LinkedHashMap<>(summary.values()));
         return vo;
+    }
+
+    /**
+     * 状态筛选内存分页：避免 SQL 对已拆母单做超大 NOT IN。
+     * 先按其他条件 + 排序取出 id/自身状态，用缓存的子单聚合状态计算展示状态，再取当前页整行。
+     */
+    private WaybillPageVO pageByStatusInJava(WaybillListQuery query, int pageNum, int pageSize,
+                                            Map<String, TextFilterMode> modes, FeeFilterIds feeFilter,
+                                            StatusFilter statusFilter) {
+        List<Integer> sqlStatuses = new ArrayList<>(statusFilter.progress());
+        if (statusFilter.includeVoid()) {
+            sqlStatuses.add(900);
+        }
+
+        QueryWrapper<BizWaybill> base = new QueryWrapper<>();
+        base.eq("is_child", 0);
+        applyFeeFilter(base, feeFilter);
+        applyFilters(base, query.getFilters(), modes, null);
+        // 只取自身状态命中选中范围的母单，避免全量 20 万行回传
+        base.in("status", sqlStatuses);
+        applySort(base, query.getSortBy(), query.getSortOrder());
+        base.select("CONCAT(id, ':', UNIX_TIMESTAMP(create_time), ':', status) AS idTimeStatus");
+        List<StatusRow> rows = new ArrayList<>();
+        parseStatusRows(waybillMapper.selectObjs(base), rows);
+
+        ChildStatusData childStatus = childStatusData();
+        // 聚合状态命中、但母单自身状态不在选中范围的例外母单，按 id 单独取回
+        Set<Long> exceptionIds = new LinkedHashSet<>();
+        for (Long id : statusFilter.includeAggregated()) {
+            Integer own = childStatus.parentStatus().get(id);
+            if (own == null || !statusFilter.progress().contains(own)) {
+                exceptionIds.add(id);
+            }
+        }
+        if (!exceptionIds.isEmpty()) {
+            QueryWrapper<BizWaybill> extra = new QueryWrapper<>();
+            extra.eq("is_child", 0);
+            applyFeeFilter(extra, feeFilter);
+            applyFilters(extra, query.getFilters(), modes, null);
+            extra.and(x -> applyIdInGroup(x, "id", exceptionIds));
+            extra.select("CONCAT(id, ':', UNIX_TIMESTAMP(create_time), ':', status) AS idTimeStatus");
+            parseStatusRows(waybillMapper.selectObjs(extra), rows);
+        }
+
+        List<StatusRow> matched = new ArrayList<>(rows.size());
+        for (StatusRow row : rows) {
+            Integer aggregated = childStatus.aggregate().get(row.id());
+            int effective = aggregated == null ? row.status() : aggregated;
+            boolean hit = effective == 900
+                    ? statusFilter.includeVoid()
+                    : statusFilter.progress().contains(effective);
+            if (hit) {
+                matched.add(row);
+            }
+        }
+        matched.sort((a, b) -> {
+            int byTime = Long.compare(b.time(), a.time());
+            return byTime != 0 ? byTime : Long.compare(b.id(), a.id());
+        });
+
+        int total = matched.size();
+        int from = (int) Math.min((long) (pageNum - 1) * pageSize, total);
+        int to = Math.min(from + pageSize, total);
+        List<Long> pageIds = new ArrayList<>(matched.subList(from, to).stream().map(StatusRow::id).toList());
+        List<BizWaybill> records;
+        if (pageIds.isEmpty()) {
+            records = List.of();
+        } else {
+            QueryWrapper<BizWaybill> full = new QueryWrapper<>();
+            full.select(LIST_SELECT_FIELDS);
+            full.and(x -> applyIdInGroup(x, "id", pageIds));
+            Map<Long, BizWaybill> byId = new HashMap<>();
+            for (BizWaybill row : waybillMapper.selectList(full)) {
+                byId.put(row.getId(), row);
+            }
+            List<BizWaybill> ordered = new ArrayList<>(pageIds.size());
+            for (Long id : pageIds) {
+                BizWaybill row = byId.get(id);
+                if (row != null) {
+                    ordered.add(row);
+                }
+            }
+            records = ordered;
+        }
+        fillChildCount(records);
+        if (query.isIncludeTripFees()) {
+            fillTripFees(records);
+        }
+        fillDirectFees(records);
+
+        WaybillPageVO vo = new WaybillPageVO();
+        vo.setData(records);
+        vo.setTotal(total);
+        vo.setPage(pageNum);
+        vo.setPageSize(pageSize);
+        vo.setSummary(new LinkedHashMap<>());
+        return vo;
+    }
+
+    /** 解析 CONCAT(id, ':', 秒级时间戳, ':', status)，减少大结果集的对象映射开销 */
+    private void parseStatusRows(List<Object> values, List<StatusRow> target) {
+        for (Object value : values) {
+            String text = String.valueOf(value);
+            int first = text.indexOf(':');
+            int second = text.indexOf(':', first + 1);
+            if (first <= 0 || second <= first) {
+                continue;
+            }
+            try {
+                target.add(new StatusRow(
+                        Long.parseLong(text.substring(0, first)),
+                        Long.parseLong(text.substring(first + 1, second)),
+                        Integer.parseInt(text.substring(second + 1))));
+            } catch (NumberFormatException ignored) {
+                // 极端脏数据忽略
+            }
+        }
+    }
+
+    /** 表尾合计单独查询：列表首屏不阻塞，前端渲染后再请求回填 */
+    public Map<String, Object> summaryOnly(WaybillListQuery query) {
+        FeeFilterIds feeFilter = resolveFeeFilterIds(query.getFilters());
+        StatusFilter statusFilter = resolveStatusFilter(query.getFilters());
+        Summary summary = summary(query, feeFilter, statusFilter);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", summary.total());
+        result.put("summary", new LinkedHashMap<>(summary.values()));
+        return result;
     }
 
     public WaybillChildrenVO children(Long parentId) {
@@ -254,12 +395,40 @@ public class WaybillQueryService {
         if (progress.isEmpty() && !includeVoid) {
             return null;
         }
-        Map<Long, Integer> childStatus = progress.isEmpty() ? Map.of() : aggregatedChildStatus();
-        return new StatusFilter(progress, includeVoid, childStatus);
+        Set<Long> includeAggregated = new LinkedHashSet<>();
+        Set<Long> exclude = new HashSet<>();
+        if (!progress.isEmpty()) {
+            ChildStatusData data = childStatusData();
+            // 仅排除「母单自身状态命中，但子单聚合状态不命中」的已拆母单。
+            // 相比排除全部已拆母单，NOT IN 列表通常从数万降到数千，COUNT/分页不再被超长 IN 拖垮。
+            data.aggregate().forEach((id, status) -> {
+                if (progress.contains(status)) {
+                    includeAggregated.add(id);
+                } else {
+                    Integer own = data.parentStatus().get(id);
+                    if (own != null && progress.contains(own)) {
+                        exclude.add(id);
+                    }
+                }
+            });
+        }
+        return new StatusFilter(progress, includeVoid, includeAggregated, exclude);
     }
 
-    /** 已拆母单 → 有效子单最落后状态；作废母单（900）不参与聚合，按母单自身状态显示 */
-    private Map<Long, Integer> aggregatedChildStatus() {
+    /**
+     * 已拆母单聚合数据：子单最落后状态 + 母单自身状态。
+     * 子单状态变化低频，按数据权限维度缓存 15s，避免每次状态筛选都扫全部子单并回查母单状态。
+     */
+    private ChildStatusData childStatusData() {
+        DataScopeContext context = DataScopeContext.current();
+        String cacheKey = "child-status:"
+                + (context == null || context.getUserId() == null ? 0L : context.getUserId()) + ":"
+                + (context == null || context.getDeptId() == null ? 0L : context.getDeptId()) + ":"
+                + (context == null || context.getScope() == null ? 0 : context.getScope());
+        ChildStatusData cached = childStatusCache.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
         QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
         wrapper.select("parent_id AS parentId",
                         "MIN(" + WaybillEnums.Status.rankCaseSql() + ") AS minRank")
@@ -277,18 +446,37 @@ public class WaybillQueryService {
                 }
             }
         }
-        if (map.isEmpty()) {
-            return map;
-        }
-        QueryWrapper<BizWaybill> voided = new QueryWrapper<>();
-        voided.select("id").eq("status", 900).in("id", map.keySet());
-        for (Map<String, Object> row : waybillMapper.selectMaps(voided)) {
-            Object id = row.get("id");
-            if (id instanceof Number number) {
-                map.remove(number.longValue());
+        if (!map.isEmpty()) {
+            QueryWrapper<BizWaybill> voided = new QueryWrapper<>();
+            voided.select("id").eq("status", 900);
+            voided.and(x -> applyIdInGroup(x, "id", map.keySet()));
+            for (Map<String, Object> row : waybillMapper.selectMaps(voided)) {
+                Object id = row.get("id");
+                if (id instanceof Number number) {
+                    map.remove(number.longValue());
+                }
             }
         }
-        return map;
+        // 母单自身状态：只回查已拆母单（通常远少于全量母单），分片避免超长 IN
+        Map<Long, Integer> parentStatus = new LinkedHashMap<>();
+        if (!map.isEmpty()) {
+            List<Long> ids = new ArrayList<>(map.keySet());
+            for (int start = 0; start < ids.size(); start += ID_CONDITION_CHUNK) {
+                List<Long> chunk = ids.subList(start, Math.min(start + ID_CONDITION_CHUNK, ids.size()));
+                QueryWrapper<BizWaybill> own = new QueryWrapper<>();
+                own.select("id AS id", "status AS status").eq("is_child", 0).in("id", chunk);
+                for (Map<String, Object> row : waybillMapper.selectMaps(own)) {
+                    Object id = row.get("id");
+                    Object status = row.get("status");
+                    if (id instanceof Number number && status instanceof Number code) {
+                        parentStatus.put(number.longValue(), code.intValue());
+                    }
+                }
+            }
+        }
+        ChildStatusData result = new ChildStatusData(Map.copyOf(map), Map.copyOf(parentStatus));
+        childStatusCache.put(cacheKey, result);
+        return result;
     }
 
     private void applyStatusFilter(QueryWrapper<BizWaybill> wrapper, StatusFilter filter) {
@@ -299,22 +487,14 @@ public class WaybillQueryService {
             wrapper.eq("status", 900);
             return;
         }
-        Set<Long> withChildren = filter.childStatus().keySet();
-        Set<Long> aggregatedMatch = new LinkedHashSet<>();
-        filter.childStatus().forEach((id, status) -> {
-            if (filter.progress().contains(status)) {
-                aggregatedMatch.add(id);
-            }
-        });
         wrapper.and(w -> {
             w.nested(x -> {
                 x.in("status", filter.progress());
-                if (!withChildren.isEmpty()) {
-                    x.notIn("id", withChildren);
-                }
+                // 已拆母单排除集可能上千，NOT IN 单条过长会导致 SQL 解析失败/极慢，按 500 分片 AND
+                applyIdNotInChunked(x, "id", filter.exclude());
             });
-            if (!aggregatedMatch.isEmpty()) {
-                w.or().in("id", aggregatedMatch);
+            if (!filter.includeAggregated().isEmpty()) {
+                w.or(x -> applyIdInGroup(x, "id", filter.includeAggregated()));
             }
             if (filter.includeVoid()) {
                 w.or().eq("status", 900);
@@ -322,8 +502,16 @@ public class WaybillQueryService {
         });
     }
 
-    /** 状态筛选上下文：progress=非作废选中状态；childStatus=已拆母单聚合结果 */
-    private record StatusFilter(List<Integer> progress, boolean includeVoid, Map<Long, Integer> childStatus) {
+    /** 状态筛选上下文：includeAggregated=聚合状态命中；exclude=需从自身状态命中里剔除的已拆母单 */
+    private record StatusFilter(List<Integer> progress, boolean includeVoid,
+                                Set<Long> includeAggregated, Set<Long> exclude) {
+    }
+
+    private record ChildStatusData(Map<Long, Integer> aggregate, Map<Long, Integer> parentStatus) {
+    }
+
+    /** 状态筛选轻量行：id + create_time 秒级时间戳 + 母单自身状态 */
+    private record StatusRow(long id, long time, int status) {
     }
 
     private void applyText(QueryWrapper<BizWaybill> wrapper, String column, String raw, TextFilterMode mode) {
@@ -401,19 +589,46 @@ public class WaybillQueryService {
         }
     }
 
+    /** 大批量 id IN：分片后用 OR 合并成一组，避免单条 IN 过长导致 SQL 解析失败 */
+    private void applyIdInGroup(QueryWrapper<BizWaybill> wrapper, String column, Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
+        List<Long> list = new ArrayList<>(ids);
+        boolean first = true;
+        for (int start = 0; start < list.size(); start += ID_CONDITION_CHUNK) {
+            List<Long> chunk = list.subList(start, Math.min(start + ID_CONDITION_CHUNK, list.size()));
+            if (first) {
+                wrapper.in(column, chunk);
+                first = false;
+            } else {
+                wrapper.or().in(column, chunk);
+            }
+        }
+    }
+
+    /** 大批量 id NOT IN：分片 AND 等价于并集排除，避免单条 NOT IN 过长 */
+    private void applyIdNotInChunked(QueryWrapper<BizWaybill> wrapper, String column, Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
+        List<Long> list = new ArrayList<>(ids);
+        for (int start = 0; start < list.size(); start += ID_CONDITION_CHUNK) {
+            List<Long> chunk = list.subList(start, Math.min(start + ID_CONDITION_CHUNK, list.size()));
+            wrapper.notIn(column, chunk);
+        }
+    }
+
     private void applySort(QueryWrapper<BizWaybill> wrapper, String sortBy, String sortOrder) {
         String column = StringUtils.hasText(sortBy) ? SORT_FIELDS.get(sortBy.trim()) : null;
         boolean asc = "asc".equalsIgnoreCase(sortOrder == null ? "" : sortOrder.trim());
         if (column == null) {
             wrapper.orderByDesc(DEFAULT_SORT_COLUMN);
-            wrapper.orderByDesc("waybill_no");
         } else {
             wrapper.orderBy(true, asc, column);
-            if (DEFAULT_SORT_COLUMN.equals(column)) {
-                wrapper.orderByDesc("waybill_no");
-            }
         }
-        // 稳定分页兜底，禁止不确定顺序
+        // 稳定分页兜底：id 唯一即可保证顺序确定。
+        // 不再追加 waybill_no 排序，否则无法命中 idx_child_deleted_time 的有序扫描，会退化为全量 filesort。
         wrapper.orderByDesc("id");
     }
 
@@ -718,12 +933,10 @@ public class WaybillQueryService {
             if (filter.include().isEmpty()) {
                 wrapper.in("id", List.of(-1L));
             } else {
-                wrapper.in("id", filter.include());
+                wrapper.and(x -> applyIdInGroup(x, "id", filter.include()));
             }
         }
-        if (!filter.exclude().isEmpty()) {
-            wrapper.notIn("id", filter.exclude());
-        }
+        applyIdNotInChunked(wrapper, "id", filter.exclude());
     }
 
     /** 费用筛选条件：include=null 表示不限制；exclude 为有记录但金额不匹配的母单 */

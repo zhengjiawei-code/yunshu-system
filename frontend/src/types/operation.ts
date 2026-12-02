@@ -365,6 +365,12 @@ export interface WaybillPage {
   summary: Record<string, number>
 }
 
+/** 列表表尾合计：首屏后异步回填 */
+export interface WaybillSummary {
+  total: number
+  summary: Record<string, number>
+}
+
 export interface WaybillAmountTotals {
   quantity: number
   weight: number

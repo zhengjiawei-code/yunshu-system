@@ -93,6 +93,12 @@ public class OperationWaybillController {
         return ApiResult.ok(waybillQueryService.page(WaybillListQuery.from(params)));
     }
 
+    @Operation(summary = "运单列表表尾合计：首屏渲染后异步回填，避免全表聚合阻塞列表")
+    @GetMapping("/waybills/summary")
+    public ApiResult<Map<String, Object>> summary(@RequestParam Map<String, String> params) {
+        return ApiResult.ok(waybillQueryService.summaryOnly(WaybillListQuery.from(params)));
+    }
+
     @Operation(summary = "开单保存：服务端重算金额与路由、派生网点，客户端传值无效")
     @PostMapping("/waybills")
     public ApiResult<WaybillSaveVO> create(@RequestBody WaybillSaveRequest request) {

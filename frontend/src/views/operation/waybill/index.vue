@@ -229,7 +229,8 @@ import {
   downloadExportTask,
   getExportTask,
   getOpenDepts,
-  getWaybillPage
+  getWaybillPage,
+  getWaybillSummary
 } from '@/api/operation'
 import type { ExportTask, WaybillRecord } from '@/types/operation'
 import { getDeptOptions } from '@/api/system/dept'
@@ -482,14 +483,33 @@ function indexMethod(index: number): number {
   return (page.value - 1) * pageSize.value + index + 1
 }
 
+/** 合计请求序号：筛选快速变化时丢弃过期响应，避免表尾回填错位 */
+let summaryRequestId = 0
+
+/** 表尾合计单独异步加载：不阻塞首屏列表渲染 */
+async function loadSummary() {
+  const seq = ++summaryRequestId
+  try {
+    const result = await getWaybillSummary({ ...buildFilterParams(), includeTripFees: hasVisibleTripFee.value })
+    if (seq !== summaryRequestId) return
+    summary.value = result.summary || {}
+    total.value = result.total || total.value
+  } catch {
+    if (seq === summaryRequestId) summary.value = {}
+  }
+}
+
 async function loadPage() {
   loading.value = true
   try {
-    const result = await getWaybillPage(buildQuery())
+    // 首屏只取列表与总数，合计走独立请求，避免全表 SUM 拖慢首屏
+    const result = await getWaybillPage({ ...buildQuery(), includeSummary: false })
     rows.value = result.data || []
     total.value = result.total || 0
-    summary.value = result.summary || {}
+    summary.value = {}
+    void loadSummary()
   } catch {
+    summaryRequestId += 1
     rows.value = []
     total.value = 0
     summary.value = {}

@@ -29,6 +29,12 @@ public class WaybillListQuery {
     /** 是否填充车次费用派生列；前端仅在打开费用列时传 true，避免默认隐藏列产生额外查询 */
     private boolean includeTripFees;
 
+    /**
+     * 是否在列表接口内同步计算合计（COUNT + 21 列 SUM，数据量大时为全表聚合）。
+     * 前端首屏传 false 先渲染列表，再异步请求 /waybills/summary 回填表尾合计。
+     */
+    private boolean includeSummary = true;
+
     private final Map<String, String> filters = new LinkedHashMap<>();
 
     public static WaybillListQuery from(Map<String, String> params) {
@@ -47,6 +53,7 @@ public class WaybillListQuery {
                 case "sortOrder" -> query.setSortOrder(value.trim());
                 case "filterModes" -> query.setFilterModes(value);
                 case "includeTripFees" -> query.setIncludeTripFees(Boolean.parseBoolean(value.trim()));
+                case "includeSummary" -> query.setIncludeSummary(Boolean.parseBoolean(value.trim()));
                 default -> {
                     if (key.startsWith("f_") && key.length() > 2) {
                         query.filters.put(key.substring(2), value);

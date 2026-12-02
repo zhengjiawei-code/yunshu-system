@@ -12,6 +12,7 @@ import type {
   WaybillPage,
   WaybillSavePayload,
   WaybillSaveResult,
+  WaybillSummary,
   WaybillTrack
 } from '@/types/operation'
 
@@ -50,6 +51,11 @@ export function getPreOrders(params: { status?: number; keyword?: string; page?:
 /** 运单列表：只母单，参数按 f_ 前缀传列筛选 */
 export function getWaybillPage(params: Record<string, unknown>) {
   return request<WaybillPage>({ url: '/v1/operation/waybills', method: 'get', params })
+}
+
+/** 运单列表表尾合计（首屏后异步回填，避免全表聚合阻塞列表） */
+export function getWaybillSummary(params: Record<string, unknown>) {
+  return request<WaybillSummary>({ url: '/v1/operation/waybills/summary', method: 'get', params })
 }
 
 export function getWaybillDetail(id: number) {
