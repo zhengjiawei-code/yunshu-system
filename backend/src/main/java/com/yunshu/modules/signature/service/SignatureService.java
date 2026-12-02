@@ -18,6 +18,8 @@ import com.yunshu.modules.operation.entity.BizWaybillLog;
 import com.yunshu.modules.operation.mapper.BizWaybillLogMapper;
 import com.yunshu.modules.operation.mapper.BizWaybillMapper;
 import com.yunshu.modules.pickup.dto.PickupConfirmRequest;
+import com.yunshu.modules.pickup.entity.BizPickupRecord;
+import com.yunshu.modules.pickup.mapper.BizPickupRecordMapper;
 import com.yunshu.modules.pickup.service.PickupService;
 import com.yunshu.modules.signature.constant.SignatureEnums;
 import com.yunshu.modules.signature.dto.CancelApplyRequest;
@@ -73,6 +75,7 @@ public class SignatureService {
     private final BizDispatchMapper dispatchMapper;
     private final BizDispatchItemMapper dispatchItemMapper;
     private final BizTransferRecordMapper transferRecordMapper;
+    private final BizPickupRecordMapper pickupRecordMapper;
     private final SysUserMapper userMapper;
     private final PickupService pickupService;
     private final DispatchService dispatchService;
@@ -378,7 +381,9 @@ public class SignatureService {
 
     /** 审批通过：运单回滚到签收前状态，并回滚派送/外转子记录，保证可再次签收。 */
     private void rollbackWaybill(BizWaybill waybill, int beforeStatus, Long userId) {
-        if (beforeStatus == SignatureEnums.ARRIVED_WAIT_DELIVERY) {
+        if (beforeStatus == SignatureEnums.ARRIVED_WAIT_PICKUP) {
+            rollbackPickup(waybill.getId());
+        } else if (beforeStatus == SignatureEnums.ARRIVED_WAIT_DELIVERY) {
             rollbackDispatch(waybill.getId(), userId);
         } else if (beforeStatus == SignatureEnums.ARRIVED_WAIT_TRANSFER) {
             rollbackTransfer(waybill.getId(), userId);
@@ -399,6 +404,39 @@ public class SignatureService {
         int rows = waybillMapper.update(null, update);
         if (rows == 0) {
             throw new BizException(409, "运单状态已变化，请刷新后重试");
+        }
+    }
+
+    /** 取消自提签收：从提货记录中移除该运单；记录为空则删除，避免再次签收时轨迹出现重复签收节点。 */
+    private void rollbackPickup(Long waybillId) {
+        List<BizPickupRecord> records = pickupRecordMapper.selectList(new QueryWrapper<BizPickupRecord>()
+                .apply("FIND_IN_SET({0}, waybill_ids)", waybillId)
+                .orderByDesc("id"));
+        for (BizPickupRecord record : records) {
+            List<Long> remaining = new ArrayList<>();
+            if (record.getWaybillIds() != null) {
+                for (String part : record.getWaybillIds().split(",")) {
+                    String value = part.trim();
+                    if (value.isEmpty()) {
+                        continue;
+                    }
+                    try {
+                        Long id = Long.valueOf(value);
+                        if (!Objects.equals(id, waybillId)) {
+                            remaining.add(id);
+                        }
+                    } catch (NumberFormatException ignored) {
+                        // 忽略异常历史值
+                    }
+                }
+            }
+            if (remaining.isEmpty()) {
+                pickupRecordMapper.deleteById(record.getId());
+            } else {
+                pickupRecordMapper.update(null, new UpdateWrapper<BizPickupRecord>()
+                        .eq("id", record.getId())
+                        .set("waybill_ids", remaining.stream().map(String::valueOf).reduce((a, b) -> a + "," + b).orElse("")));
+            }
         }
     }
 

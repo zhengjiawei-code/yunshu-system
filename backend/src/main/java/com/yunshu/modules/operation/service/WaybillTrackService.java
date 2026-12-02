@@ -146,7 +146,6 @@ public class WaybillTrackService {
                 .orderByAsc("id"));
 
         List<BizPickupRecord> pickups = loadPickups(unitIds);
-        Set<Long> pickupWaybillIds = pickupWaybillIds(pickups);
 
         Map<Long, List<BizDispatchItem>> itemsByUnit = dispatchItems.stream()
                 .collect(Collectors.groupingBy(BizDispatchItem::getWaybillId, LinkedHashMap::new, Collectors.toList()));
@@ -172,7 +171,6 @@ public class WaybillTrackService {
                 signedIds.add(transfer.getWaybillId());
             }
         }
-        signedIds.addAll(pickupWaybillIds);
         for (BizWaybill unit : units) {
             if (Integer.valueOf(WaybillEnums.Status.SIGNED.getCode()).equals(unit.getStatus())) {
                 signedIds.add(unit.getId());
@@ -304,8 +302,7 @@ public class WaybillTrackService {
         vo.setLegCount(legs.size());
         boolean signed = Integer.valueOf(WaybillEnums.Status.SIGNED.getCode()).equals(unit.getStatus())
                 || (itemsByUnit.getOrDefault(unit.getId(), List.of()).stream().anyMatch(this::isSignedItem))
-                || isSignedTransfer(transferByUnit.get(unit.getId()))
-                || !pickupsByUnit.getOrDefault(unit.getId(), List.of()).isEmpty();
+                || isSignedTransfer(transferByUnit.get(unit.getId()));
         vo.setSignedQuantity(signed ? nvl(unit.getQuantity()) : 0);
 
         vo.setNodes(buildNodes(unit, parent, legs, trips, dests, dispatches,
@@ -606,14 +603,6 @@ public class WaybillTrackService {
         });
         wrapper.orderByDesc("pickup_time").orderByDesc("id");
         return pickupRecordMapper.selectList(wrapper);
-    }
-
-    private Set<Long> pickupWaybillIds(List<BizPickupRecord> pickups) {
-        Set<Long> ids = new HashSet<>();
-        for (BizPickupRecord pickup : pickups) {
-            ids.addAll(parseIds(pickup.getWaybillIds()));
-        }
-        return ids;
     }
 
     private Set<Long> parseIds(String csv) {
