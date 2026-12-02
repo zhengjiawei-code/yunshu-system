@@ -23,6 +23,9 @@
               <span class="dot" :class="detected ? 'ok' : 'warn'" />
               <span class="conn-text">{{ connText }}</span>
               <el-button size="small" :loading="detecting" @click="refreshPrinters">重新检测</el-button>
+              <el-button size="small" :disabled="!draft.labelPrinter" :loading="testing" @click="testPrintLabel">测试标签</el-button>
+              <el-button size="small" :disabled="!draft.receiptPrinter" :loading="testing" @click="testPrintReceipt">测试小票</el-button>
+              <el-button size="small" type="primary" :disabled="!canEdit" :loading="savingPrinters" @click="savePrinters">保存打印机</el-button>
             </div>
           </div>
         </template>
@@ -92,15 +95,6 @@
             </el-select>
           </label>
         </div>
-
-        <div class="block-foot">
-          <span class="tip">标签 / 小票 / 清单至少选一种即可保存；未配置的类型在开单或补打时会提示去配置。保存后只对这台电脑生效，换电脑需重新选择。</span>
-          <div>
-            <el-button :disabled="!draft.labelPrinter" :loading="testing" @click="testPrintLabel">测试标签</el-button>
-            <el-button :disabled="!draft.receiptPrinter" :loading="testing" @click="testPrintReceipt">测试小票</el-button>
-            <el-button type="primary" :disabled="!canEdit" :loading="savingPrinters" @click="savePrinters">保存打印机</el-button>
-          </div>
-        </div>
       </el-card>
 
       <el-card shadow="never" class="block">
@@ -126,17 +120,28 @@
 
         <div class="template-body">
           <div class="template-list">
-            <div
-              v-for="t in personalTemplates"
-              :key="t.id"
-              class="template-item"
-              :class="{ active: selected?.id === t.id }"
-              @click="selectTemplate(t)"
-            >
-              <span class="tpl-name">{{ t.name }}</span>
-              <el-tag v-if="t.isDefault" size="small" type="success">我的默认</el-tag>
+            <div class="template-list__items">
+              <div
+                v-for="t in pagedTemplates"
+                :key="t.id"
+                class="template-item"
+                :class="{ active: selected?.id === t.id }"
+                @click="selectTemplate(t)"
+              >
+                <span class="tpl-name">{{ t.name }}</span>
+                <el-tag v-if="t.isDefault" size="small" type="success">我的默认</el-tag>
+              </div>
+              <el-empty v-if="!personalTemplates.length" description="暂无个人模版" :image-size="48" />
             </div>
-            <el-empty v-if="!personalTemplates.length" description="暂无个人模版" :image-size="56" />
+            <el-pagination
+              v-if="personalTemplates.length > TEMPLATE_PAGE_SIZE"
+              v-model:current-page="templatePage"
+              class="template-pager"
+              size="small"
+              layout="prev, pager, next"
+              :page-size="TEMPLATE_PAGE_SIZE"
+              :total="personalTemplates.length"
+            />
           </div>
 
           <div v-if="selected" class="template-editor">
@@ -147,7 +152,7 @@
               </label>
               <label class="field">
                 <span class="lbl">纸宽</span>
-                <el-select v-model="selected.paperWidthMm" :disabled="!canEdit" style="width: 120px">
+                <el-select v-model="selected.paperWidthMm" :disabled="!canEdit" style="width: 110px">
                   <el-option :value="58" label="58mm" />
                   <el-option :value="76" label="76mm" />
                   <el-option :value="80" label="80mm" />
@@ -168,18 +173,12 @@
               </div>
             </div>
 
-            <div class="field">
-              <span class="lbl">底部说明</span>
-              <el-checkbox v-model="selected.footerShow" :disabled="!canEdit">显示底部说明</el-checkbox>
-              <el-input
-                v-model="selected.footerText"
-                type="textarea"
-                :rows="4"
-                maxlength="1000"
-                show-word-limit
-                :disabled="!canEdit || !selected.footerShow"
-                placeholder="可多行，如赔偿说明、服务提醒"
-              />
+            <div class="field footer-field">
+              <div class="footer-head">
+                <el-checkbox v-model="selected.footerShow" :disabled="!canEdit">显示底部说明</el-checkbox>
+                <span class="footer-summary">{{ footerPreview(selected.footerText) }}</span>
+                <el-button link type="primary" size="small" :disabled="!canEdit" @click="footerEditing = true">编辑文案</el-button>
+              </div>
             </div>
 
             <div class="editor-actions">
@@ -189,10 +188,28 @@
               <span v-if="selected.id === 0" class="tip">新建后需保存才会生效</span>
             </div>
           </div>
-          <el-empty v-else description="选择或新建一个模版" />
+          <el-empty v-else description="选择或新建一个模版" :image-size="56" />
         </div>
       </el-card>
     </div>
+
+    <el-dialog v-model="footerEditing" title="编辑底部说明" width="520px" append-to-body>
+      <template v-if="selected">
+        <el-checkbox v-model="selected.footerShow" :disabled="!canEdit">显示底部说明</el-checkbox>
+        <el-input
+          v-model="selected.footerText"
+          type="textarea"
+          :rows="6"
+          maxlength="1000"
+          show-word-limit
+          :disabled="!canEdit || !selected.footerShow"
+          placeholder="可多行，如赔偿说明、服务提醒"
+        />
+      </template>
+      <template #footer>
+        <el-button @click="footerEditing = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -247,6 +264,20 @@ const personalTemplates = ref<PrintTemplate[]>([])
 const globalTemplates = ref<PrintTemplate[]>([])
 const selected = ref<PrintTemplate | null>(null)
 const savingTemplate = ref(false)
+const TEMPLATE_PAGE_SIZE = 6
+const templatePage = ref(1)
+const footerEditing = ref(false)
+
+const pagedTemplates = computed(() => {
+  const start = (templatePage.value - 1) * TEMPLATE_PAGE_SIZE
+  return personalTemplates.value.slice(start, start + TEMPLATE_PAGE_SIZE)
+})
+
+function footerPreview(text: string): string {
+  const line = (text || '').split('\n')[0].trim()
+  if (!line) return '未填写'
+  return line.length > 36 ? `${line.slice(0, 36)}…` : line
+}
 
 const detected = computed(() => pluginReady.value && printers.value.length > 0 && machine.value?.detected !== false)
 const connText = computed(() => {
@@ -380,6 +411,8 @@ async function loadTemplates() {
   const [personal, global] = await Promise.all([listTemplates('PERSONAL'), listTemplates('GLOBAL')])
   personalTemplates.value = personal
   globalTemplates.value = global
+  const maxPage = Math.max(1, Math.ceil(personal.length / TEMPLATE_PAGE_SIZE))
+  if (templatePage.value > maxPage) templatePage.value = maxPage
   if (!selected.value || selected.value.id !== 0) {
     selected.value = personal.find((t) => t.isDefault) || personal[0] || null
   }
@@ -391,9 +424,11 @@ function cloneTemplate(t: PrintTemplate): PrintTemplate {
 
 function selectTemplate(t: PrintTemplate) {
   selected.value = cloneTemplate(t)
+  footerEditing.value = false
 }
 
 function newTemplate() {
+  footerEditing.value = false
   selected.value = {
     id: 0,
     scope: 'PERSONAL',
@@ -474,30 +509,79 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+/* 固定一屏：外层不滚动，两张卡片按剩余高度分配，超出内容就地收纳 */
+.print-setting {
+  height: 100%;
+  overflow: hidden;
+}
+.print-setting :deep(.page-header) {
+  flex: none;
+  margin-bottom: 6px;
+}
+.print-setting :deep(.page-header__title) {
+  font-size: 18px;
+  line-height: 24px;
+}
+.print-setting :deep(.page-header__desc) {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+}
 .print-setting :deep(.page-content) {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
+  padding: 10px;
+}
+.print-setting :deep(.el-card__header) {
+  padding: 6px 12px;
+}
+.print-setting :deep(.el-card__body) {
+  padding: 8px 12px;
+}
+.block {
+  flex: none;
+}
+.block:last-child {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.block:last-child :deep(.el-card__body) {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 .block-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 .block-title {
   font-size: 14px;
   font-weight: 600;
+  line-height: 20px;
 }
 .block-desc {
-  margin-top: 4px;
-  font-size: 12px;
+  margin-top: 1px;
+  font-size: 11px;
+  line-height: 15px;
   color: var(--color-text-secondary);
 }
 .block-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .dot {
   width: 7px;
@@ -516,7 +600,7 @@ onMounted(async () => {
   color: var(--color-text-secondary);
 }
 .detect-hint {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 .download-link {
   color: var(--color-primary);
@@ -558,7 +642,7 @@ onMounted(async () => {
 .printer-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 10px;
 }
 .field {
   display: flex;
@@ -581,31 +665,44 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 14px;
+  margin-top: 10px;
 }
 .tip {
   font-size: 12px;
   color: var(--color-text-secondary);
 }
 .template-body {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: 16px;
-  min-height: 320px;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 12px;
 }
 .template-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   border-right: 1px solid var(--color-border-light);
-  padding-right: 12px;
+  padding-right: 10px;
+}
+.template-list__items {
+  flex: 1;
+  min-height: 0;
+}
+.template-pager {
+  flex: none;
+  justify-content: center;
+  padding-top: 4px;
 }
 .template-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 10px;
+  padding: 7px 9px;
   border-radius: 4px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12px;
 }
 .template-item:hover,
 .template-item.active {
@@ -619,16 +716,40 @@ onMounted(async () => {
 .template-editor {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
 }
 .editor-row {
   display: flex;
-  gap: 14px;
+  gap: 10px;
 }
 .check-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 2px 10px;
+}
+.check-grid :deep(.el-checkbox) {
+  height: 22px;
+  margin-right: 0;
+}
+.footer-field {
+  gap: 4px;
+}
+.footer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+}
+.footer-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--color-text-secondary);
 }
 .editor-actions {
   display: flex;

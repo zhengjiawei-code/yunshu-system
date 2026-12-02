@@ -77,7 +77,8 @@ public class PrintReprintService {
                 throw new BizException("小票份数需在 1–20 之间");
             }
         }
-        SysPrintMachineConfig machine = machineService.resolve(cookieKey, request.getFingerprint(), request.getLodopVersion());
+        SysPrintMachineConfig machine = machineService.resolve(cookieKey, request.getMachineKey(),
+                request.getFingerprint(), request.getLodopVersion());
         String labelPrinter = machine.getLabelPrinter();
         String receiptPrinter = machine.getReceiptPrinter();
         if (types.contains("LABEL") && labelPrinter == null) {

@@ -1,4 +1,5 @@
 import request from '@/utils/request'
+import { printMachineKey } from '@/utils/printMachine'
 import type {
   EffectiveTemplate,
   MachineConfig,
@@ -33,7 +34,11 @@ export function getMachineConfig(params: {
   fingerprint: string
   lodopVersion: string
 }) {
-  return request<MachineConfig>({ url: '/v1/print/machine-config', method: 'get', params })
+  return request<MachineConfig>({
+    url: '/v1/print/machine-config',
+    method: 'get',
+    params: { ...params, machineKey: printMachineKey() }
+  })
 }
 
 export function saveMachineConfig(data: {
@@ -44,7 +49,11 @@ export function saveMachineConfig(data: {
   lodopVersion: string
   printers: string[]
 }) {
-  return request<MachineConfig>({ url: '/v1/print/machine-config', method: 'put', data })
+  return request<MachineConfig>({
+    url: '/v1/print/machine-config',
+    method: 'put',
+    data: { ...data, machineKey: printMachineKey() }
+  })
 }
 
 export function listTemplates(scope: 'GLOBAL' | 'PERSONAL') {
@@ -92,7 +101,11 @@ export function createReprintTask(data: {
   fingerprint: string
   lodopVersion: string
 }) {
-  return request<ReprintTask>({ url: '/v1/print/reprint/task', method: 'post', data })
+  return request<ReprintTask>({
+    url: '/v1/print/reprint/task',
+    method: 'post',
+    data: { ...data, machineKey: printMachineKey() }
+  })
 }
 
 export function reportReprintResult(data: {

@@ -207,8 +207,9 @@ export function printReceipt(lodop: Lodop, task: PrintTask, printer: string): vo
   }
 }
 
-/** 指纹只用于后端自动匹配，不作为身份凭证。 */
+/** 指纹只用于后端自动匹配，不作为身份凭证；未识别到打印机时返回空，避免用不完整指纹覆盖已有绑定。 */
 export async function computeFingerprint(printers: string[], version: string): Promise<string> {
+  if (!printers.length) return ''
   const raw = [
     [...printers].sort().join('|'),
     version,

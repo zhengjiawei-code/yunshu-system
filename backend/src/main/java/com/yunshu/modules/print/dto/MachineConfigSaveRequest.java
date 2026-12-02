@@ -8,6 +8,9 @@ import java.util.List;
 @Data
 public class MachineConfigSaveRequest {
 
+    /** 前端 localStorage 中稳定的本机标识；cookie 丢失时用于找回原记录 */
+    private String machineKey;
+
     private String labelPrinter;
 
     private String receiptPrinter;

@@ -18,6 +18,9 @@ public class ReprintTaskRequest {
 
     private Long templateId;
 
+    /** 前端 localStorage 中稳定的本机标识，与打印机设置页共用 */
+    private String machineKey;
+
     private String fingerprint;
 
     private String lodopVersion;

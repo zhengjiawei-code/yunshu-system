@@ -40,11 +40,12 @@ public class PrintMachineConfigController {
     @GetMapping
     public ApiResult<MachineConfigVO> get(
             @CookieValue(name = MACHINE_COOKIE, required = false) String cookieKey,
+            @RequestParam(required = false) String machineKey,
             @RequestParam(required = false) String fingerprint,
             @RequestParam(required = false) String lodopVersion,
             @RequestParam(required = false) List<String> printers,
             HttpServletResponse response) {
-        SysPrintMachineConfig config = machineService.resolve(cookieKey, fingerprint, lodopVersion);
+        SysPrintMachineConfig config = machineService.resolve(cookieKey, machineKey, fingerprint, lodopVersion);
         writeCookie(response, config.getMachineKey());
         return ApiResult.ok(machineService.toVO(config, printers));
     }
