@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yunshu.modules.finance.mapper.VerificationQueryMapper">
+
+    <!-- “全部”Tab 返款为减项；其他 Tab 全为加项 -->
+    <sql id="signedItemAmount">
+        <choose>
+            <when test="tab == 'ALL'">
+                (CASE WHEN i.fee_code IN ('FEE0024','FEE0025') THEN -i.actual_amount ELSE i.actual_amount END)
+            </when>
+            <otherwise>i.actual_amount</otherwise>
+        </choose>
+    </sql>
+
+    <!-- 运单级 Tab -->
+    <select id="selectWaybillRows" resultType="java.util.LinkedHashMap">
+        SELECT
+            w.id                                    AS id,
+            w.waybill_no                            AS source_no,
+            w.customer_name                         AS source_name,
+            w.status                                AS status_code,
+            w.dept_name                             AS dept_name,
+            w.create_time                           AS create_time,
+            <choose>
+                <when test="tab == 'ALL'">
+                    MAX(w.prepaid_fee)                  AS fee_0,
+                    MAX(w.collect_fee)                  AS fee_1,
+                    MAX(w.return_fee)                   AS fee_2,
+                    MAX(w.monthly_fee)                  AS fee_3,
+                    MAX(f24.amount)                     AS fee_4,
+                    MAX(f25.amount)                     AS fee_5,
+                    (MAX(w.prepaid_fee) + MAX(w.collect_fee) + MAX(w.return_fee) + MAX(w.monthly_fee)
+                        + IFNULL(MAX(f24.amount),0) + IFNULL(MAX(f25.amount),0))       AS raw_amount,
+                    (MAX(w.prepaid_fee) + MAX(w.collect_fee) + MAX(w.return_fee) + MAX(w.monthly_fee)
+                        - IFNULL(MAX(f24.amount),0) - IFNULL(MAX(f25.amount),0))       AS amount,
+                </when>
+                <when test="tab == 'PREPAID'">
+                    MAX(w.prepaid_fee)                  AS fee_0,
+                    MAX(w.prepaid_fee)                  AS raw_amount,
+                    MAX(w.prepaid_fee)                  AS amount,
+                </when>
+                <when test="tab == 'COLLECT'">
+                    MAX(w.collect_fee)                  AS fee_0,
+                    MAX(w.collect_fee)                  AS raw_amount,
+                    MAX(w.collect_fee)                  AS amount,
+                </when>
+                <when test="tab == 'RETURN'">
+                    MAX(w.return_fee)                   AS fee_0,
+                    MAX(w.return_fee)                   AS raw_amount,
+                    MAX(w.return_fee)                   AS amount,
+                </when>
+                <when test="tab == 'MONTHLY'">
+                    MAX(w.monthly_fee)                  AS fee_0,
+                    MAX(w.monthly_fee)                  AS raw_amount,
+                    MAX(w.monthly_fee)                  AS amount,
+                </when>
+                <when test="tab == 'REBATE'">
+                    MAX(f24.amount)                     AS fee_0,
+                    MAX(f25.amount)                     AS fee_1,
+                    (IFNULL(MAX(f24.amount),0) + IFNULL(MAX(f25.amount),0)) AS raw_amount,
+                    (IFNULL(MAX(f24.amount),0) + IFNULL(MAX(f25.amount),0)) AS amount,
+                </when>
+                <when test="tab == 'TRANSFER'">
+                    MAX(f0.amount)                      AS fee_0,
+                    MAX(f1.amount)                      AS fee_1,
+                    (IFNULL(MAX(f0.amount),0) + IFNULL(MAX(f1.amount),0)) AS raw_amount,
+                    (IFNULL(MAX(f0.amount),0) + IFNULL(MAX(f1.amount),0)) AS amount,
+                </when>
+                <when test="tab == 'DISPATCH'">
+                    MAX(f0.amount)                      AS fee_0,
+                    MAX(f1.amount)                      AS fee_1,
+                    (IFNULL(MAX(f0.amount),0) + IFNULL(MAX(f1.amount),0)) AS raw_amount,
+                    (IFNULL(MAX(f0.amount),0) + IFNULL(MAX(f1.amount),0)) AS amount,
+                </when>
+                <otherwise>
+                    MAX(f29.amount)                     AS fee_0,
+                    MAX(f29.amount)                     AS raw_amount,
+                    MAX(f29.amount)                     AS amount,
+                </otherwise>
+            </choose>
+            SUM(CASE WHEN b.audit_status = 1 AND b.settle_status = 1
+                     THEN <include refid="signedItemAmount"/> ELSE 0 END)      AS verified,
+            SUM(CASE WHEN b.audit_status IN (0,1) AND b.settle_status = 0
+                     THEN <include refid="signedItemAmount"/> ELSE 0 END)      AS pending,
+            SUM(CASE WHEN b.audit_status = 1 AND b.settle_status = 1
+                     THEN i.actual_amount ELSE 0 END)                          AS verified_raw,
+            SUM(CASE WHEN b.audit_status IN (0,1) AND b.settle_status = 0
+                     THEN i.actual_amount ELSE 0 END)                          AS pending_raw
+        FROM biz_waybill w
+        LEFT JOIN biz_verification_item i
+               ON i.source_type = 1
+              AND i.source_id = w.id
+              AND i.deleted = 0
+              AND i.fee_code IN
+              <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+        LEFT JOIN biz_verification_bill b ON b.id = i.bill_id AND b.deleted = 0
+        <if test="tab == 'ALL' or tab == 'REBATE'">
+            LEFT JOIN biz_waybill_fee f24 ON f24.waybill_id = w.id AND f24.row_type = 1
+                AND f24.fee_status = 1 AND f24.deleted = 0 AND f24.fee_level = 1
+                AND f24.trip_id = 0 AND f24.trip_dest_id = 0 AND f24.fee_code = 'FEE0024'
+            LEFT JOIN biz_waybill_fee f25 ON f25.waybill_id = w.id AND f25.row_type = 1
+                AND f25.fee_status = 1 AND f25.deleted = 0 AND f25.fee_level = 1
+                AND f25.trip_id = 0 AND f25.trip_dest_id = 0 AND f25.fee_code = 'FEE0025'
+        </if>
+        <if test="tab == 'COD'">
+            LEFT JOIN biz_waybill_fee f29 ON f29.waybill_id = w.id AND f29.row_type = 1
+                AND f29.fee_status = 1 AND f29.deleted = 0 AND f29.fee_level = 1
+                AND f29.trip_id = 0 AND f29.trip_dest_id = 0 AND f29.fee_code = 'FEE0029'
+        </if>
+        <if test="tab == 'TRANSFER'">
+            LEFT JOIN biz_waybill_fee f0 ON f0.waybill_id = w.id AND f0.row_type = 1
+                AND f0.fee_status = 1 AND f0.deleted = 0 AND f0.trip_id = 0 AND f0.trip_dest_id = 0
+                AND f0.fee_code = 'FEE0023'
+            LEFT JOIN biz_waybill_fee f1 ON f1.waybill_id = w.id AND f1.row_type = 1
+                AND f1.fee_status = 1 AND f1.deleted = 0 AND f1.trip_id = 0 AND f1.trip_dest_id = 0
+                AND f1.fee_code = 'FEE0027'
+        </if>
+        <if test="tab == 'DISPATCH'">
+            LEFT JOIN biz_waybill_fee f0 ON f0.waybill_id = w.id AND f0.row_type = 1
+                AND f0.fee_status = 1 AND f0.deleted = 0 AND f0.trip_id = 0 AND f0.trip_dest_id = 0
+                AND f0.fee_code = 'FEE0022'
+            LEFT JOIN biz_waybill_fee f1 ON f1.waybill_id = w.id AND f1.row_type = 1
+                AND f1.fee_status = 1 AND f1.deleted = 0 AND f1.trip_id = 0 AND f1.trip_dest_id = 0
+                AND f1.fee_code = 'FEE0026'
+        </if>
+        WHERE w.deleted = 0
+        GROUP BY w.id
+        HAVING raw_amount &gt; 0
+        ORDER BY w.create_time DESC, w.id DESC
+        LIMIT #{maxRows}
+    </select>
+
+    <!-- 运输费 Tab：按车次（只取车次级费用事实行 FEE0010/11/13） -->
+    <select id="selectTripRows" resultType="java.util.LinkedHashMap">
+        SELECT
+            t.id                                    AS id,
+            t.trip_no                               AS source_no,
+            t.trip_name                             AS source_name,
+            t.trip_status                           AS status_code,
+            MAX(sd.dept_name)                       AS dept_name,
+            t.depart_time                            AS create_time,
+            MAX(f10.amount)                         AS fee_0,
+            MAX(f11.amount)                         AS fee_1,
+            MAX(f13.amount)                         AS fee_2,
+            (IFNULL(MAX(f10.amount),0) + IFNULL(MAX(f11.amount),0) + IFNULL(MAX(f13.amount),0)) AS raw_amount,
+            (IFNULL(MAX(f10.amount),0) + IFNULL(MAX(f11.amount),0) + IFNULL(MAX(f13.amount),0)) AS amount,
+            SUM(CASE WHEN b.audit_status = 1 AND b.settle_status = 1
+                     THEN i.actual_amount ELSE 0 END)      AS verified,
+            SUM(CASE WHEN b.audit_status IN (0,1) AND b.settle_status = 0
+                     THEN i.actual_amount ELSE 0 END)      AS pending,
+            SUM(CASE WHEN b.audit_status = 1 AND b.settle_status = 1
+                     THEN i.actual_amount ELSE 0 END)      AS verified_raw,
+            SUM(CASE WHEN b.audit_status IN (0,1) AND b.settle_status = 0
+                     THEN i.actual_amount ELSE 0 END)      AS pending_raw
+        FROM biz_trip t
+        LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
+        LEFT JOIN biz_waybill_fee f10 ON f10.trip_id = t.id AND f10.row_type = 1
+            AND f10.fee_status = 1 AND f10.deleted = 0 AND f10.fee_level = 2
+            AND f10.trip_dest_id = 0 AND f10.fee_code = 'FEE0010'
+        LEFT JOIN biz_waybill_fee f11 ON f11.trip_id = t.id AND f11.row_type = 1
+            AND f11.fee_status = 1 AND f11.deleted = 0 AND f11.fee_level = 2
+            AND f11.trip_dest_id = 0 AND f11.fee_code = 'FEE0011'
+        LEFT JOIN biz_waybill_fee f13 ON f13.trip_id = t.id AND f13.row_type = 1
+            AND f13.fee_status = 1 AND f13.deleted = 0 AND f13.fee_level = 2
+            AND f13.trip_dest_id = 0 AND f13.fee_code = 'FEE0013'
+        LEFT JOIN biz_verification_item i
+               ON i.source_type = 2
+              AND i.source_id = t.id
+              AND i.deleted = 0
+              AND i.fee_code IN
+              <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+        LEFT JOIN biz_verification_bill b ON b.id = i.bill_id AND b.deleted = 0
+        WHERE t.deleted = 0
+        GROUP BY t.id
+        HAVING raw_amount &gt; 0
+        ORDER BY t.depart_time DESC, t.id DESC
+        LIMIT #{maxRows}
+    </select>
+
+    <!-- 落货费 Tab：按子车次（目的网点） -->
+    <select id="selectDestRows" resultType="java.util.LinkedHashMap">
+        SELECT
+            d.id                                    AS id,
+            d.sub_trip_no                           AS source_no,
+            MAX(t.trip_no)                          AS related_no,
+            d.dest_dept_name                        AS source_name,
+            d.sub_status                            AS status_code,
+            MAX(sd.dept_name)                       AS dept_name,
+            d.arrive_time                            AS create_time,
+            MAX(f12.amount)                         AS fee_0,
+            MAX(f19.amount)                         AS fee_1,
+            MAX(f20.amount)                         AS fee_2,
+            (IFNULL(MAX(f12.amount),0) + IFNULL(MAX(f19.amount),0) + IFNULL(MAX(f20.amount),0)) AS raw_amount,
+            (IFNULL(MAX(f12.amount),0) + IFNULL(MAX(f19.amount),0) + IFNULL(MAX(f20.amount),0)) AS amount,
+            SUM(CASE WHEN b.audit_status = 1 AND b.settle_status = 1
+                     THEN i.actual_amount ELSE 0 END)      AS verified,
+            SUM(CASE WHEN b.audit_status IN (0,1) AND b.settle_status = 0
+                     THEN i.actual_amount ELSE 0 END)      AS pending,
+            SUM(CASE WHEN b.audit_status = 1 AND b.settle_status = 1
+                     THEN i.actual_amount ELSE 0 END)      AS verified_raw,
+            SUM(CASE WHEN b.audit_status IN (0,1) AND b.settle_status = 0
+                     THEN i.actual_amount ELSE 0 END)      AS pending_raw
+        FROM biz_trip_dest d
+        JOIN biz_trip t ON t.id = d.trip_id AND t.deleted = 0
+        LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
+        LEFT JOIN biz_waybill_fee f12 ON f12.trip_dest_id = d.id AND f12.row_type = 1
+            AND f12.fee_level = 3 AND f12.fee_status = 1 AND f12.deleted = 0 AND f12.fee_code = 'FEE0012'
+        LEFT JOIN biz_waybill_fee f19 ON f19.trip_dest_id = d.id AND f19.row_type = 1
+            AND f19.fee_level = 3 AND f19.fee_status = 1 AND f19.deleted = 0 AND f19.fee_code = 'FEE0019'
+        LEFT JOIN biz_waybill_fee f20 ON f20.trip_dest_id = d.id AND f20.row_type = 1
+            AND f20.fee_level = 3 AND f20.fee_status = 1 AND f20.deleted = 0 AND f20.fee_code = 'FEE0020'
+        LEFT JOIN biz_verification_item i
+               ON i.source_type = 3
+              AND i.source_id = d.id
+              AND i.deleted = 0
+              AND i.fee_code IN
+              <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+        LEFT JOIN biz_verification_bill b ON b.id = i.bill_id AND b.deleted = 0
+        WHERE d.deleted = 0
+        GROUP BY d.id
+        HAVING raw_amount &gt; 0
+        ORDER BY d.arrive_time DESC, d.id DESC
+        LIMIT #{maxRows}
+    </select>
+
+</mapper>

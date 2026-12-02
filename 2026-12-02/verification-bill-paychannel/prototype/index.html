@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>云枢 TMS · 财务中心原型</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">云</div>
+        <div class="brand-text">
+          <strong>云枢 TMS</strong>
+          <span>财务中心</span>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <div class="nav-label">财务管理</div>
+        <button class="nav-item" data-view="verification">
+          <span class="nav-icon" data-icon="verify"></span>
+          <span>核销管理</span>
+        </button>
+        <button class="nav-item" data-view="bills">
+          <span class="nav-icon" data-icon="bill"></span>
+          <span>账单中心</span>
+        </button>
+        <button class="nav-item" data-view="pay-channels">
+          <span class="nav-icon" data-icon="wallet"></span>
+          <span>收支方式</span>
+        </button>
+
+        <div class="nav-label nav-label-gap">往来对账</div>
+        <div class="nav-item is-disabled" title="后续版本开放">
+          <span class="nav-icon" data-icon="branch"></span>
+          <span>网点对账</span>
+          <em class="nav-badge">后续</em>
+        </div>
+        <div class="nav-item is-disabled" title="后续版本开放">
+          <span class="nav-icon" data-icon="truck"></span>
+          <span>承运商对账</span>
+          <em class="nav-badge">后续</em>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="org-switch">
+          <label for="org-select">当前机构</label>
+          <select id="org-select"></select>
+        </div>
+        <div class="user-card">
+          <div class="avatar">家</div>
+          <div class="user-meta">
+            <strong>家伟</strong>
+            <span>财务主管 · 总部</span>
+          </div>
+          <span class="online-dot" title="在线"></span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="crumb" id="crumb">财务中心 / 核销管理</div>
+        <div class="topbar-right">
+          <span class="env-chip">演示数据</span>
+          <button class="icon-btn" title="帮助">?</button>
+          <div class="topbar-user">
+            <span class="avatar avatar-sm">家</span>
+            <span>家伟</span>
+          </div>
+        </div>
+      </header>
+      <main class="content" id="content"></main>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="drawer-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+
+  <script src="./mock.js"></script>
+  <script src="./app-core.js"></script>
+  <script src="./app-verification.js"></script>
+  <script src="./app-bills.js"></script>
+  <script src="./app-paychannels.js"></script>
+  <script src="./app-init.js"></script>
+</body>
+</html>

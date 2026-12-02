@@ -1,6 +1,7 @@
 package com.yunshu.common.datascope;
 
 import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.ExpressionVisitorAdapter;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.delete.Delete;
 import net.sf.jsqlparser.statement.select.Join;
@@ -82,16 +83,18 @@ public final class DataScopeSqlSupport {
         }
     }
 
-    /** 表达式里出现表引用即视为子查询；解析失败同样拒绝 */
+    /** 表达式里出现子查询即拒绝；普通列引用（含表别名限定）不属于子查询 */
     private static void assertNoSubSelect(Expression expression, String position) {
         if (expression == null) {
             return;
         }
         try {
-            Set<String> tables = new TablesNamesFinder().getTables(expression);
-            if (!tables.isEmpty()) {
-                throw new DataScopeException("数据权限：不支持 " + position + " 子查询，已拒绝执行");
-            }
+            expression.accept(new ExpressionVisitorAdapter() {
+                @Override
+                public void visit(ParenthesedSelect select) {
+                    throw new DataScopeException("数据权限：不支持 " + position + " 子查询，已拒绝执行");
+                }
+            });
         } catch (DataScopeException e) {
             throw e;
         } catch (Exception e) {

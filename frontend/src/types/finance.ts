@@ -1,0 +1,188 @@
+/** 财务管理：核销 / 账单 / 收支方式 类型定义 */
+
+export interface FinancePage<T> {
+  records: T[]
+  total: number
+  page: number
+  pageSize: number
+  summary?: Record<string, number>
+}
+
+export interface FeeAmount {
+  code: string
+  name: string
+  amount: number
+}
+
+export interface VerificationRow {
+  id: number
+  sourceType: number
+  sourceNo: string
+  relatedNo?: string | null
+  sourceName?: string | null
+  statusCode?: number | null
+  deptName?: string | null
+  createTime?: string | null
+  fees: FeeAmount[]
+  amount: number
+  verified: number
+  pending: number
+  remaining: number
+  rawAmount: number
+  verifyStatus: number
+  selectable: boolean
+}
+
+export interface VerificationTabFeeColumn {
+  code: string
+  name: string
+  sign: number
+}
+
+export interface VerificationTab {
+  key: string
+  label: string
+  group: string
+  entity: string
+  billType: number
+  businessType: number
+  direction: number
+  columns: VerificationTabFeeColumn[]
+}
+
+export interface StartVerificationItem {
+  sourceType: number
+  sourceId: number
+  sourceNo: string
+  tripDestId?: number | null
+  destDeptId?: number | null
+  destDeptName?: string | null
+  customerId?: number | null
+  customerName?: string | null
+  sourceStatus?: number | null
+  sourceStatusName?: string | null
+  feeCode: string
+  feeAmount: number
+  actualAmount: number
+  sign: number
+}
+
+export interface StartVerificationPayload {
+  tab: string
+  summary: string
+  payChannelId?: number | null
+  counterpartyName: string
+  counterpartyPhone?: string | null
+  counterpartyRole?: number | null
+  agentName?: string | null
+  items: StartVerificationItem[]
+}
+
+export interface BillRecord {
+  id: number
+  billNo: string
+  deptId: number
+  billType: number
+  businessType: number
+  payDirection: number
+  totalAmount: number
+  netAmount: number
+  grossReceivable: number
+  grossPayable: number
+  counterpartyName?: string | null
+  counterpartyPhone?: string | null
+  counterpartyRole?: number | null
+  agentName?: string | null
+  auditStatus: number
+  settleStatus: number
+  payChannelId?: number | null
+  payChannelType?: number | null
+  payChannelName?: string | null
+  accountName?: string | null
+  bankName?: string | null
+  accountNo?: string | null
+  summary: string
+  itemCount: number
+  verifyTime?: string | null
+  verifyByName?: string | null
+  auditTime?: string | null
+  auditByName?: string | null
+  auditRemark?: string | null
+  cancelAuditReason?: string | null
+  settleNo?: string | null
+  settleTime?: string | null
+  settleByName?: string | null
+  settleRemark?: string | null
+  cancelSettleReason?: string | null
+  createTime?: string | null
+}
+
+export interface BillItem {
+  id: number
+  billId: number
+  feeId?: number | null
+  sourceType: number
+  sourceId: number
+  sourceNo: string
+  tripDestId?: number | null
+  destDeptId?: number | null
+  destDeptName?: string | null
+  customerName?: string | null
+  sourceStatus?: number | null
+  sourceStatusName?: string | null
+  feeCode: string
+  feeName: string
+  feeCategory: number
+  sign: number
+  feeAmount: number
+  verifiedBefore: number
+  pendingBefore: number
+  actualAmount: number
+  verifyTime?: string | null
+  settleTime?: string | null
+  verifyByName?: string | null
+  auditByName?: string | null
+  settleByName?: string | null
+}
+
+export interface BillOplog {
+  id: number
+  billNo: string
+  billId?: number | null
+  action: number
+  operatorName: string
+  opTime: string
+  amount: number
+  billTotal?: number | null
+  remark?: string | null
+}
+
+export interface BillDetail {
+  bill: BillRecord
+  items: BillItem[]
+  oplogs: BillOplog[]
+}
+
+export interface PayChannel {
+  id: number
+  channelType: number
+  channelName: string
+  usageType: number
+  accountName?: string | null
+  bankName?: string | null
+  accountNo?: string | null
+  deptId: number
+  status: number
+  remark?: string | null
+  createTime?: string | null
+}
+
+export interface PayChannelPayload {
+  channelType: number | null
+  channelName: string
+  usageType: number | null
+  accountName?: string | null
+  bankName?: string | null
+  accountNo?: string | null
+  remark?: string | null
+}
