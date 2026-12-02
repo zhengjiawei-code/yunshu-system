@@ -227,6 +227,14 @@ public final class WaybillEnums {
         public String getLabel() {
             return label;
         }
+
+        public static String labelOf(Integer code) {
+            return Arrays.stream(values())
+                    .filter(item -> item.code == (code == null ? -1 : code))
+                    .map(RouteEndType::getLabel)
+                    .findFirst()
+                    .orElse(null);
+        }
     }
 
     /** 是否类字段（回单、等通知） */
@@ -290,7 +298,8 @@ public final class WaybillEnums {
         TRANSFER(13, "外转转出"),
         TRANSFER_UPDATE(14, "外转修改"),
         TRANSFER_CANCEL(15, "外转取消"),
-        TRANSFER_SIGN(16, "外转签收");
+        TRANSFER_SIGN(16, "外转签收"),
+        CANCEL_SIGN_APPROVE(17, "取消签收审批通过");
 
         private final int code;
         private final String label;

@@ -420,8 +420,10 @@ public class WaybillTrackService {
             nodes.add(singleNode(CODE_SIGN, "客户签收", transfer.getSignTime(),
                     userNames.get(transfer.getUpdateBy()), fields, null, false, null));
         }
+        // 提货记录无状态列：仅当前仍为已签收时展示签收节点，取消签收审批通过后不再展示
+        boolean pickupSigned = Integer.valueOf(WaybillEnums.Status.SIGNED.getCode()).equals(unit.getStatus());
         for (BizPickupRecord pickup : pickups) {
-            if (pickup.getPickupTime() == null) {
+            if (!pickupSigned || pickup.getPickupTime() == null) {
                 continue;
             }
             List<WaybillTrackFieldVO> fields = List.of(
