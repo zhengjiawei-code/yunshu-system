@@ -231,6 +231,7 @@ public class VerificationService {
         }
         bill.setSummary(request.getSummary().trim());
         bill.setItemCount(toInsert.size());
+        bill.setVerifyMode(FinanceEnums.VERIFY_MODE_MANUAL);
         bill.setVerifyTime(now);
         bill.setVerifyBy(context.getUserId());
         bill.setVerifyByName(operator);

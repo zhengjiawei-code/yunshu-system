@@ -74,7 +74,7 @@ public class FinanceCsvService {
     public byte[] exportWaybillVerifyInfo(Long waybillId, VerificationListQuery query) {
         List<WaybillVerifyRowVO> rows = verificationQueryService.waybillRows(waybillId, query);
         StringBuilder csv = new StringBuilder();
-        appendLine(csv, List.of("费用项", "账单号", "核销金额", "已核金额", "未核金额",
+        appendLine(csv, List.of("费用项", "账单号", "核销金额", "已核金额", "未核金额", "核销方式",
                 "核销状态", "审核状态", "结算状态", "发起时间", "发起人",
                 "审核时间", "核销审核人", "结算时间", "结算操作人", "摘要"));
         for (WaybillVerifyRowVO row : rows) {
@@ -84,6 +84,7 @@ public class FinanceCsvService {
                     money(row.getAmount()),
                     money(row.getSettledAmount()),
                     money(row.getUnsettledAmount()),
+                    FinanceEnums.verifyModeName(row.getVerifyMode()),
                     verifyStatusName(row.getVerifyStatus()),
                     row.getAuditStatus() == null ? "" : auditStatusName(row.getAuditStatus()),
                     row.getSettleStatus() == null ? "" : settleStatusName(row.getSettleStatus()),
@@ -102,7 +103,7 @@ public class FinanceCsvService {
     public byte[] exportBills(BillListQuery query) {
         List<BizVerificationBill> bills = billService.listAll(query);
         StringBuilder csv = new StringBuilder();
-        appendLine(csv, List.of("账单号", "摘要", "账单类型", "业务类型", "收付方向", "账单金额",
+        appendLine(csv, List.of("账单号", "摘要", "账单类型", "业务类型", "收付方向", "核销方式", "账单金额",
                 "审核状态", "结算状态", "收支方式", "对手方", "发起人", "发起时间", "结算单号", "结算时间"));
         for (BizVerificationBill bill : bills) {
             appendLine(csv, List.of(
@@ -111,6 +112,7 @@ public class FinanceCsvService {
                     billTypeName(bill.getBillType()),
                     businessTypeName(bill.getBusinessType()),
                     directionName(bill.getPayDirection()),
+                    FinanceEnums.verifyModeName(bill.getVerifyMode()),
                     money(bill.getTotalAmount()),
                     auditStatusName(bill.getAuditStatus()),
                     settleStatusName(bill.getSettleStatus()),

@@ -75,6 +75,10 @@
                 {{ formatMoney(row.unsettledAmount) }}
               </span>
 
+              <span v-else-if="def.key === 'verifyMode'">
+                {{ row.verifyMode === null || row.verifyMode === undefined ? '—' : (VERIFY_MODE_TEXT[row.verifyMode] || '—') }}
+              </span>
+
               <span
                 v-else-if="def.key === 'verifyStatus'"
                 :class="['status-badge', verifyClass(row.verifyStatus)]"
@@ -122,6 +126,7 @@ import type { WaybillVerifyRow } from '@/types/finance'
 import {
   AUDIT_TEXT,
   SETTLE_TEXT,
+  VERIFY_MODE_TEXT,
   VERIFY_STATUS_OPTIONS,
   VERIFY_STATUS_TEXT,
   downloadCsv,
@@ -165,6 +170,7 @@ const COLUMNS: ColumnDef[] = [
   { key: 'amount', label: '核销金额', width: 120, align: 'right', filterType: 'numberrange' },
   { key: 'settledAmount', label: '已核金额', width: 120, align: 'right', filterType: 'numberrange' },
   { key: 'unsettledAmount', label: '未核金额', width: 120, align: 'right', filterType: 'numberrange' },
+  { key: 'verifyMode', label: '核销方式', width: 110, filterType: 'select', options: optionsOf(VERIFY_MODE_TEXT) },
   { key: 'verifyStatus', label: '核销状态', width: 110, filterType: 'select', options: VERIFY_STATUS_OPTIONS },
   { key: 'auditStatus', label: '审核状态', width: 100, filterType: 'select', options: optionsOf(AUDIT_TEXT) },
   { key: 'settleStatus', label: '结算状态', width: 100, filterType: 'select', options: optionsOf(SETTLE_TEXT) },

@@ -31,6 +31,10 @@ public final class FinanceEnums {
     public static final int SETTLE_NONE = 0;
     public static final int SETTLE_DONE = 1;
 
+    /** 核销方式：1 人工核销 2 自动核销（在线支付回写） */
+    public static final int VERIFY_MODE_MANUAL = 1;
+    public static final int VERIFY_MODE_AUTO = 2;
+
     /** 账单明细来源类型 */
     public static final int SOURCE_WAYBILL = 1;
     public static final int SOURCE_TRIP = 2;
@@ -148,6 +152,18 @@ public final class FinanceEnums {
             }
             return ALL;
         }
+    }
+
+    /** 核销方式 → 展示名 */
+    public static String verifyModeName(Integer mode) {
+        if (mode == null) {
+            return "";
+        }
+        return switch (mode) {
+            case VERIFY_MODE_MANUAL -> "人工核销";
+            case VERIFY_MODE_AUTO -> "自动核销";
+            default -> "";
+        };
     }
 
     /** 费用编码 → 展示名 */

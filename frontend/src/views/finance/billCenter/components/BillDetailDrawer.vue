@@ -16,6 +16,7 @@
             <el-descriptions-item label="账单类型">{{ BILL_TYPE_TEXT[detail.bill.billType] || '—' }}</el-descriptions-item>
             <el-descriptions-item label="业务类型">{{ BUSINESS_TEXT[detail.bill.businessType] || '—' }}</el-descriptions-item>
             <el-descriptions-item label="收付方向">{{ DIRECTION_TEXT[detail.bill.payDirection] || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="核销方式">{{ verifyModeText }}</el-descriptions-item>
             <el-descriptions-item label="账单金额">{{ formatMoney(detail.bill.totalAmount) }}</el-descriptions-item>
             <el-descriptions-item label="明细行数">{{ detail.bill.itemCount }}</el-descriptions-item>
             <el-descriptions-item label="审核状态">{{ AUDIT_TEXT[detail.bill.auditStatus] || '—' }}</el-descriptions-item>
@@ -102,7 +103,8 @@ import {
   BUSINESS_TEXT,
   DIRECTION_TEXT,
   OPLOG_ACTION_TEXT,
-  SETTLE_TEXT
+  SETTLE_TEXT,
+  VERIFY_MODE_TEXT
 } from '@/utils/financeDict'
 import { formatDateTime, formatMoney } from '@/utils/operationDict'
 
@@ -119,6 +121,11 @@ const emit = defineEmits<{
 
 const loading = ref(false)
 const detail = ref<BillDetail | null>(null)
+
+const verifyModeText = computed(() => {
+  const mode = detail.value?.bill?.verifyMode
+  return mode == null ? '—' : (VERIFY_MODE_TEXT[mode] || '—')
+})
 
 const accountText = computed(() => {
   if (!detail.value) return '—'

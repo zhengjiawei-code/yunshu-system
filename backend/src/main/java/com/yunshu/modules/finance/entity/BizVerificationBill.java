@@ -78,6 +78,9 @@ public class BizVerificationBill {
 
     private Integer itemCount;
 
+    /** 核销方式：1人工核销 2自动核销 */
+    private Integer verifyMode;
+
     private LocalDateTime verifyTime;
 
     private Long verifyBy;

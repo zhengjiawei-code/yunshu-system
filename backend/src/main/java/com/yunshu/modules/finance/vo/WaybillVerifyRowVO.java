@@ -35,6 +35,9 @@ public class WaybillVerifyRowVO {
     /** 最近一张账单的结算状态；未发起为空 */
     private Integer settleStatus;
 
+    /** 核销方式：1人工核销 2自动核销；未发起为空 */
+    private Integer verifyMode;
+
     private LocalDateTime verifyTime;
 
     private String verifyByName;

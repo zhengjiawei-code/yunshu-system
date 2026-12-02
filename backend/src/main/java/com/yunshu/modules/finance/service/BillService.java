@@ -295,6 +295,22 @@ public class BillService {
         oplogMapper.insert(log);
     }
 
+    /**
+     * 自动核销写入入口：在线支付回写时调用，将账单核销方式置为自动核销。
+     * 本次仅预留入口，不接入在线支付逻辑。
+     */
+    @DS("master")
+    @Transactional(rollbackFor = Exception.class)
+    public void markAutoVerify(Long billId) {
+        BizVerificationBill bill = requireBill(billId);
+        if (bill.getVerifyMode() != null && bill.getVerifyMode() == FinanceEnums.VERIFY_MODE_AUTO) {
+            return;
+        }
+        billMapper.update(null, new LambdaUpdateWrapper<BizVerificationBill>()
+                .eq(BizVerificationBill::getId, billId)
+                .set(BizVerificationBill::getVerifyMode, FinanceEnums.VERIFY_MODE_AUTO));
+    }
+
     private QueryWrapper<BizVerificationBill> buildWrapper(BillListQuery query) {
         QueryWrapper<BizVerificationBill> wrapper = new QueryWrapper<>();
         if ("settle".equalsIgnoreCase(query.getTab())) {
@@ -317,6 +333,7 @@ public class BillService {
                     case "amount" -> applyRange(wrapper, "total_amount", text);
                     case "auditStatus" -> applyIn(wrapper, "audit_status", text);
                     case "settleStatus" -> applyIn(wrapper, "settle_status", text);
+                    case "verifyMode" -> applyIn(wrapper, "verify_mode", text);
                     case "payChannelName" -> wrapper.like("pay_channel_name", text);
                     case "counterpartyName" -> wrapper.like("counterparty_name", text);
                     case "verifyByName" -> wrapper.like("verify_by_name", text);
@@ -381,6 +398,7 @@ public class BillService {
             case "amount" -> "total_amount";
             case "auditStatus" -> "audit_status";
             case "settleStatus" -> "settle_status";
+            case "verifyMode" -> "verify_mode";
             case "payChannelName" -> "pay_channel_name";
             case "counterpartyName" -> "counterparty_name";
             case "verifyByName" -> "verify_by_name";

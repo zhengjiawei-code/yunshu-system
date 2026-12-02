@@ -546,6 +546,7 @@ public class VerificationQueryService {
             if (recent != null) {
                 row.setAuditStatus(intValue(recent.get("audit_status")));
                 row.setSettleStatus(intValue(recent.get("settle_status")));
+                row.setVerifyMode(intValue(recent.get("verify_mode")));
                 row.setVerifyTime(dateTime(recent.get("verify_time")));
                 row.setVerifyByName(str(recent.get("verify_by_name")));
                 row.setAuditTime(dateTime(recent.get("audit_time")));
@@ -641,6 +642,11 @@ public class VerificationQueryService {
                         return false;
                     }
                 }
+                case "verifyMode" -> {
+                    if (!multiMatch(value, row.getVerifyMode() == null ? "" : String.valueOf(row.getVerifyMode()))) {
+                        return false;
+                    }
+                }
                 case "verifyTime" -> {
                     if (!dateMatch(value, row.getVerifyTime())) {
                         return false;
@@ -698,6 +704,8 @@ public class VerificationQueryService {
                     row -> row.getAuditStatus() == null ? -1 : row.getAuditStatus());
             case "settleStatus" -> Comparator.comparing(
                     row -> row.getSettleStatus() == null ? -1 : row.getSettleStatus());
+            case "verifyMode" -> Comparator.comparing(
+                    row -> row.getVerifyMode() == null ? -1 : row.getVerifyMode());
             case "verifyTime" -> Comparator.comparing(
                     row -> row.getVerifyTime() == null ? LocalDateTime.MIN : row.getVerifyTime());
             case "auditTime" -> Comparator.comparing(

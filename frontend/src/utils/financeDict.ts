@@ -91,6 +91,9 @@ export const AUDIT_TEXT: Record<number, string> = { 0: '待审核', 1: '已审�
 
 export const SETTLE_TEXT: Record<number, string> = { 0: '未结算', 1: '已结算' }
 
+/** 核销方式：1人工核销 2自动核销（在线支付回写） */
+export const VERIFY_MODE_TEXT: Record<number, string> = { 1: '人工核销', 2: '自动核销' }
+
 export const PAY_CHANNEL_TYPE_TEXT: Record<number, string> = {
   1: '微信', 2: '支付宝', 3: '银行卡', 4: '其他', 5: '现金'
 }

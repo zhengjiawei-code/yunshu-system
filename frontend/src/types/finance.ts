@@ -103,6 +103,8 @@ export interface BillRecord {
   accountNo?: string | null
   summary: string
   itemCount: number
+  /** 核销方式：1人工核销 2自动核销 */
+  verifyMode?: number | null
   verifyTime?: string | null
   verifyByName?: string | null
   auditTime?: string | null
@@ -188,6 +190,8 @@ export interface WaybillVerifyRow {
   verifyStatus: number
   auditStatus?: number | null
   settleStatus?: number | null
+  /** 核销方式：1人工核销 2自动核销；未发起为空 */
+  verifyMode?: number | null
   verifyTime?: string | null
   verifyByName?: string | null
   auditTime?: string | null

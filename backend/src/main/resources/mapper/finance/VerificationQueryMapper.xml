@@ -261,6 +261,7 @@
             b.bill_no       AS bill_no,
             b.audit_status  AS audit_status,
             b.settle_status AS settle_status,
+            b.verify_mode   AS verify_mode,
             b.summary       AS summary,
             b.verify_time   AS verify_time,
             b.verify_by_name  AS verify_by_name,
