@@ -215,73 +215,61 @@ export function buildLabelHtml(task: LabelTask): string {
 /** 80mm 小票：按模版字段显隐渲染 */
 export function buildReceiptHtml(task: ReceiptTask): string {
   const f = task.fields
-  const s = task.show || {}
-  const line = (label: string, value: unknown) =>
-    `<div class="line"><span>${esc(label)}</span><span>${esc(value)}</span></div>`
-  const block = (label: string, value: unknown) =>
-    `<div class="block"><div class="block-label">${esc(label)}</div><div>${esc(value)}</div></div>`
+  const v = (key: string) => esc(f[key])
+  const qr = qrSvg(String(f.waybillNo ?? ''))
+  const footer = task.footerShow && task.footerText
+    ? esc(task.footerText).replace(/\n/g, '<br/>')
+    : ''
 
-  const parts: string[] = []
-  const logo = logoSrc(f.logoUrl)
-  if (s.showLogo !== false && logo) {
-    parts.push(`<div class="logo-box"><img src="${esc(logo)}"/></div>`)
-  }
-  if (s.showTitle !== false) {
-    parts.push(`<div class="title">${esc(task.title)}</div>`)
-    if (f.hotline) parts.push(`<div class="sub">服务热线 ${esc(f.hotline)}</div>`)
-  }
-  parts.push(`<div class="no">运单号 ${esc(f.waybillNo)}</div>`)
-  if (s.relatedNo !== false && f.relatedNo) parts.push(line('关联单号', f.relatedNo))
-  if (s.dest !== false) parts.push(line('目的地', f.dest))
-  if (s.sender !== false) {
-    parts.push(block('发货人', `${f.senderName || ''} ${f.senderPhone || ''}`.trim()))
-  }
-  if (s.receiver !== false) {
-    parts.push(block('收货人', `${f.receiverName || ''} ${f.receiverPhone || ''}`.trim()))
-    if (f.receiverAddress) parts.push(`<div class="addr">${esc(f.receiverAddress)}</div>`)
-  }
-  if (s.goods !== false) parts.push(line('货物', f.goodsName))
-  if (s.quantity !== false) parts.push(line('件数', f.quantity))
-  if (s.weight !== false) parts.push(line('重量', `${f.weight} kg`))
-  if (s.volume !== false) parts.push(line('体积', `${f.volume} m³`))
-  if (s.payMethod !== false) parts.push(line('支付方式', f.payMethod))
-  ;(task.feeRows || []).forEach((row) => {
-    const key = row.label === '运费' ? 'freightFee'
-      : row.label === '送货费' ? 'deliveryFee'
-        : row.label === '代收货款' ? 'codAmount'
-          : row.label === '到付合计' ? 'collectTotal' : ''
-    if (key && s[key] === false) return
-    parts.push(line(row.label, `¥${row.value}`))
-  })
-  if (s.waitNotice !== false) parts.push(line('是否等通知', f.waitNotice))
-  if (s.receiptCount !== false) parts.push(line('回单数量', f.receiptCount))
-  if (s.remark !== false && f.remark) parts.push(block('运单备注', f.remark))
-  if (s.qrCode !== false) parts.push(`<div class="qr">▣ ${esc(f.waybillNo)}</div>`)
-  if (s.signature !== false) {
-    parts.push(`<div class="sign">发货人签字：____________</div><div class="sign">收货人签字：____________</div>`)
-  }
-  if (task.footerShow && s.showFooter !== false && task.footerText) {
-    parts.push(`<div class="footer">${esc(task.footerText).replace(/\n/g, '<br/>')}</div>`)
-  }
-  parts.push(`<div class="foot">${esc(f.companyName)}</div>`)
-
-  return `<div class="receipt">${parts.join('')}</div>
+  return `<div class="receipt">
+  <div class="title">${esc(task.title)}</div>
+  <div class="sub">
+    <span class="sub-date">${esc(f.createTime)}</span>
+    <span class="sub-kefu">客服：${esc(f.hotline)}</span>
+  </div>
+  <table class="rt">
+    <colgroup>
+      <col class="c1"/><col class="c2"/><col class="c3"/><col class="c4"/><col class="c5"/>
+    </colgroup>
+    <tr class="r6"><td>单号</td><td colspan="4" class="ctr">${v('waybillNo')}</td></tr>
+    <tr class="r6"><td>关联单号</td><td colspan="4" class="ctr">${v('relatedNo')}</td></tr>
+    <tr class="r6"><td>目的地</td><td colspan="4" class="ctr dest">${v('dest')}</td></tr>
+    <tr class="r6"><td>运达网点</td><td>${v('destHubName')}</td><td colspan="3" class="ctr"></td></tr>
+    <tr class="r6"><td>始发网点</td><td></td><td colspan="3" class="ctr"></td></tr>
+    <tr class="r6"><td>发货人</td><td>${v('senderName')}</td><td colspan="3" class="ctr">${v('senderPhone')}</td></tr>
+    <tr class="r6"><td>收货人</td><td>${v('receiverName')}</td><td colspan="3" class="ctr">${v('receiverPhone')}</td></tr>
+    <tr class="r6"><td>收货地址</td><td colspan="4" class="ctr">${v('receiverAddress')}</td></tr>
+    <tr class="r6"><td>货物名称</td><td colspan="4">${v('goodsName')}</td></tr>
+    <tr class="r6"><td>包装</td><td></td><td>件数</td><td colspan="2">${v('quantity')}</td></tr>
+    <tr class="r6"><td>重量</td><td>${v('weight')}</td><td>体积</td><td colspan="2">${v('volume')}</td></tr>
+    <tr class="r6"><td>送货方式</td><td></td><td>声明价值</td><td colspan="2"></td></tr>
+    <tr class="r6"><td>付款方式</td><td>${v('payMethod')}</td><td>运费合计</td><td colspan="2">${v('totalFee')}</td></tr>
+    <tr class="r6"><td>代收款</td><td>${v('codAmount')}</td><td>到付合计</td><td colspan="2">${v('collectTotal')}</td></tr>
+    <tr class="r73"><td>是否等通知</td><td>${v('waitNotice')}</td><td colspan="2" rowspan="3" class="qrcell"><div class="qrimg">${qr}</div></td><td rowspan="3" class="blank"></td></tr>
+    <tr class="r73"><td>回单数量</td><td>${v('receiptCount')}</td></tr>
+    <tr class="rmemo"><td>运单备注</td><td>${v('remark')}</td></tr>
+    <tr class="r8"><td colspan="2">客户签字：</td><td colspan="3">日期：</td></tr>
+    <tr><td colspan="5" class="footer">${footer}</td></tr>
+  </table>
+</div>
 <style>
-  .receipt{width:${task.paperWidthMm || 80}mm;font-family:"Microsoft YaHei",Arial,sans-serif;color:#000;font-size:3mm;line-height:1.5;padding:2mm 3mm;box-sizing:border-box}
-  .logo-box{text-align:center;margin-bottom:1mm}
-  .logo-box img{max-width:40mm;max-height:14mm;object-fit:contain}
-  .title{text-align:center;font-size:5mm;font-weight:800;letter-spacing:1mm}
-  .sub{text-align:center;font-size:2.6mm;margin-bottom:1mm}
-  .no{text-align:center;font-size:4mm;font-weight:800;letter-spacing:.5mm;border-bottom:.3mm solid #000;padding-bottom:1.5mm;margin-bottom:1.5mm}
-  .line{display:flex;justify-content:space-between;gap:2mm;padding:.4mm 0}
-  .line span:first-child{color:#333;white-space:nowrap}
-  .line span:last-child{text-align:right;font-weight:600}
-  .block{display:flex;gap:2mm;padding:.4mm 0}
-  .block-label{white-space:nowrap;color:#333}
-  .addr{font-size:2.8mm;padding-left:12mm}
-  .qr{text-align:center;font-size:9mm;letter-spacing:1mm;margin:2mm 0}
-  .sign{margin-top:3mm;font-size:3mm}
-  .footer{font-size:2.5mm;line-height:1.4;border-top:.2mm dashed #000;margin-top:2mm;padding-top:1.5mm;white-space:normal}
-  .foot{text-align:center;font-size:2.4mm;margin-top:1.5mm}
+  .receipt{width:${task.paperWidthMm || 80}mm;margin:0 auto;padding:0;box-sizing:border-box;color:#000;font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;font-size:3.1mm;line-height:1.15}
+  .title{text-align:center;font-size:4.2mm;font-weight:700;padding-top:.9mm;margin-bottom:2.1mm}
+  .sub{display:flex;width:77.8mm;margin:0 auto;height:3.3mm;line-height:3.3mm;font-size:2.2mm;border-bottom:.26mm solid #000}
+  .sub-date{width:20.4mm;border-right:.26mm solid #000;padding-left:.9mm;box-sizing:border-box;white-space:nowrap}
+  .sub-kefu{flex:1;text-align:right;padding-right:.9mm;box-sizing:border-box}
+  table.rt{width:77.8mm;margin:0 auto;border-collapse:collapse;table-layout:fixed}
+  .rt td{border:.26mm solid #000;padding:0 .9mm;vertical-align:middle;box-sizing:border-box;word-break:break-all}
+  .rt col.c1{width:20.4mm}.rt col.c2{width:21.6mm}.rt col.c3{width:16.9mm}.rt col.c4{width:15.5mm}.rt col.c5{width:3.4mm}
+  .rt tr.r6 td{height:6mm}
+  .rt tr.r73 td{height:7.3mm}
+  .rt tr.rmemo td{height:19.1mm;vertical-align:top;padding-top:1mm}
+  .rt tr.r8 td{height:8mm}
+  .rt td.ctr{text-align:center}
+  .rt td.dest{font-size:4.5mm}
+  .rt td.qrcell{padding:.9mm;text-align:right;vertical-align:middle}
+  .qrimg{display:inline-block;width:25mm;height:25mm}
+  .qrimg svg{display:block;width:100%;height:100%}
+  .rt td.footer{height:32.2mm;vertical-align:top;padding:1.2mm .9mm;font-size:3.1mm;line-height:5.2mm}
 </style>`
 }
