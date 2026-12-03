@@ -80,7 +80,14 @@
                   <span class="tl-op">操作人 <b>{{ node.operatorName || '历史数据未记录' }}</b></span>
                 </div>
 
-                <div v-if="node.segments.length > 1" class="seg-list">
+                <div v-if="isSegmented(node)" class="mother-line">
+                  <span class="mother-label">母单</span>
+                  <span class="mother-value">
+                    {{ data.metrics.totalQuantity }} 件 / {{ weightText(data.metrics.totalWeight) }} / {{ volumeText(data.metrics.totalVolume) }}
+                  </span>
+                </div>
+
+                <div v-if="isSegmented(node)" class="seg-list">
                   <div
                     v-for="(segment, segIndex) in node.segments"
                     :key="segIndex"
@@ -92,50 +99,27 @@
                       <span class="seg-op">操作人 <b>{{ segment.operatorName || '历史数据未记录' }}</b></span>
                       <span v-if="segIndex === node.segments.length - 1" class="seg-latest">本段最新</span>
                     </div>
-                    <div v-if="segment.fields.length" class="kv-list">
-                      <span v-for="field in segment.fields" :key="field.label" class="kv">
-                        <span class="kv-label">{{ field.label }}</span>
-                        <span class="kv-value" :class="{ mono: field.mono }">{{ field.value }}</span>
+                    <div v-if="segment.fields.length" class="track-kv-list">
+                      <span v-for="field in segment.fields" :key="field.label" class="track-kv">
+                        <span class="track-kv-label">{{ field.label }}</span>
+                        <span class="track-kv-value" :class="{ mono: field.mono }">{{ field.value }}</span>
                       </span>
                     </div>
-                    <div v-if="segment.remark" class="tl-remark">
-                      <span class="remark-label">说明</span>{{ segment.remark }}
+                    <div class="seg-remain">
+                      <span class="remain-label">母单剩余{{ remainLabel(node.code) }}</span>
+                      <span class="remain-value">{{ remainingText(node, segIndex) }}</span>
                     </div>
                   </div>
                 </div>
 
                 <template v-else>
-                  <div v-if="node.segments[0]?.fields.length" class="kv-list">
-                    <span v-for="field in node.segments[0]?.fields || []" :key="field.label" class="kv">
-                      <span class="kv-label">{{ field.label }}</span>
-                      <span class="kv-value" :class="{ mono: field.mono }">{{ field.value }}</span>
+                  <div v-if="node.segments[0]?.fields.length" class="track-kv-list">
+                    <span v-for="field in node.segments[0]?.fields || []" :key="field.label" class="track-kv">
+                      <span class="track-kv-label">{{ field.label }}</span>
+                      <span class="track-kv-value" :class="{ mono: field.mono }">{{ field.value }}</span>
                     </span>
-                  </div>
-                  <div v-if="node.segments[0]?.remark" class="tl-remark">
-                    <span class="remark-label">说明</span>{{ node.segments[0]?.remark }}
                   </div>
                 </template>
-
-                <div class="tl-meta">
-                  <span class="meta-item">
-                    <span class="meta-label">母单</span>
-                    <span class="meta-value mono">{{ data.parentNo }}</span>
-                  </span>
-                  <span class="meta-item">
-                    <span class="meta-label">开单总量</span>
-                    <span class="meta-value mono">
-                      {{ data.metrics.totalQuantity }} 件 / {{ weightText(data.metrics.totalWeight) }} / {{ volumeText(data.metrics.totalVolume) }}
-                    </span>
-                  </span>
-                  <span class="meta-item is-warn">
-                    <span class="meta-label">未配载</span>
-                    <span class="meta-value">{{ data.metrics.unallocatedQuantity }} 件</span>
-                  </span>
-                  <span class="meta-item is-warn">
-                    <span class="meta-label">未送达</span>
-                    <span class="meta-value">{{ data.metrics.undeliveredQuantity }} 件</span>
-                  </span>
-                </div>
 
                 <div v-if="node.voided" class="void-info">
                   作废原因：{{ node.voidReason || '—' }}
@@ -165,7 +149,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { getWaybillTrack } from '@/api/operation'
-import type { WaybillTrack, WaybillTrackNode, WaybillTrackWaybill } from '@/types/operation'
+import type { WaybillTrack, WaybillTrackNode, WaybillTrackSegment, WaybillTrackWaybill } from '@/types/operation'
 
 const props = defineProps<{ waybillId: number }>()
 
@@ -176,6 +160,20 @@ const showVoid = ref(true)
 const errorMessage = ref('')
 
 const CN = ['一', '二', '三', '四', '五', '六']
+
+const SEG_QTY_LABEL: Record<string, string> = {
+  LOAD: '配载件数',
+  DEPART: '发车件数',
+  ARRIVE: '到站件数',
+  UNLOAD: '卸车件数'
+}
+
+const REMAIN_LABEL: Record<string, string> = {
+  LOAD: '未配载',
+  DEPART: '未发车',
+  ARRIVE: '未到站',
+  UNLOAD: '未卸车'
+}
 
 const selected = computed(() => data.value?.waybills.find(item => item.id === selectedId.value) || null)
 
@@ -223,6 +221,50 @@ const pendingNote = computed(() => {
 
 function hasTransport(wb: WaybillTrackWaybill) {
   return wb.nodes.some(node => node.code !== 'FILE')
+}
+
+function isSegmented(node: WaybillTrackNode) {
+  return node.segments.length > 1
+}
+
+function remainLabel(code: string) {
+  return REMAIN_LABEL[code] || '未处理'
+}
+
+function fieldNumber(segment: WaybillTrackSegment, label: string): number | null {
+  const field = segment.fields.find(item => item.label === label)
+  if (!field) return null
+  const parsed = Number.parseFloat(String(field.value).replace(/[^\d.-]/g, ''))
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function remainingText(node: WaybillTrackNode, segIndex: number) {
+  if (!data.value) return ''
+  const metrics = data.value.metrics
+  const qtyLabel = SEG_QTY_LABEL[node.code]
+  let qty = 0
+  let weight = 0
+  let volume = 0
+  let hasQty = Boolean(qtyLabel)
+  let hasWeight = true
+  let hasVolume = true
+  for (let i = 0; i <= segIndex; i++) {
+    const segment = node.segments[i]
+    const segQty = qtyLabel ? fieldNumber(segment, qtyLabel) : null
+    const segWeight = fieldNumber(segment, '重量')
+    const segVolume = fieldNumber(segment, '体积')
+    if (segQty === null) hasQty = false
+    else qty += segQty
+    if (segWeight === null) hasWeight = false
+    else weight += segWeight
+    if (segVolume === null) hasVolume = false
+    else volume += segVolume
+  }
+  const parts: string[] = []
+  if (hasQty) parts.push(`${Math.max(0, Math.round(metrics.totalQuantity - qty))} 件`)
+  if (hasWeight) parts.push(weightText(Math.max(0, (metrics.totalWeight || 0) - weight)))
+  if (hasVolume) parts.push(volumeText(Math.max(0, (metrics.totalVolume || 0) - volume)))
+  return parts.join(' / ')
 }
 
 async function load() {
@@ -474,6 +516,18 @@ onMounted(load)
 .tl-op { margin-left: auto; font-size: 10.5px; color: var(--color-text-secondary); white-space: nowrap; }
 .tl-op b { color: var(--color-text-primary); font-weight: var(--font-weight-medium); }
 
+.mother-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+}
+.mother-label { padding: 0 5px; border-radius: 2px; background: var(--color-primary-light-5); color: var(--color-primary-dark-2); font-size: 9.5px; }
+.mother-value { font-family: var(--font-family-number); color: var(--color-text-primary); }
+
 .seg-list { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
 .seg { padding: 1px 0 1px 9px; border-left: 2px solid var(--color-primary-light-3); }
 .seg + .seg { margin-top: 1px; padding-top: 6px; border-top: 1px dashed var(--color-border-lighter); }
@@ -484,32 +538,22 @@ onMounted(load)
 .seg-op b { color: var(--color-text-primary); font-weight: var(--font-weight-medium); }
 .seg-latest { padding: 1px 4px; border-radius: 2px; background: var(--color-success-light-3); color: var(--color-success-text); font-size: 8.5px; }
 
-.kv-list { display: flex; flex-wrap: wrap; gap: 3px 22px; margin-top: 5px; }
-.kv { display: inline-flex; gap: 5px; font-size: 11px; line-height: 18px; }
-.kv-label { color: var(--color-text-secondary); }
-.kv-value { color: var(--color-text-primary); }
-.kv-value.mono { font-family: var(--font-family-number); }
-
-.tl-meta {
+.track-kv-list {
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
-  gap: 2px 18px;
-  margin-top: 6px;
-  padding: 4px 8px;
-  border-radius: 3px;
-  background: var(--color-bg-subtle);
-  font-size: 10.5px;
-  line-height: 18px;
+  gap: 3px 20px;
+  margin-top: 4px;
 }
-.meta-item { display: inline-flex; gap: 5px; }
-.meta-label { color: var(--color-text-secondary); }
-.meta-value { color: var(--color-text-primary); }
-.meta-value.mono { font-family: var(--font-family-number); }
-.meta-item.is-warn .meta-label { color: var(--color-warning-text); }
-.meta-item.is-warn .meta-value { color: var(--color-warning-text); font-family: var(--font-family-number); }
+.track-kv { display: inline-flex; align-items: baseline; gap: 5px; font-size: 11px; line-height: 18px; white-space: nowrap; }
+.track-kv-label { color: var(--color-text-secondary); }
+.track-kv-value { color: var(--color-text-primary); }
+.track-kv-value.mono { font-family: var(--font-family-number); }
 
-.tl-remark { margin-top: 5px; padding: 4px 8px; border-radius: 3px; background: var(--color-bg-subtle); font-size: 10.5px; line-height: 1.7; color: var(--color-text-regular); }
-.remark-label { margin-right: 5px; color: var(--color-text-secondary); }
+.seg-remain { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 10.5px; line-height: 18px; }
+.remain-label { color: var(--color-warning-text); }
+.remain-value { color: var(--color-warning-text); font-family: var(--font-family-number); }
+
 .void-info { margin-top: 5px; font-size: 10.5px; color: var(--color-danger-text); }
 
 .pending-note {
