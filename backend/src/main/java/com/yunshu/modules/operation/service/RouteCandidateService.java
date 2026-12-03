@@ -39,7 +39,7 @@ import java.util.stream.Collectors;
 /**
  * 开单路由拼接（方案第 6 章）。
  * 链路支持三种形态：O --E2--> R、O --E1*--> D --E2--> R、O --E1*--> D（网点名命中，直达收尾）。
- * 排序：节点数升序 → 末段直达优先 → 区域匹配深度（区县>市>省）→ 总时效 → 总里程 → 末段排序号 → 末段 id。
+ * 排序：节点数升序 → 末段直达优先 → 区域匹配深度（街道>区县>市>省）→ 总时效 → 总里程 → 末段排序号 → 末段 id。
  * 路由两表豁免数据权限，公司授权在服务层显式过滤。
  */
 @Slf4j
@@ -63,13 +63,21 @@ public class RouteCandidateService {
     private final SysRegionMapper regionMapper;
     private final UserOrgService userOrgService;
 
-    /** 目的地搜索：按区县/市/省名称匹配，展开为「目的地 × 可行路线」 */
+    /** 目的地搜索：按街道/区县/市/省名称匹配，展开为「目的地 × 可行路线」 */
     public List<RouteCandidateVO> searchDestinations(String keyword, Long originDeptId) {
         if (!StringUtils.hasText(keyword)) {
             throw new BizException("请输入目的地关键字");
         }
         String kw = keyword.trim();
-        LinkedHashSet<String> districtCodes = new LinkedHashSet<>();
+        LinkedHashSet<String> targetCodes = new LinkedHashSet<>();
+
+        List<SysRegion> towns = regionMapper.selectList(Wrappers.<SysRegion>lambdaQuery()
+                .eq(SysRegion::getLevel, 4)
+                .eq(SysRegion::getStatus, 1)
+                .like(SysRegion::getName, kw)
+                .orderByAsc(SysRegion::getCode)
+                .last("LIMIT " + MAX_DEST_DISTRICTS));
+        towns.forEach(item -> targetCodes.add(item.getCode()));
 
         List<SysRegion> districts = regionMapper.selectList(Wrappers.<SysRegion>lambdaQuery()
                 .eq(SysRegion::getLevel, 3)
@@ -77,7 +85,7 @@ public class RouteCandidateService {
                 .like(SysRegion::getName, kw)
                 .orderByAsc(SysRegion::getCode)
                 .last("LIMIT " + MAX_DEST_DISTRICTS));
-        districts.forEach(item -> districtCodes.add(item.getCode()));
+        districts.forEach(item -> targetCodes.add(item.getCode()));
 
         List<SysRegion> cities = regionMapper.selectList(Wrappers.<SysRegion>lambdaQuery()
                 .eq(SysRegion::getLevel, 2)
@@ -86,7 +94,7 @@ public class RouteCandidateService {
                 .orderByAsc(SysRegion::getCode)
                 .last("LIMIT 10"));
         for (SysRegion city : cities) {
-            districtCodes.addAll(childDistricts(city.getCode()));
+            targetCodes.addAll(childDistricts(city.getCode()));
         }
 
         List<SysRegion> provinces = regionMapper.selectList(Wrappers.<SysRegion>lambdaQuery()
@@ -103,12 +111,12 @@ public class RouteCandidateService {
                     .orderByAsc(SysRegion::getCode)
                     .last("LIMIT 30"));
             for (SysRegion city : provinceCities) {
-                districtCodes.addAll(childDistricts(city.getCode()));
-                if (districtCodes.size() >= MAX_DEST_DISTRICTS) {
+                targetCodes.addAll(childDistricts(city.getCode()));
+                if (targetCodes.size() >= MAX_DEST_DISTRICTS) {
                     break;
                 }
             }
-            if (districtCodes.size() >= MAX_DEST_DISTRICTS) {
+            if (targetCodes.size() >= MAX_DEST_DISTRICTS) {
                 break;
             }
         }
@@ -128,17 +136,17 @@ public class RouteCandidateService {
             if (region == null || !Objects.equals(region.getStatus(), 1)) {
                 continue;
             }
-            if (Objects.equals(region.getLevel(), 3)) {
-                districtCodes.add(code);
+            if (Objects.equals(region.getLevel(), 4) || Objects.equals(region.getLevel(), 3)) {
+                targetCodes.add(code);
             } else if (Objects.equals(region.getLevel(), 2)) {
-                districtCodes.addAll(childDistricts(code));
+                targetCodes.addAll(childDistricts(code));
             }
-            if (districtCodes.size() >= MAX_DEST_DISTRICTS) {
+            if (targetCodes.size() >= MAX_DEST_DISTRICTS) {
                 break;
             }
         }
 
-        List<String> limited = districtCodes.stream().limit(MAX_DEST_DISTRICTS).toList();
+        List<String> limited = targetCodes.stream().limit(MAX_DEST_DISTRICTS).toList();
         RouteContext context = loadContext(limited);
         // 目的地等于某网点登记区划（直达区域）时，链路以该网点收尾，不再生成该区划的外转链路
         Map<String, RouteCandidateVO> directByDistrict = directHubCandidates(originDeptId, context);
@@ -167,21 +175,25 @@ public class RouteCandidateService {
         return limitedResult;
     }
 
-    /** 按区县编码返回候选（保存时二次匹配与前端切换共用） */
-    public List<RouteCandidateVO> candidates(String districtCode, Long originDeptId) {
-        if (!StringUtils.hasText(districtCode)) {
+    /** 按目的地编码（区县或街道）返回候选（保存时二次匹配与前端切换共用） */
+    public List<RouteCandidateVO> candidates(String destDistrictCode, Long originDeptId) {
+        if (!StringUtils.hasText(destDistrictCode)) {
             throw new BizException("请从候选列表中选择唯一目的地");
         }
-        RouteContext context = loadContext(List.of(districtCode.trim()));
+        String targetCode = destDistrictCode.trim();
+        RouteContext context = loadContext(List.of(targetCode));
         // 直达区域只保留以网点收尾的直达链路，与外转链路互斥
-        RouteCandidateVO direct = directHubCandidates(originDeptId, context).get(districtCode.trim());
+        RouteCandidateVO direct = directHubCandidates(originDeptId, context).get(targetCode);
         List<RouteCandidateVO> result;
         if (direct != null) {
             result = new ArrayList<>(List.of(direct));
         } else {
-            result = candidatesFor(districtCode.trim(), originDeptId, context);
+            result = candidatesFor(targetCode, originDeptId, context);
             // 保存/切换线路时同样保留“以网点收尾”的直达候选，保证与下拉选项一致
-            appendHubCandidatesByDistrict(districtCode.trim(), originDeptId, context, result);
+            RegionChain chain = chainOf(targetCode);
+            String hubDistrictCode = chain != null && chain.district() != null
+                    ? chain.district().getCode() : targetCode;
+            appendHubCandidatesByDistrict(hubDistrictCode, originDeptId, context, result);
         }
         result.sort(candidateComparator());
         List<RouteCandidateVO> limited = result.stream().limit(MAX_CANDIDATES).toList();
@@ -203,7 +215,7 @@ public class RouteCandidateService {
 
     /* ==================== 内部：上下文加载 ==================== */
 
-    private RouteContext loadContext(List<String> districtCodes) {
+    private RouteContext loadContext(List<String> targetCodes) {
         UserOrgService.UserOrg org = userOrgService.current();
         Long company = org.hq() ? null : org.companyId();
         Map<Long, SysDept> depts = userOrgService.deptMap();
@@ -221,18 +233,16 @@ public class RouteCandidateService {
                 .toList();
 
         Set<String> regionCodes = new HashSet<>();
-        for (String code : districtCodes) {
-            SysRegion district = regionMapper.selectById(code);
-            if (district == null) {
-                continue;
-            }
-            regionCodes.add(district.getCode());
-            if (StringUtils.hasText(district.getParentCode())) {
-                regionCodes.add(district.getParentCode());
-                SysRegion city = regionMapper.selectById(district.getParentCode());
-                if (city != null && StringUtils.hasText(city.getParentCode())) {
-                    regionCodes.add(city.getParentCode());
+        for (String code : targetCodes) {
+            SysRegion cursor = regionMapper.selectById(code);
+            int guard = 0;
+            while (cursor != null && guard++ < 6) {
+                regionCodes.add(cursor.getCode());
+                String parentCode = cursor.getParentCode();
+                if (!StringUtils.hasText(parentCode) || "0".equals(parentCode)) {
+                    break;
                 }
+                cursor = regionMapper.selectById(parentCode);
             }
         }
         if (regionCodes.isEmpty()) {
@@ -277,24 +287,23 @@ public class RouteCandidateService {
 
     /* ==================== 内部：候选生成 ==================== */
 
-    private List<RouteCandidateVO> candidatesFor(String districtCode, Long originDeptId, RouteContext context) {
+    private List<RouteCandidateVO> candidatesFor(String targetCode, Long originDeptId, RouteContext context) {
         List<RouteCandidateVO> result = new ArrayList<>();
-        SysRegion district = regionMapper.selectById(districtCode);
-        if (district == null || district.getLevel() == null || district.getLevel() != 3) {
+        RegionChain region = chainOf(targetCode);
+        if (region == null) {
             return result;
         }
-        SysRegion city = StringUtils.hasText(district.getParentCode())
-                ? regionMapper.selectById(district.getParentCode()) : null;
-        SysRegion province = city != null && StringUtils.hasText(city.getParentCode())
-                ? regionMapper.selectById(city.getParentCode()) : null;
 
         Map<String, Integer> levelOf = new LinkedHashMap<>();
-        levelOf.put(district.getCode(), 3);
-        if (city != null) {
-            levelOf.put(city.getCode(), 2);
+        levelOf.put(region.target().getCode(), region.target().getLevel());
+        if (region.district() != null) {
+            levelOf.put(region.district().getCode(), 3);
         }
-        if (province != null) {
-            levelOf.put(province.getCode(), 1);
+        if (region.city() != null) {
+            levelOf.put(region.city().getCode(), 2);
+        }
+        if (region.province() != null) {
+            levelOf.put(region.province().getCode(), 1);
         }
 
         Map<Long, List<SysRouteTransfer>> byDept = new HashMap<>();
@@ -323,11 +332,35 @@ public class RouteCandidateService {
 
         Set<String> seen = new HashSet<>();
         walk(origin, adjacency, byDept, new ArrayList<>(), new HashSet<>(Set.of(origin)), context,
-                district, city, province, result, seen);
+                region, result, seen);
 
         result.forEach(item -> item.setRecommended(false));
         result.forEach(item -> item.setNoRoute(false));
         return result;
+    }
+
+    /** 目的地编码可能为区县（level=3）或街道/乡镇（level=4），统一解析出完整上级链 */
+    private RegionChain chainOf(String code) {
+        SysRegion target = regionMapper.selectById(code);
+        if (target == null || target.getLevel() == null) {
+            return null;
+        }
+        return switch (target.getLevel()) {
+            case 4 -> new RegionChain(target, parentOf(target),
+                    parentOf(parentOf(target)), parentOf(parentOf(parentOf(target))));
+            case 3 -> new RegionChain(target, target, parentOf(target), parentOf(parentOf(target)));
+            case 2 -> new RegionChain(target, null, target, parentOf(target));
+            case 1 -> new RegionChain(target, null, null, target);
+            default -> null;
+        };
+    }
+
+    private SysRegion parentOf(SysRegion region) {
+        if (region == null || !StringUtils.hasText(region.getParentCode())
+                || "0".equals(region.getParentCode())) {
+            return null;
+        }
+        return regionMapper.selectById(region.getParentCode());
     }
 
     /** 关键字命中网点名：为每个可达网点追加“以网点收尾”的直达候选 */
@@ -575,10 +608,9 @@ public class RouteCandidateService {
 
     private void walk(Long current, Map<Long, List<SysRoute>> adjacency,
                       Map<Long, List<SysRouteTransfer>> byDept, List<SysRoute> chain, Set<Long> visited,
-                      RouteContext context, SysRegion district, SysRegion city, SysRegion province,
-                      List<RouteCandidateVO> out, Set<String> seen) {
+                      RouteContext context, RegionChain region, List<RouteCandidateVO> out, Set<String> seen) {
         for (SysRouteTransfer transfer : byDept.getOrDefault(current, List.of())) {
-            RouteCandidateVO candidate = build(chain, transfer, context, district, city, province);
+            RouteCandidateVO candidate = build(chain, transfer, context, region);
             String key = String.join(",", candidate.getRouteKeys());
             if (seen.add(key)) {
                 out.add(candidate);
@@ -593,14 +625,14 @@ public class RouteCandidateService {
                 continue;
             }
             chain.add(route);
-            walk(next, adjacency, byDept, chain, visited, context, district, city, province, out, seen);
+            walk(next, adjacency, byDept, chain, visited, context, region, out, seen);
             chain.remove(chain.size() - 1);
             visited.remove(next);
         }
     }
 
     private RouteCandidateVO build(List<SysRoute> chain, SysRouteTransfer transfer, RouteContext context,
-                                   SysRegion district, SysRegion city, SysRegion province) {
+                                   RegionChain region) {
         RouteCandidateVO vo = new RouteCandidateVO();
         List<RouteCandidateVO.Node> nodes = new ArrayList<>();
         List<String> keys = new ArrayList<>();
@@ -663,7 +695,7 @@ public class RouteCandidateService {
         if (names.isEmpty()) {
             names.add(deptName(context.depts(), transfer.getApplyDeptId()));
         }
-        names.add(regionShortName(transfer, district, city, province));
+        names.add(regionShortName(transfer, region));
 
         // 合计 = 短驳段 + 干线段 + 外转段；外转时效/里程未配置(NULL)时按 0 计入
         hours = hours.add(nullToZero(transfer.getTransitHours()));
@@ -678,22 +710,26 @@ public class RouteCandidateService {
         vo.setPickupEnabled(pickup);
         vo.setDeliveryEnabled(delivery);
         vo.setProvideServices(resolveProvideServices(pickup, delivery, transfer.getId()));
-        vo.setMatchLevel(transfer.getRegionCode().equals(district.getCode()) ? 3
-                : city != null && transfer.getRegionCode().equals(city.getCode()) ? 2 : 1);
+        Integer matchedLevel = matchLevel(transfer, region);
+        vo.setMatchLevel(matchedLevel);
         vo.setTotalHours(hoursMissing ? null : hours.setScale(2, java.math.RoundingMode.HALF_UP));
         vo.setTotalMileage(mileageMissing ? null : mileage.setScale(2, java.math.RoundingMode.HALF_UP));
         vo.setChainText(String.join(" → ", names));
 
-        vo.setDistrictCode(district.getCode());
-        vo.setDistrictName(district.getName());
-        vo.setCityCode(city == null ? null : city.getCode());
-        vo.setCityName(city == null ? null : city.getName());
-        vo.setProvinceCode(province == null ? null : province.getCode());
-        vo.setProvinceName(province == null ? null : province.getName());
-        String destName = joinRegionName(province, city, district);
-        vo.setDestName(destName);
-        vo.setDestAlias(StringUtils.hasText(transfer.getAlias()) ? transfer.getAlias() : district.getName());
-        SysDept hub = resolveDestHub(district.getCode(), context.depts());
+        vo.setDistrictCode(region.target().getCode());
+        vo.setDistrictName(region.target().getName());
+        vo.setCityCode(region.city() == null ? null : region.city().getCode());
+        vo.setCityName(region.city() == null ? null : region.city().getName());
+        vo.setProvinceCode(region.province() == null ? null : region.province().getCode());
+        vo.setProvinceName(region.province() == null ? null : region.province().getName());
+        vo.setDestName(regionFullName(region));
+        // 选中的是街道但只回退命中到区县路由时，输入框应展示街道名，不能显示上级区县别名
+        boolean selectedDeeperThanMatch = region.target().getLevel() != null && matchedLevel != null
+                && region.target().getLevel() > matchedLevel;
+        vo.setDestAlias(selectedDeeperThanMatch || !StringUtils.hasText(transfer.getAlias())
+                ? region.target().getName() : transfer.getAlias());
+        SysDept hub = resolveDestHub(region.district() == null
+                ? region.target().getCode() : region.district().getCode(), context.depts());
         if (hub == null) {
             // 末段区划本身无归属网点时，再取末段起点/适用机构（若其本身是网点，
             // 如"济南分拨中心 → 广州 → 荔湾区"应取广州网点，而不是链路首节点）
@@ -736,43 +772,86 @@ public class RouteCandidateService {
         return "未配置";
     }
 
-    private RouteCandidateVO noRouteItem(String districtCode, RouteContext context) {
-        SysRegion district = regionMapper.selectById(districtCode);
+    private RouteCandidateVO noRouteItem(String targetCode, RouteContext context) {
+        RegionChain region = chainOf(targetCode);
         RouteCandidateVO vo = new RouteCandidateVO();
         vo.setNoRoute(true);
         vo.setRecommended(false);
         vo.setRouteKeys(List.of());
         vo.setNodes(List.of());
         vo.setNodeCount(null);
-        if (district != null) {
-            SysRegion city = StringUtils.hasText(district.getParentCode())
-                    ? regionMapper.selectById(district.getParentCode()) : null;
-            SysRegion province = city != null && StringUtils.hasText(city.getParentCode())
-                    ? regionMapper.selectById(city.getParentCode()) : null;
-            vo.setDistrictCode(district.getCode());
-            vo.setDistrictName(district.getName());
-            vo.setCityCode(city == null ? null : city.getCode());
-            vo.setCityName(city == null ? null : city.getName());
-            vo.setProvinceCode(province == null ? null : province.getCode());
-            vo.setProvinceName(province == null ? null : province.getName());
-            vo.setDestName(joinRegionName(province, city, district));
-            vo.setDestAlias(district.getName());
-            vo.setChainText(joinRegionName(province, city, district));
+        if (region != null) {
+            vo.setDistrictCode(region.target().getCode());
+            vo.setDistrictName(region.target().getName());
+            vo.setCityCode(region.city() == null ? null : region.city().getCode());
+            vo.setCityName(region.city() == null ? null : region.city().getName());
+            vo.setProvinceCode(region.province() == null ? null : region.province().getCode());
+            vo.setProvinceName(region.province() == null ? null : region.province().getName());
+            String destName = regionFullName(region);
+            vo.setDestName(destName);
+            vo.setDestAlias(region.target().getName());
+            vo.setChainText(destName);
         }
         return vo;
     }
 
-    private String regionShortName(SysRouteTransfer transfer, SysRegion district, SysRegion city, SysRegion province) {
-        if (district != null && transfer.getRegionCode().equals(district.getCode())) {
-            return district.getName();
-        }
-        if (city != null && transfer.getRegionCode().equals(city.getCode())) {
-            return city.getName();
-        }
-        if (province != null && transfer.getRegionCode().equals(province.getCode())) {
-            return province.getName();
+    private String regionShortName(SysRouteTransfer transfer, RegionChain region) {
+        String code = transfer.getRegionCode();
+        if (StringUtils.hasText(code)) {
+            if (region.target() != null && code.equals(region.target().getCode())) {
+                return region.target().getName();
+            }
+            if (region.district() != null && code.equals(region.district().getCode())) {
+                return region.district().getName();
+            }
+            if (region.city() != null && code.equals(region.city().getCode())) {
+                return region.city().getName();
+            }
+            if (region.province() != null && code.equals(region.province().getCode())) {
+                return region.province().getName();
+            }
         }
         return transfer.getRegionFullName();
+    }
+
+    /** 末段外转/直达命中的区划层级：优先取落库的 region_level，历史数据按编码回退 */
+    private Integer matchLevel(SysRouteTransfer transfer, RegionChain region) {
+        if (transfer.getRegionLevel() != null) {
+            return transfer.getRegionLevel();
+        }
+        String code = transfer.getRegionCode();
+        if (!StringUtils.hasText(code)) {
+            return 1;
+        }
+        if (region.target() != null && code.equals(region.target().getCode())) {
+            return region.target().getLevel() == null ? 3 : region.target().getLevel();
+        }
+        if (region.district() != null && code.equals(region.district().getCode())) {
+            return 3;
+        }
+        if (region.city() != null && code.equals(region.city().getCode())) {
+            return 2;
+        }
+        return 1;
+    }
+
+    /** 目的地全路径：优先用区划表 full_name，缺失时按省/市/区县/街道逐级拼接 */
+    private String regionFullName(RegionChain region) {
+        if (StringUtils.hasText(region.target().getFullName())) {
+            return region.target().getFullName();
+        }
+        StringBuilder sb = new StringBuilder();
+        if (region.province() != null) {
+            sb.append(region.province().getName());
+        }
+        if (region.city() != null && !region.city().getCode().equals(region.target().getCode())) {
+            sb.append(region.city().getName());
+        }
+        if (region.district() != null && !region.district().getCode().equals(region.target().getCode())) {
+            sb.append(region.district().getName());
+        }
+        sb.append(region.target().getName());
+        return sb.toString();
     }
 
     private String joinRegionName(SysRegion province, SysRegion city, SysRegion district) {
@@ -851,5 +930,9 @@ public class RouteCandidateService {
 
     private record RouteContext(List<SysRoute> routes, List<SysRouteTransfer> transfers,
                                 Map<Long, SysDept> depts, Map<Long, String> carrierNames) {
+    }
+
+    /** 目的地区划链：target 为实际目的地（可能为街道），district/city/province 为其上级 */
+    private record RegionChain(SysRegion target, SysRegion district, SysRegion city, SysRegion province) {
     }
 }

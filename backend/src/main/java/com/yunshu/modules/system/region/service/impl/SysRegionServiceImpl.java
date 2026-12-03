@@ -167,43 +167,77 @@ public class SysRegionServiceImpl implements SysRegionService {
         }
     }
 
+    /**
+     * 在线同步：全程同步执行，先落同步日志再下载/解析/写入，
+     * 前端通过轮询同步日志获得进度；写入按 code 幂等 UPSERT，可重复执行。
+     */
     @Override
     @com.baomidou.dynamic.datasource.annotation.DS("master")
     public RegionImportResultVO syncOnline(Long userId) {
         if (!onlineSyncEnabled) {
             throw new BizException("在线同步已关闭，请使用离线 JSON 导入");
         }
+        if (!importLock.tryLock()) {
+            throw new BizException("已有区划导入任务正在执行，请稍后再试");
+        }
+        SysRegionSyncLog logRow = null;
+        try {
+            String dataVersion = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+            logRow = createLog("online", null, dataVersion, userId, 2);
+            updateLog(logRow, 5);
+            byte[] body = downloadOnlineData();
+            updateLog(logRow, 12);
+            Parsed parsed = parseBytes(body);
+            updateLog(logRow, 18);
+            validateParsed(parsed);
+
+            Map<String, SysRegion> existing = loadExistingMap();
+            RegionImportCheckVO check = compare(parsed, existing);
+            logRow.setTotalCount(check.getTotal());
+            logRow.setAddedCount(check.getAdded());
+            logRow.setChangedCount(check.getChanged());
+            logRow.setUnchangedCount(check.getUnchanged());
+            logRow.setDisabledCount(check.getDisabled());
+            updateLog(logRow, 25);
+            return persist(parsed, logRow, check, "online", dataVersion);
+        } catch (BizException e) {
+            markFailed(logRow, e.getMessage());
+            throw e;
+        } catch (Exception e) {
+            log.error("区划在线同步失败", e);
+            String message = "在线同步失败：" + e.getMessage() + "，请改用离线 JSON 导入";
+            markFailed(logRow, message);
+            throw new BizException(message);
+        } finally {
+            importLock.unlock();
+        }
+    }
+
+    private byte[] downloadOnlineData() {
         HttpClient client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(5))
+                .connectTimeout(Duration.ofSeconds(10))
+                .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
         HttpRequest request = HttpRequest.newBuilder(URI.create(onlineDataUrl))
-                .timeout(Duration.ofSeconds(10))
+                .timeout(Duration.ofSeconds(60))
+                .header("User-Agent", "yunshu-region-sync/1.0")
                 .GET()
                 .build();
-        byte[] body;
         try {
             HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() != 200) {
                 throw new BizException("在线同步失败：数据源返回 HTTP " + response.statusCode()
                         + "，请改用离线 JSON 导入");
             }
-            body = response.body();
+            return response.body();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new BizException("在线同步被中断，请改用离线 JSON 导入");
         } catch (IOException e) {
             throw new BizException("在线同步失败：当前无法访问外网数据源，请改用离线 JSON 导入（"
                     + e.getMessage() + "）");
-        }
-        try {
-            Parsed parsed = parseBytes(body);
-            String version = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-            return executeImport(parsed, null, version, "online", userId);
-        } catch (BizException e) {
-            throw e;
-        } catch (Exception e) {
-            log.error("区划在线同步失败", e);
-            throw new BizException("在线同步失败：" + e.getMessage() + "，请改用离线 JSON 导入");
+        } catch (IllegalArgumentException e) {
+            throw new BizException("在线同步失败：数据源地址不合法（" + onlineDataUrl + "）");
         }
     }
 
@@ -298,68 +332,108 @@ public class SysRegionServiceImpl implements SysRegionService {
             throw new BizException("已有区划导入任务正在执行，请稍后再试");
         }
         try {
-            if (parsed.invalidCount > 0) {
-                throw new BizException("文件校验未通过，共 " + parsed.invalidCount + " 条错误："
-                        + String.join("；", parsed.errors.subList(0, Math.min(3, parsed.errors.size()))));
-            }
+            validateParsed(parsed);
             String dataVersion = StringUtils.hasText(version) ? version.trim()
                     : LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+            SysRegionSyncLog logRow = createLog(triggerType, fileName, dataVersion, userId, 10);
             Map<String, SysRegion> existing = loadExistingMap();
             RegionImportCheckVO check = compare(parsed, existing);
-
-            SysRegionSyncLog logRow = new SysRegionSyncLog();
-            logRow.setJobId(UUID.randomUUID().toString().replace("-", ""));
-            logRow.setTriggerType(triggerType);
-            logRow.setTriggeredBy(userId);
-            logRow.setFileName(fileName);
-            logRow.setDataVersion(dataVersion);
-            logRow.setStartedAt(LocalDateTime.now());
-            logRow.setStatus("running");
-            logRow.setProgress(10);
             logRow.setTotalCount(check.getTotal());
             logRow.setAddedCount(check.getAdded());
             logRow.setChangedCount(check.getChanged());
             logRow.setUnchangedCount(check.getUnchanged());
             logRow.setDisabledCount(check.getDisabled());
-            syncLogMapper.insert(logRow);
-
-            int done = 0;
-            try {
-                List<SysRegion> rows = parsed.items.stream()
-                        .map(item -> toEntity(item, triggerType, dataVersion))
-                        .toList();
-                for (int i = 0; i < rows.size(); i += BATCH_SIZE) {
-                    List<SysRegion> batch = rows.subList(i, Math.min(i + BATCH_SIZE, rows.size()));
-                    regionMapper.upsertBatch(batch);
-                    done += batch.size();
-                    logRow.setProgress(Math.min(95, 10 + (int) (85.0 * done / Math.max(1, rows.size()))));
-                    syncLogMapper.updateById(logRow);
-                }
-                logRow.setStatus("success");
-                logRow.setProgress(100);
-                logRow.setFinishedAt(LocalDateTime.now());
-                logRow.setReportJson(buildReport(check));
-                syncLogMapper.updateById(logRow);
-
-                RegionImportResultVO result = new RegionImportResultVO();
-                copyCheck(check, result);
-                result.setLogId(logRow.getId());
-                result.setJobId(logRow.getJobId());
-                result.setStatus("success");
-                result.setMessage("导入完成");
-                return result;
-            } catch (Exception e) {
-                logRow.setStatus("partial");
-                logRow.setProgress(Math.min(95, 10 + (int) (85.0 * done / Math.max(1, parsed.items.size()))));
-                logRow.setFinishedAt(LocalDateTime.now());
-                logRow.setErrorMsg(limit(e.getMessage(), 500));
-                logRow.setReportJson(buildReport(check));
-                syncLogMapper.updateById(logRow);
-                throw new BizException("导入中断：已完成 " + done + " 条，可重新导入（按 code 幂等）。原因："
-                        + e.getMessage());
-            }
+            updateLog(logRow, 20);
+            return persist(parsed, logRow, check, triggerType, dataVersion);
         } finally {
             importLock.unlock();
+        }
+    }
+
+    private void validateParsed(Parsed parsed) {
+        if (parsed.invalidCount > 0) {
+            throw new BizException("文件校验未通过，共 " + parsed.invalidCount + " 条错误："
+                    + String.join("；", parsed.errors.subList(0, Math.min(3, parsed.errors.size()))));
+        }
+    }
+
+    private SysRegionSyncLog createLog(String triggerType, String fileName, String dataVersion,
+                                       Long userId, int progress) {
+        SysRegionSyncLog logRow = new SysRegionSyncLog();
+        logRow.setJobId(UUID.randomUUID().toString().replace("-", ""));
+        logRow.setTriggerType(triggerType);
+        logRow.setTriggeredBy(userId);
+        logRow.setFileName(fileName);
+        logRow.setDataVersion(dataVersion);
+        logRow.setStartedAt(LocalDateTime.now());
+        logRow.setStatus("running");
+        logRow.setProgress(progress);
+        logRow.setTotalCount(0);
+        logRow.setAddedCount(0);
+        logRow.setChangedCount(0);
+        logRow.setUnchangedCount(0);
+        logRow.setDisabledCount(0);
+        syncLogMapper.insert(logRow);
+        return logRow;
+    }
+
+    private void updateLog(SysRegionSyncLog logRow, int progress) {
+        logRow.setProgress(progress);
+        syncLogMapper.updateById(logRow);
+    }
+
+    /** 按 code 幂等写入；失败时保留已写入批次，日志标记 partial，可重复执行补齐 */
+    private RegionImportResultVO persist(Parsed parsed, SysRegionSyncLog logRow, RegionImportCheckVO check,
+                                         String triggerType, String dataVersion) {
+        int done = 0;
+        int total = parsed.items.size();
+        try {
+            List<SysRegion> rows = parsed.items.stream()
+                    .map(item -> toEntity(item, triggerType, dataVersion))
+                    .toList();
+            for (int i = 0; i < rows.size(); i += BATCH_SIZE) {
+                List<SysRegion> batch = rows.subList(i, Math.min(i + BATCH_SIZE, rows.size()));
+                regionMapper.upsertBatch(batch);
+                done += batch.size();
+                updateLog(logRow, Math.min(97, 25 + (int) (72.0 * done / Math.max(1, total))));
+            }
+            logRow.setStatus("success");
+            logRow.setProgress(100);
+            logRow.setFinishedAt(LocalDateTime.now());
+            logRow.setReportJson(buildReport(check));
+            syncLogMapper.updateById(logRow);
+
+            RegionImportResultVO result = new RegionImportResultVO();
+            copyCheck(check, result);
+            result.setLogId(logRow.getId());
+            result.setJobId(logRow.getJobId());
+            result.setStatus("success");
+            result.setMessage("online".equals(triggerType) ? "在线同步完成" : "导入完成");
+            return result;
+        } catch (Exception e) {
+            logRow.setStatus("partial");
+            logRow.setProgress(Math.min(97, 25 + (int) (72.0 * done / Math.max(1, total))));
+            logRow.setFinishedAt(LocalDateTime.now());
+            logRow.setErrorMsg(limit(e.getMessage(), 500));
+            logRow.setReportJson(buildReport(check));
+            syncLogMapper.updateById(logRow);
+            throw new BizException(("online".equals(triggerType) ? "在线同步中断：" : "导入中断：")
+                    + "已完成 " + done + " 条，可重新执行（按 code 幂等）。原因：" + e.getMessage());
+        }
+    }
+
+    private void markFailed(SysRegionSyncLog logRow, String message) {
+        if (logRow == null || logRow.getId() == null || "partial".equals(logRow.getStatus())) {
+            return;
+        }
+        try {
+            logRow.setStatus("failed");
+            logRow.setProgress(100);
+            logRow.setFinishedAt(LocalDateTime.now());
+            logRow.setErrorMsg(limit(message, 500));
+            syncLogMapper.updateById(logRow);
+        } catch (Exception e) {
+            log.warn("更新区划同步日志失败：{}", e.getMessage());
         }
     }
 
@@ -408,6 +482,17 @@ public class SysRegionServiceImpl implements SysRegionService {
             return;
         }
         String normalized = normalizeCode(code);
+        if (!"0".equals(parentCode) && normalized.equals(parentCode)) {
+            // 源数据特殊结构：不设区县的地级市（如东莞 4419 → 441900）会再出现一个同编码节点。
+            // 该节点与父节点是同一行政单位，不重复建行；其下级上提一级挂到父节点。
+            JsonNode children = node.get("children");
+            if (children != null && children.isArray()) {
+                for (JsonNode child : children) {
+                    walkNested(child, parentCode, level, name, out, parsed);
+                }
+            }
+            return;
+        }
         if (level == 2 && "市辖区".equals(name) && StringUtils.hasText(parentName)) {
             name = parentName;
         }
@@ -659,6 +744,7 @@ public class SysRegionServiceImpl implements SysRegionService {
             case 2 -> 1;
             case 4 -> 2;
             case 6 -> 3;
+            case 9, 12 -> 4;
             default -> 0;
         };
     }

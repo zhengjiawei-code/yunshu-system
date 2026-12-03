@@ -88,7 +88,7 @@
             <el-input
               v-model="form.destText"
               :class="{ 'is-empty': !form.destDistrictCode }"
-              placeholder="输入区县/城市关键字，如 白云"
+              placeholder="输入街道/区县/城市关键字，如 白云"
               clearable
               @input="onDestInput"
               @focus="onDestFocus"

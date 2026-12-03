@@ -4,7 +4,7 @@
       <div>
         <h2 class="page-header__title">区划管理</h2>
         <p class="page-header__desc">
-          维护省/市/区县三级行政区划基础数据，供机构地址与路由区域引用；导入按编码幂等，可重复执行
+          维护省/市/区县/街道四级行政区划基础数据，供机构地址与路由区域引用；在线同步与导入均按编码幂等，可重复执行
         </p>
       </div>
       <div class="page-header__actions">
@@ -70,6 +70,17 @@
             {{ stats?.lastSyncTime || '—' }}
           </span>
         </div>
+      </div>
+
+      <div v-if="syncing" class="region-sync-progress">
+        <div class="region-sync-progress__head">
+          <span>正在从在线源同步区划数据，请勿关闭页面…</span>
+          <span>{{ syncProgress }}%</span>
+        </div>
+        <el-progress :percentage="syncProgress" :stroke-width="8" :show-text="false" />
+        <p class="region-sync-progress__hint">
+          同步期间可继续使用其他功能；完成后会自动刷新统计与同步日志。
+        </p>
       </div>
 
       <div class="region-log-head">
@@ -400,7 +411,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage, type UploadFile, type UploadInstance, type UploadRawFile, type UploadUserFile } from 'element-plus'
 import { Cloudy, Refresh, Upload, UploadFilled } from '@element-plus/icons-vue'
 import {
@@ -427,6 +438,8 @@ const MAX_FILE_SIZE = 20 * 1024 * 1024
 const stats = ref<RegionStats>()
 const statsLoading = ref(false)
 const syncing = ref(false)
+const syncProgress = ref(0)
+let syncPollTimer: number | undefined
 
 const logs = ref<RegionSyncLog[]>([])
 const logLoading = ref(false)
@@ -613,15 +626,40 @@ async function handleSyncOnline() {
     return
   }
   syncing.value = true
+  syncProgress.value = 0
+  syncPollTimer = window.setInterval(pollSyncProgress, 700)
   try {
     const result = await syncRegionOnline()
-    ElMessage.success(`在线同步完成：新增 ${result.added}、修改 ${result.changed}`)
+    syncProgress.value = 100
+    ElMessage.success(
+      `在线同步完成：新增 ${result.added}、修改 ${result.changed}、无变化 ${result.unchanged}、待停用 ${result.disabled}`
+    )
     await loadAll()
   } catch (error) {
     const message = (error as { message?: string })?.message
     if (message) ElMessage.error(message)
+    await loadLogs()
   } finally {
+    if (syncPollTimer) {
+      window.clearInterval(syncPollTimer)
+      syncPollTimer = undefined
+    }
     syncing.value = false
+  }
+}
+
+/** 同步请求执行期间轮询最新的在线同步日志，展示真实进度 */
+async function pollSyncProgress() {
+  try {
+    const result = await getRegionSyncLogs(1, 5)
+    const running = result.records.find(
+      (item) => item.triggerType === 'online' && item.status === 'running'
+    )
+    if (running) {
+      syncProgress.value = Math.max(syncProgress.value, running.progress ?? 0)
+    }
+  } catch {
+    // 轮询失败不打断主同步流程，最终结果以同步接口返回为准
   }
 }
 
@@ -637,6 +675,10 @@ async function openLogDetail(row: RegionSyncLog) {
 }
 
 onMounted(loadAll)
+
+onUnmounted(() => {
+  if (syncPollTimer) window.clearInterval(syncPollTimer)
+})
 </script>
 
 <style scoped>
@@ -652,6 +694,28 @@ onMounted(loadAll)
 
 .region-offline-tip {
   margin-bottom: var(--spacing-sm);
+}
+
+.region-sync-progress {
+  margin-bottom: var(--spacing-base);
+  padding: 12px 14px;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+}
+
+.region-sync-progress__head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: var(--font-size-small);
+  color: var(--color-text-primary);
+}
+
+.region-sync-progress__hint {
+  margin-top: 6px;
+  font-size: var(--font-size-extra-small);
+  color: var(--color-text-secondary);
 }
 
 .region-stats {

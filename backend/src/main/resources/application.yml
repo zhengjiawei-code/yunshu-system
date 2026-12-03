@@ -59,10 +59,12 @@ springdoc:
 yunshu:
   data-scope:
     enabled: true
-  # 区划数据：离线 JSON 导入为主；在线同步默认关闭，无外网时页面会明确提示改用离线导入
+  # 区划数据：默认开启在线同步，离线环境可用环境变量关闭后继续使用本地 JSON 导入
+  # 数据源为公开镜像（无需密钥）：modood/Administrative-divisions-of-China 的 pcas-code.json，
+  # 含省/市/区县/街道四级；jsDelivr 仅做 GitHub 原始文件的 CDN 加速（gcore 节点国内/测试机均可达）。
   region:
-    online-sync-enabled: false
-    online-data-url: https://raw.githubusercontent.com/modood/Administrative-divisions-of-China/master/dist/pca-code.json
+    online-sync-enabled: ${YUNSHU_REGION_ONLINE_SYNC_ENABLED:true}
+    online-data-url: ${YUNSHU_REGION_ONLINE_DATA_URL:https://gcore.jsdelivr.net/gh/modood/Administrative-divisions-of-China@master/dist/pcas-code.json}
   # 车辆证件文件落盘目录；DB 只存相对路径
   upload:
     dir: ${YUNSHU_UPLOAD_DIR:${user.home}/.yunshu/upload}

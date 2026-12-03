@@ -52,7 +52,8 @@ export function importRegionFile(file: File, version?: string): Promise<RegionIm
 }
 
 export function syncRegionOnline(): Promise<RegionImportResult> {
-  return request({ url: '/v1/system/regions/sync-online', method: 'post' })
+  // 全国四级区划约 4.5 万行，下载 + 解析 + 幂等写入需要较长时间
+  return request({ url: '/v1/system/regions/sync-online', method: 'post', timeout: 180000 })
 }
 
 export function getRegionSyncLogs(pageNum = 1, pageSize = 20): Promise<RegionSyncLogPage> {
