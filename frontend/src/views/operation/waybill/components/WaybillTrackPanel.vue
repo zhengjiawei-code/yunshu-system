@@ -5,7 +5,7 @@
         <span class="scope-icon">i</span>
         <div class="scope-text">
           <b>跟踪范围：开单揽收 → 客户签收。</b>
-          开单即揽收；同名节点只出现一次，多段运输在节点内按「第一段 / 第二段」展开。
+          开单即揽收；同名节点只出现一次，拆单后在节点内按子单依次分段。
         </div>
         <span class="scope-chip">开单揽收起</span>
       </div>
@@ -26,77 +26,48 @@
       <div class="track-card">
         <div class="card-head">
           <h3>运输轨迹</h3>
-          <span class="card-sub">按运单切换 · 同名节点合并 · 多段在节点内展开</span>
+          <span class="card-sub">同名节点合并 · 拆单后节点内按子单分段</span>
         </div>
 
-        <div class="detail-toolbar">
-          <div class="waybill-chips">
-            <button
-              v-for="wb in data.waybills"
-              :key="wb.id"
-              type="button"
-              class="waybill-chip"
-              :class="{ active: wb.id === selectedId }"
-              @click="selectWaybill(wb)"
-            >
-              <i class="chip-dot" :class="statusDotClass(wb.status)"></i>
-              {{ wb.isChild === 0 ? '母单' : `子单 -${String(wb.childSeq || 0).padStart(2, '0')}` }}
-            </button>
-          </div>
-          <span class="detail-tip">装车配载/发车/到站/卸车为多段节点，节点内按第一段、第二段展开</span>
-        </div>
-
-        <template v-if="selected">
-          <div class="detail-summary">
-            <span>当前查看 <b>{{ selected.waybillNo }}</b></span>
-            <span class="summary-pill">{{ selected.tag }}</span>
-            <span>{{ selected.quantity }} 件 / {{ weightText(selected.weight) }} / {{ volumeText(selected.volume) }}</span>
-            <span class="summary-sep">·</span>
-            <span>{{ visibleNodes.length }} 个节点</span>
-          </div>
-
-          <div class="timeline" v-if="visibleNodes.length">
-            <div
-              v-for="(node, index) in visibleNodes"
-              :key="node.code + '-' + node.time + '-' + index"
-              class="tl-row"
-              :class="{
-                'is-first': index === 0 && !node.voided,
-                'is-void': node.voided
-              }"
-            >
-              <div class="tl-time">
-                <span class="tl-date">{{ timeParts(node.time).date }}</span>
-                <span class="tl-clock">{{ timeParts(node.time).clock }}</span>
+        <div class="timeline" v-if="viewNodes.length">
+          <div
+            v-for="(node, index) in viewNodes"
+            :key="node.code + '-' + node.time + '-' + index"
+            class="tl-row"
+            :class="{
+              'is-first': index === 0 && !node.voided,
+              'is-void': node.voided
+            }"
+          >
+            <div class="tl-time">
+              <span class="tl-date">{{ timeParts(node.time).date }}</span>
+              <span class="tl-clock">{{ timeParts(node.time).clock }}</span>
+            </div>
+            <div class="tl-axis"><span class="tl-dot"></span></div>
+            <div class="tl-body">
+              <div class="tl-head">
+                <span class="tl-name">{{ node.name }}</span>
+                <span class="tl-tag sys">系统</span>
+                <span v-if="hasSplit && node.segments.length" class="tl-tag leg">{{ node.segments.length }} 段</span>
+                <span v-if="index === 0 && !node.voided" class="tl-tag latest">最新</span>
+                <span v-if="node.voided" class="tl-tag void">已作废</span>
+                <span class="tl-op">操作人 <b>{{ node.operatorName || '历史数据未记录' }}</b></span>
               </div>
-              <div class="tl-axis"><span class="tl-dot"></span></div>
-              <div class="tl-body">
-                <div class="tl-head">
-                  <span class="tl-name">{{ node.name }}</span>
-                  <span class="tl-tag sys">系统</span>
-                  <span v-if="node.segments.length > 1" class="tl-tag leg">{{ node.segments.length }} 段</span>
-                  <span v-if="index === 0 && !node.voided" class="tl-tag latest">最新</span>
-                  <span v-if="node.voided" class="tl-tag void">已作废</span>
-                  <span class="tl-op">操作人 <b>{{ node.operatorName || '历史数据未记录' }}</b></span>
-                </div>
 
-                <div v-if="isSegmented(node)" class="mother-line">
-                  <span class="mother-label">母单</span>
+              <template v-if="hasSplit">
+                <div class="mother-line">
+                  <span class="mother-label">母单总量</span>
                   <span class="mother-value">
                     {{ data.metrics.totalQuantity }} 件 / {{ weightText(data.metrics.totalWeight) }} / {{ volumeText(data.metrics.totalVolume) }}
                   </span>
                 </div>
 
-                <div v-if="isSegmented(node)" class="seg-list">
-                  <div
-                    v-for="(segment, segIndex) in node.segments"
-                    :key="segIndex"
-                    class="seg"
-                  >
+                <div class="seg-list">
+                  <div v-for="(segment, segIndex) in node.segments" :key="segIndex" class="seg">
                     <div class="seg-head">
-                      <span v-if="showLegLabel(node, segment)" class="seg-label">第{{ cnNumber(segment.leg) }}段</span>
-                      <span class="seg-time">{{ fullTime(segment.time) }}</span>
-                      <span class="seg-op">操作人 <b>{{ segment.operatorName || '历史数据未记录' }}</b></span>
+                      <span class="seg-label">第{{ cnNumber(segIndex + 1) }}段</span>
+                      <span class="child-no">{{ segment.childNo }}</span>
+                      <span class="seg-qty">{{ segment.qtyText }}</span>
                       <span v-if="segIndex === node.segments.length - 1" class="seg-latest">本段最新</span>
                     </div>
                     <div v-if="segment.fields.length" class="track-kv-list">
@@ -106,35 +77,35 @@
                       </span>
                     </div>
                     <div class="seg-remain">
-                      <span class="remain-label">母单剩余{{ remainLabel(node.code) }}</span>
+                      <span class="remain-label">母单剩余</span>
                       <span class="remain-value">{{ remainingText(node, segIndex) }}</span>
                     </div>
                   </div>
                 </div>
+              </template>
 
-                <template v-else>
-                  <div v-if="node.segments[0]?.fields.length" class="track-kv-list">
-                    <span v-for="field in node.segments[0]?.fields || []" :key="field.label" class="track-kv">
-                      <span class="track-kv-label">{{ field.label }}</span>
-                      <span class="track-kv-value" :class="{ mono: field.mono }">{{ field.value }}</span>
-                    </span>
-                  </div>
-                </template>
-
-                <div v-if="node.voided" class="void-info">
-                  作废原因：{{ node.voidReason || '—' }}
+              <template v-else>
+                <div v-if="node.segments[0]?.fields.length" class="track-kv-list">
+                  <span v-for="field in node.segments[0].fields" :key="field.label" class="track-kv">
+                    <span class="track-kv-label">{{ field.label }}</span>
+                    <span class="track-kv-value" :class="{ mono: field.mono }">{{ field.value }}</span>
+                  </span>
                 </div>
+              </template>
+
+              <div v-if="node.voided" class="void-info">
+                作废原因：{{ node.voidReason || '—' }}
               </div>
             </div>
           </div>
+        </div>
 
-          <div v-else class="track-empty">
-            <b>当前没有可展示的节点</b>
-            <p>打开上方「显示已作废节点」可以查看历史作废记录。</p>
-          </div>
+        <div v-else class="track-empty">
+          <b>当前没有可展示的节点</b>
+          <p>打开上方「显示已作废节点」可以查看历史作废记录。</p>
+        </div>
 
-          <div v-if="pendingNote" class="pending-note">{{ pendingNote }}</div>
-        </template>
+        <div v-if="pendingNote" class="pending-note">{{ pendingNote }}</div>
       </div>
     </template>
 
@@ -149,33 +120,45 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { getWaybillTrack } from '@/api/operation'
-import type { WaybillTrack, WaybillTrackNode, WaybillTrackSegment, WaybillTrackWaybill } from '@/types/operation'
+import type { WaybillTrack, WaybillTrackField, WaybillTrackNode, WaybillTrackWaybill } from '@/types/operation'
 
 const props = defineProps<{ waybillId: number }>()
 
+interface ViewSegment {
+  childNo: string
+  time?: string | null
+  fields: WaybillTrackField[]
+  qty: number | null | undefined
+  weight: number | null | undefined
+  volume: number | null | undefined
+  qtyText: string
+}
+
+interface ViewNode {
+  code: string
+  name: string
+  time?: string | null
+  operatorName?: string | null
+  voided: boolean
+  voidReason?: string | null
+  segments: ViewSegment[]
+}
+
 const loading = ref(false)
 const data = ref<WaybillTrack | null>(null)
-const selectedId = ref<number | null>(null)
 const showVoid = ref(true)
 const errorMessage = ref('')
 
 const CN = ['一', '二', '三', '四', '五', '六']
 
-const SEG_QTY_LABEL: Record<string, string> = {
-  LOAD: '配载件数',
-  DEPART: '发车件数',
-  ARRIVE: '到站件数',
-  UNLOAD: '卸车件数'
-}
+const mother = computed(() => data.value?.waybills.find(item => item.isChild === 0) || null)
 
-const REMAIN_LABEL: Record<string, string> = {
-  LOAD: '未配载',
-  DEPART: '未发车',
-  ARRIVE: '未到站',
-  UNLOAD: '未卸车'
-}
+const children = computed(() => {
+  const list = (data.value?.waybills || []).filter(item => item.isChild === 1)
+  return list.sort((a, b) => (a.childSeq || 0) - (b.childSeq || 0))
+})
 
-const selected = computed(() => data.value?.waybills.find(item => item.id === selectedId.value) || null)
+const hasSplit = computed(() => children.value.length > 0)
 
 const allNodes = computed(() => data.value?.waybills.flatMap(wb => wb.nodes) || [])
 
@@ -198,23 +181,17 @@ const tripCount = computed(() => {
   return trips.size
 })
 
-const visibleNodes = computed(() => {
-  if (!selected.value) return []
-  const nodes = selected.value.nodes.filter(node => showVoid.value || !node.voided)
-  return nodes
+const viewNodes = computed<ViewNode[]>(() => {
+  if (!data.value) return []
+  const source = hasSplit.value ? buildSplitNodes() : buildPlainNodes()
+  return source.filter(node => showVoid.value || !node.voided)
 })
 
 const pendingNote = computed(() => {
-  if (!selected.value) return ''
-  const latest = selected.value.nodes.find(node => !node.voided)
-  if (selected.value.isChild === 0) {
-    if (data.value && data.value.metrics.unallocatedQuantity > 0 && !hasTransport(selected.value)) {
-      return `母单剩余 ${data.value.metrics.unallocatedQuantity} 件 / ${weightText(data.value.metrics.unallocatedWeight)} / ${volumeText(data.value.metrics.unallocatedVolume)} 仍在 ${selected.value.currentHubName || '始发网点'}，尚未装车配载。`
-    }
-    return ''
-  }
-  if (latest && latest.code === 'UNLOAD' && selected.value.status !== 130) {
-    return `货物当前在 ${selected.value.currentHubName || '目的网点'}，等待下一段配载或派送。`
+  if (!data.value || hasSplit.value || !mother.value) return ''
+  const metrics = data.value.metrics
+  if (metrics.unallocatedQuantity > 0 && !hasTransport(mother.value)) {
+    return `母单剩余 ${metrics.unallocatedQuantity} 件 / ${weightText(metrics.unallocatedWeight)} / ${volumeText(metrics.unallocatedVolume)} 仍在 ${mother.value.currentHubName || '始发网点'}，尚未装车配载。`
   }
   return ''
 })
@@ -223,47 +200,98 @@ function hasTransport(wb: WaybillTrackWaybill) {
   return wb.nodes.some(node => node.code !== 'FILE')
 }
 
-function isSegmented(node: WaybillTrackNode) {
-  return node.segments.length > 1
+function buildPlainNodes(): ViewNode[] {
+  const wb = mother.value
+  if (!wb) return []
+  return wb.nodes.map(node => ({
+    code: node.code,
+    name: node.name,
+    time: node.time,
+    operatorName: node.operatorName,
+    voided: Boolean(node.voided),
+    voidReason: node.voidReason,
+    segments: [{
+      childNo: wb.waybillNo,
+      time: node.segments[0]?.time,
+      fields: node.segments[0]?.fields || [],
+      qty: wb.quantity,
+      weight: wb.weight,
+      volume: wb.volume,
+      qtyText: `${wb.quantity} 件 / ${weightText(wb.weight)} / ${volumeText(wb.volume)}`
+    }]
+  }))
 }
 
-function remainLabel(code: string) {
-  return REMAIN_LABEL[code] || '未处理'
+function buildSplitNodes(): ViewNode[] {
+  const codeMap = new Map<string, { child: WaybillTrackWaybill; node: WaybillTrackNode }[]>()
+  for (const child of children.value) {
+    for (const node of child.nodes) {
+      const list = codeMap.get(node.code) || []
+      list.push({ child, node })
+      codeMap.set(node.code, list)
+    }
+  }
+  const result: ViewNode[] = []
+  for (const [code, entries] of codeMap) {
+    entries.sort((a, b) => {
+      const timeCompare = normalize(a.node.time).localeCompare(normalize(b.node.time))
+      if (timeCompare !== 0) return timeCompare
+      return (a.child.childSeq || 0) - (b.child.childSeq || 0)
+    })
+    const latest = entries[entries.length - 1]
+    const segments: ViewSegment[] = entries.map(entry => {
+      const seg = latestSegment(entry.node)
+      return {
+        childNo: entry.child.waybillNo,
+        time: entry.node.time,
+        fields: seg?.fields || [],
+        qty: entry.child.quantity,
+        weight: entry.child.weight,
+        volume: entry.child.volume,
+        qtyText: `${entry.child.quantity} 件 / ${weightText(entry.child.weight)} / ${volumeText(entry.child.volume)}`
+      }
+    })
+    result.push({
+      code,
+      name: latest.node.name,
+      time: latest.node.time,
+      operatorName: latest.node.operatorName,
+      voided: entries.every(entry => entry.node.voided),
+      voidReason: entries.find(entry => entry.node.voidReason)?.node.voidReason,
+      segments
+    })
+  }
+  result.sort((a, b) => normalize(b.time).localeCompare(normalize(a.time)))
+  return result
 }
 
-function fieldNumber(segment: WaybillTrackSegment, label: string): number | null {
-  const field = segment.fields.find(item => item.label === label)
-  if (!field) return null
-  const parsed = Number.parseFloat(String(field.value).replace(/[^\d.-]/g, ''))
-  return Number.isFinite(parsed) ? parsed : null
+function latestSegment(node: WaybillTrackNode) {
+  if (!node.segments.length) return null
+  return node.segments[node.segments.length - 1]
 }
 
-function remainingText(node: WaybillTrackNode, segIndex: number) {
+function remainingText(node: ViewNode, segIndex: number) {
   if (!data.value) return ''
   const metrics = data.value.metrics
-  const qtyLabel = SEG_QTY_LABEL[node.code]
   let qty = 0
   let weight = 0
   let volume = 0
-  let hasQty = Boolean(qtyLabel)
+  let hasQty = true
   let hasWeight = true
   let hasVolume = true
   for (let i = 0; i <= segIndex; i++) {
     const segment = node.segments[i]
-    const segQty = qtyLabel ? fieldNumber(segment, qtyLabel) : null
-    const segWeight = fieldNumber(segment, '重量')
-    const segVolume = fieldNumber(segment, '体积')
-    if (segQty === null) hasQty = false
-    else qty += segQty
-    if (segWeight === null) hasWeight = false
-    else weight += segWeight
-    if (segVolume === null) hasVolume = false
-    else volume += segVolume
+    if (segment.qty === null || segment.qty === undefined) hasQty = false
+    else qty += Number(segment.qty)
+    if (segment.weight === null || segment.weight === undefined) hasWeight = false
+    else weight += Number(segment.weight)
+    if (segment.volume === null || segment.volume === undefined) hasVolume = false
+    else volume += Number(segment.volume)
   }
   const parts: string[] = []
-  if (hasQty) parts.push(`${Math.max(0, Math.round(metrics.totalQuantity - qty))} 件`)
-  if (hasWeight) parts.push(weightText(Math.max(0, (metrics.totalWeight || 0) - weight)))
-  if (hasVolume) parts.push(volumeText(Math.max(0, (metrics.totalVolume || 0) - volume)))
+  if (hasQty) parts.push(`${Math.max(0, Math.round(Number(metrics.totalQuantity || 0) - qty))} 件`)
+  if (hasWeight) parts.push(weightText(Math.max(0, Number(metrics.totalWeight || 0) - weight)))
+  if (hasVolume) parts.push(volumeText(Math.max(0, Number(metrics.totalVolume || 0) - volume)))
   return parts.join(' / ')
 }
 
@@ -272,9 +300,7 @@ async function load() {
   loading.value = true
   errorMessage.value = ''
   try {
-    const res = await getWaybillTrack(props.waybillId)
-    data.value = res
-    selectedId.value = res.defaultWaybillId || res.currentWaybillId || res.waybills[0]?.id || null
+    data.value = await getWaybillTrack(props.waybillId)
   } catch (error) {
     data.value = null
     errorMessage.value = error instanceof Error ? error.message : '加载失败'
@@ -283,34 +309,12 @@ async function load() {
   }
 }
 
-function selectWaybill(row: WaybillTrackWaybill) {
-  selectedId.value = row.id
-}
-
-function showLegLabel(node: WaybillTrackNode, segment: { leg?: number | null }) {
-  if (!segment.leg) return false
-  return node.segments.length > 1 || (selected.value?.legCount || 0) > 1
-}
-
-function statusDotClass(status: number) {
-  if (status === 130) return 'success'
-  if (status === 110 || status === 120 || status === 100) return 'warning'
-  if (status === 900) return 'info'
-  return 'primary'
-}
-
-function cnNumber(leg?: number | null) {
-  if (!leg) return ''
-  return CN[leg - 1] || String(leg)
+function cnNumber(value: number) {
+  return CN[value - 1] || String(value)
 }
 
 function normalize(value?: string | null) {
-  return value ? value.replace('T', ' ') : ''
-}
-
-function fullTime(value?: string | null) {
-  const text = normalize(value)
-  return text ? text.slice(0, 16) : '—'
+  return value ? String(value).replace('T', ' ') : ''
 }
 
 function timeParts(value?: string | null) {
@@ -420,57 +424,6 @@ onMounted(load)
 .card-head h3 { margin: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
 .card-sub { font-size: var(--font-size-extra-small); color: var(--color-text-secondary); }
 
-.detail-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--color-border-lighter);
-  flex-wrap: wrap;
-}
-.waybill-chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.waybill-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--color-border-base);
-  border-radius: 14px;
-  background: var(--color-bg-card);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-small);
-  cursor: pointer;
-}
-.waybill-chip:hover { border-color: var(--color-primary-light-3); color: var(--color-primary); }
-.waybill-chip.active {
-  border-color: var(--color-primary);
-  background: var(--color-primary-light-5);
-  color: var(--color-primary-dark-2);
-  font-weight: var(--font-weight-medium);
-}
-.chip-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-disabled); }
-.chip-dot.primary { background: var(--color-primary); }
-.chip-dot.success { background: var(--color-success); }
-.chip-dot.warning { background: var(--color-warning); }
-.chip-dot.info { background: var(--color-info); }
-.detail-tip { margin-left: auto; font-size: 10px; color: var(--color-text-placeholder); }
-
-.detail-summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  padding: 8px 14px;
-  background: var(--color-bg-subtle);
-  border-bottom: 1px solid var(--color-border-lighter);
-  font-size: var(--font-size-small);
-  color: var(--color-text-secondary);
-}
-.detail-summary b { color: var(--color-text-primary); font-family: var(--font-family-number); font-weight: var(--font-weight-medium); }
-.summary-pill { padding: 1px 6px; border-radius: 8px; background: var(--color-info-light-3); color: var(--color-info-text); font-size: 10px; }
-.summary-sep { color: var(--color-border-base); }
-
 .timeline { padding: 4px 16px 2px; }
 
 .tl-row {
@@ -502,7 +455,7 @@ onMounted(load)
 }
 .tl-row.is-void .tl-dot { background: var(--color-text-disabled); box-shadow: none; }
 
-.tl-body { min-width: 0; padding: 7px 8px 8px 10px; }
+.tl-body { min-width: 0; padding: 7px 8px 9px 10px; }
 
 .tl-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .tl-name { font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
@@ -533,9 +486,8 @@ onMounted(load)
 .seg + .seg { margin-top: 1px; padding-top: 6px; border-top: 1px dashed var(--color-border-lighter); }
 .seg-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .seg-label { padding: 1px 5px; border-radius: 2px; background: var(--color-primary-light-5); color: var(--color-primary-dark-2); font-size: 9px; font-weight: var(--font-weight-semibold); }
-.seg-time { font-family: var(--font-family-number); font-size: 10px; color: var(--color-text-secondary); }
-.seg-op { font-size: 10px; color: var(--color-text-secondary); }
-.seg-op b { color: var(--color-text-primary); font-weight: var(--font-weight-medium); }
+.child-no { font-family: var(--font-family-number); font-size: 10.5px; color: var(--color-text-primary); }
+.seg-qty { font-family: var(--font-family-number); font-size: 10.5px; color: var(--color-text-secondary); }
 .seg-latest { padding: 1px 4px; border-radius: 2px; background: var(--color-success-light-3); color: var(--color-success-text); font-size: 8.5px; }
 
 .track-kv-list {
@@ -570,8 +522,4 @@ onMounted(load)
 .track-empty { padding: 36px 20px; text-align: center; color: var(--color-text-secondary); }
 .track-empty b { display: block; margin-bottom: 5px; font-size: var(--font-size-base); color: var(--color-text-primary); }
 .track-empty p { margin: 0 0 10px; font-size: var(--font-size-small); }
-
-@media (max-width: 1100px) {
-  .detail-tip { display: none; }
-}
 </style>
