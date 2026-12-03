@@ -23,115 +23,12 @@
         </div>
       </div>
 
-      <div class="metrics-card">
-        <div class="metrics-grid">
-          <div class="metric">
-            <span class="metric-label">开单总量</span>
-            <div class="metric-value">{{ data.metrics.totalQuantity }}<em>件</em></div>
-            <div class="metric-sub">{{ weightText(data.metrics.totalWeight) }} · {{ volumeText(data.metrics.totalVolume) }}</div>
-          </div>
-          <div class="metric">
-            <span class="metric-label">已配载</span>
-            <div class="metric-value">{{ data.metrics.loadedQuantity }}<em>件</em></div>
-            <div class="metric-sub">{{ weightText(data.metrics.loadedWeight) }} · {{ volumeText(data.metrics.loadedVolume) }}</div>
-          </div>
-          <div class="metric is-warning">
-            <span class="metric-label">剩余未配载</span>
-            <div class="metric-value">{{ data.metrics.unallocatedQuantity }}<em>件</em></div>
-            <div class="metric-sub">{{ weightText(data.metrics.unallocatedWeight) }} · {{ volumeText(data.metrics.unallocatedVolume) }}</div>
-          </div>
-          <div class="metric">
-            <span class="metric-label">已签收</span>
-            <div class="metric-value">{{ data.metrics.signedQuantity }}<em>件</em></div>
-            <div class="metric-sub">{{ weightText(data.metrics.signedWeight) }} · {{ volumeText(data.metrics.signedVolume) }}</div>
-          </div>
-          <div class="metric is-warning">
-            <span class="metric-label">未送达</span>
-            <div class="metric-value">{{ data.metrics.undeliveredQuantity }}<em>件</em></div>
-            <div class="metric-sub">{{ weightText(data.metrics.undeliveredWeight) }} · {{ volumeText(data.metrics.undeliveredVolume) }}</div>
-          </div>
-        </div>
-        <div class="metrics-note">
-          口径：总量取 biz_waybill.quantity / weight / volume（母单开单量）；已配载取子单 biz_waybill.quantity 去重（多段不重复计件）；
-          未配载 = 总量 − 子单件数；未送达 = 总量 − 已签收件数；重量/体积按件数比例分摊。
-        </div>
-      </div>
-
       <div class="track-card">
         <div class="card-head">
-          <h3>分单轨迹总览</h3>
-          <span class="card-sub">一行一个运单 · 同名多段节点显示最新一段与段数</span>
-          <div class="legend">
-            <span><i class="dot sys"></i>系统节点</span>
-            <span><i class="dot void"></i>已作废</span>
-            <span><i class="dash"></i>未发生</span>
-          </div>
+          <h3>运输轨迹</h3>
+          <span class="card-sub">按运单切换 · 同名节点合并 · 多段在节点内展开</span>
         </div>
-        <el-table
-          :data="data.waybills"
-          size="small"
-          border
-          class="matrix-table"
-          :row-class-name="matrixRowClass"
-          @row-click="selectWaybill"
-        >
-          <el-table-column label="运单" min-width="200" fixed="left">
-            <template #default="{ row }">
-              <div class="wb-line">
-                <span class="wb-tag" :class="{ parent: row.isChild === 0 }">{{ row.tag }}</span>
-                <span class="wb-no">{{ row.waybillNo }}</span>
-              </div>
-              <div class="wb-sub">{{ row.quantity }} 件 · {{ weightText(row.weight) }} · {{ volumeText(row.volume) }}</div>
-            </template>
-          </el-table-column>
-          <el-table-column label="当前状态" min-width="100">
-            <template #default="{ row }">
-              <el-tag size="small" :type="statusTagType(row.status)" effect="light">{{ row.statusText }}</el-tag>
-              <div class="cell-note">{{ statusNote(row) }}</div>
-            </template>
-          </el-table-column>
-          <el-table-column
-            v-for="col in nodeColumns"
-            :key="col.code"
-            :label="col.label"
-            min-width="92"
-          >
-            <template #default="{ row }">
-              <template v-if="cellNode(row, col.code)">
-                <div class="cell-time">{{ shortTime(cellNode(row, col.code)?.time) }}</div>
-                <div class="cell-op">
-                  {{ cellNode(row, col.code)?.operatorName || '历史数据未记录' }}
-                  <span v-if="(cellNode(row, col.code)?.segments.length || 0) > 1" class="leg-badge">
-                    {{ cellNode(row, col.code)?.segments.length }}段
-                  </span>
-                </div>
-              </template>
-              <span v-else class="cell-dash">—</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="最新节点" min-width="128">
-            <template #default="{ row }">
-              <template v-if="latestNode(row)">
-                <div class="cell-latest">{{ latestNode(row)?.name }}</div>
-                <div class="cell-time">{{ shortTime(latestNode(row)?.time) }}</div>
-              </template>
-              <span v-else class="cell-dash">尚未装车配载</span>
-            </template>
-          </el-table-column>
-        </el-table>
-        <div class="card-foot">
-          <span>节点时间 = 业务发生时间，不是记录创建时间</span>
-          <span class="foot-sep">·</span>
-          <span>多段节点显示最新一段，明细在下方按第一段/第二段展开</span>
-          <span class="foot-right">共 {{ data.waybills.length }} 个运单</span>
-        </div>
-      </div>
 
-      <div class="track-card">
-        <div class="card-head">
-          <h3>轨迹明细</h3>
-          <span class="card-sub">按运单切换 · 同名节点合并 · 内部分段</span>
-        </div>
         <div class="detail-toolbar">
           <div class="waybill-chips">
             <button
@@ -146,7 +43,7 @@
               {{ wb.isChild === 0 ? '母单' : `子单 -${String(wb.childSeq || 0).padStart(2, '0')}` }}
             </button>
           </div>
-          <span class="detail-tip">装车配载/发车/到站/卸车为多段节点，卡片内按第一段、第二段展开</span>
+          <span class="detail-tip">装车配载/发车/到站/卸车为多段节点，节点内按第一段、第二段展开</span>
         </div>
 
         <template v-if="selected">
@@ -154,8 +51,6 @@
             <span>当前查看 <b>{{ selected.waybillNo }}</b></span>
             <span class="summary-pill">{{ selected.tag }}</span>
             <span>{{ selected.quantity }} 件 / {{ weightText(selected.weight) }} / {{ volumeText(selected.volume) }}</span>
-            <span class="summary-sep">·</span>
-            <span>未配载 {{ selectedUnallocated }} 件 · 未送达 {{ selectedUndelivered }} 件</span>
             <span class="summary-sep">·</span>
             <span>{{ visibleNodes.length }} 个节点</span>
           </div>
@@ -175,7 +70,7 @@
                 <span class="tl-clock">{{ timeParts(node.time).clock }}</span>
               </div>
               <div class="tl-axis"><span class="tl-dot"></span></div>
-              <div class="tl-card">
+              <div class="tl-body">
                 <div class="tl-head">
                   <span class="tl-name">{{ node.name }}</span>
                   <span class="tl-tag sys">系统</span>
@@ -221,6 +116,27 @@
                   </div>
                 </template>
 
+                <div class="tl-meta">
+                  <span class="meta-item">
+                    <span class="meta-label">母单</span>
+                    <span class="meta-value mono">{{ data.parentNo }}</span>
+                  </span>
+                  <span class="meta-item">
+                    <span class="meta-label">开单总量</span>
+                    <span class="meta-value mono">
+                      {{ data.metrics.totalQuantity }} 件 / {{ weightText(data.metrics.totalWeight) }} / {{ volumeText(data.metrics.totalVolume) }}
+                    </span>
+                  </span>
+                  <span class="meta-item is-warn">
+                    <span class="meta-label">未配载</span>
+                    <span class="meta-value">{{ data.metrics.unallocatedQuantity }} 件</span>
+                  </span>
+                  <span class="meta-item is-warn">
+                    <span class="meta-label">未送达</span>
+                    <span class="meta-value">{{ data.metrics.undeliveredQuantity }} 件</span>
+                  </span>
+                </div>
+
                 <div v-if="node.voided" class="void-info">
                   作废原因：{{ node.voidReason || '—' }}
                 </div>
@@ -259,17 +175,6 @@ const selectedId = ref<number | null>(null)
 const showVoid = ref(true)
 const errorMessage = ref('')
 
-const nodeColumns = [
-  { code: 'FILE', label: '开单揽收' },
-  { code: 'LOAD', label: '装车配载' },
-  { code: 'DEPART', label: '网点发车' },
-  { code: 'ARRIVE', label: '车辆到站' },
-  { code: 'UNLOAD', label: '车辆卸车' },
-  { code: 'DISPATCH', label: '网点派送' },
-  { code: 'TRANSFER', label: '站点转出' },
-  { code: 'SIGN', label: '客户签收' }
-]
-
 const CN = ['一', '二', '三', '四', '五', '六']
 
 const selected = computed(() => data.value?.waybills.find(item => item.id === selectedId.value) || null)
@@ -299,17 +204,6 @@ const visibleNodes = computed(() => {
   if (!selected.value) return []
   const nodes = selected.value.nodes.filter(node => showVoid.value || !node.voided)
   return nodes
-})
-
-const selectedUnallocated = computed(() => {
-  if (!selected.value || !data.value) return 0
-  if (selected.value.isChild === 0) return data.value.metrics.unallocatedQuantity
-  return 0
-})
-
-const selectedUndelivered = computed(() => {
-  if (!selected.value) return 0
-  return Math.max(0, selected.value.quantity - (selected.value.signedQuantity || 0))
 })
 
 const pendingNote = computed(() => {
@@ -351,28 +245,9 @@ function selectWaybill(row: WaybillTrackWaybill) {
   selectedId.value = row.id
 }
 
-function matrixRowClass({ row }: { row: WaybillTrackWaybill }) {
-  return row.id === selectedId.value ? 'is-active-row' : ''
-}
-
-function cellNode(row: WaybillTrackWaybill, code: string): WaybillTrackNode | undefined {
-  return row.nodes.find(node => node.code === code && !node.voided)
-}
-
-function latestNode(row: WaybillTrackWaybill): WaybillTrackNode | undefined {
-  return row.nodes.find(node => !node.voided)
-}
-
 function showLegLabel(node: WaybillTrackNode, segment: { leg?: number | null }) {
   if (!segment.leg) return false
   return node.segments.length > 1 || (selected.value?.legCount || 0) > 1
-}
-
-function statusTagType(status: number): 'success' | 'warning' | 'info' | 'primary' {
-  if (status === 130) return 'success'
-  if (status === 110 || status === 120 || status === 100) return 'warning'
-  if (status === 900) return 'info'
-  return 'primary'
 }
 
 function statusDotClass(status: number) {
@@ -380,12 +255,6 @@ function statusDotClass(status: number) {
   if (status === 110 || status === 120 || status === 100) return 'warning'
   if (status === 900) return 'info'
   return 'primary'
-}
-
-function statusNote(row: WaybillTrackWaybill) {
-  if (row.isChild === 0 && !hasTransport(row)) return '未配载'
-  if (row.status === 130) return '已签收'
-  return `${row.legCount} 段运输`
 }
 
 function cnNumber(leg?: number | null) {
@@ -400,11 +269,6 @@ function normalize(value?: string | null) {
 function fullTime(value?: string | null) {
   const text = normalize(value)
   return text ? text.slice(0, 16) : '—'
-}
-
-function shortTime(value?: string | null) {
-  const text = normalize(value)
-  return text ? `${text.slice(5, 10)} ${text.slice(11, 16)}` : '—'
 }
 
 function timeParts(value?: string | null) {
@@ -494,39 +358,12 @@ onMounted(load)
 .stat-sep { width: 1px; height: 12px; background: var(--color-border-base); }
 .toolbar-right { margin-left: auto; }
 
-.metrics-card,
 .track-card {
   background: var(--color-bg-card);
   border: 1px solid var(--color-border-light);
   border-radius: var(--border-radius-base);
   margin-bottom: 12px;
   overflow: hidden;
-}
-
-.metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(130px, 1fr));
-}
-
-.metric {
-  padding: 9px 14px;
-  border-right: 1px solid var(--color-border-lighter);
-}
-
-.metric:last-child { border-right: 0; }
-.metric-label { display: block; font-size: var(--font-size-extra-small); color: var(--color-text-secondary); }
-.metric-value { margin-top: 3px; font-family: var(--font-family-number); font-size: 15px; line-height: 1; }
-.metric-value em { margin-left: 2px; font-family: var(--font-family-base); font-style: normal; font-size: var(--font-size-extra-small); color: var(--color-text-secondary); }
-.metric-sub { margin-top: 3px; font-family: var(--font-family-number); font-size: 10px; color: var(--color-text-placeholder); white-space: nowrap; }
-.metric.is-warning .metric-value { color: var(--color-warning-text); }
-
-.metrics-note {
-  padding: 6px 14px;
-  border-top: 1px solid var(--color-border-lighter);
-  background: var(--color-bg-subtle);
-  font-size: 10px;
-  line-height: 1.7;
-  color: var(--color-text-placeholder);
 }
 
 .card-head {
@@ -540,58 +377,6 @@ onMounted(load)
 
 .card-head h3 { margin: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
 .card-sub { font-size: var(--font-size-extra-small); color: var(--color-text-secondary); }
-.legend { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 10px; color: var(--color-text-secondary); }
-.legend .dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; }
-.legend .dot.sys { background: var(--color-primary); }
-.legend .dot.void { background: var(--color-text-disabled); }
-.legend .dash { display: inline-block; width: 8px; height: 1px; margin-right: 4px; background: var(--color-text-disabled); vertical-align: 3px; }
-
-.matrix-table { width: 100%; }
-.matrix-table :deep(.is-active-row) > td { background: var(--color-primary-light-5) !important; }
-.matrix-table :deep(th.el-table__cell) { background: var(--color-bg-subtle); font-weight: var(--font-weight-medium); font-size: 10.5px; }
-.matrix-table :deep(td.el-table__cell) { padding-top: 6px; padding-bottom: 6px; vertical-align: top; }
-.matrix-table :deep(.el-table__row) { cursor: pointer; }
-
-.wb-line { display: flex; align-items: center; gap: 6px; }
-.wb-tag {
-  flex: none;
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: var(--color-info-light-3);
-  color: var(--color-info-text);
-  font-size: 9.5px;
-  line-height: 1.4;
-}
-.wb-tag.parent { background: var(--color-primary-light-5); color: var(--color-primary-dark-2); }
-.wb-no { font-family: var(--font-family-number); font-size: 11.5px; white-space: nowrap; }
-.wb-sub { margin-top: 3px; font-size: 10px; color: var(--color-text-secondary); white-space: nowrap; }
-
-.cell-time { font-family: var(--font-family-number); font-size: 10.5px; white-space: nowrap; }
-.cell-op { margin-top: 3px; font-size: 9.5px; color: var(--color-text-secondary); white-space: nowrap; }
-.cell-note { margin-top: 3px; font-size: 9.5px; color: var(--color-text-secondary); white-space: nowrap; }
-.cell-latest { font-size: 11px; white-space: nowrap; }
-.cell-dash { color: var(--color-text-disabled); }
-.leg-badge {
-  margin-left: 3px;
-  padding: 1px 3px;
-  border-radius: 2px;
-  background: var(--color-primary-light-5);
-  color: var(--color-primary-dark-2);
-  font-size: 8.5px;
-}
-
-.card-foot {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 7px 14px;
-  border-top: 1px solid var(--color-border-lighter);
-  background: var(--color-bg-subtle);
-  font-size: 10px;
-  color: var(--color-text-placeholder);
-}
-.foot-sep { color: var(--color-border-base); }
-.foot-right { margin-left: auto; }
 
 .detail-toolbar {
   display: flex;
@@ -644,37 +429,42 @@ onMounted(load)
 .summary-pill { padding: 1px 6px; border-radius: 8px; background: var(--color-info-light-3); color: var(--color-info-text); font-size: 10px; }
 .summary-sep { color: var(--color-border-base); }
 
-.timeline { padding: 14px 16px 6px; }
-.tl-row { display: grid; grid-template-columns: 84px 22px minmax(0, 1fr); align-items: stretch; }
-.tl-time { padding: 10px 3px 0 0; text-align: right; font-family: var(--font-family-number); }
+.timeline { padding: 4px 16px 2px; }
+
+.tl-row {
+  display: grid;
+  grid-template-columns: 84px 22px minmax(0, 1fr);
+  align-items: stretch;
+  border-bottom: 1px solid var(--color-border-lighter);
+}
+.tl-row:last-child { border-bottom: 0; }
+.tl-row.is-void .tl-body { background: var(--color-bg-subtle); }
+
+.tl-time { padding: 9px 3px 0 0; text-align: right; font-family: var(--font-family-number); }
 .tl-date { display: block; font-size: 9.5px; color: var(--color-text-placeholder); }
 .tl-clock { display: block; margin-top: 1px; font-size: 11.5px; }
+
 .tl-axis { position: relative; display: flex; justify-content: center; }
 .tl-axis::before { content: ''; position: absolute; top: 0; bottom: 0; width: 1px; background: var(--color-border-base); }
-.tl-row:first-child .tl-axis::before { top: 18px; }
-.tl-row:last-child .tl-axis::before { bottom: calc(100% - 18px); }
+.tl-row:first-child .tl-axis::before { top: 17px; }
+.tl-row:last-child .tl-axis::before { bottom: calc(100% - 17px); }
 .tl-dot {
   position: relative;
   z-index: 1;
   width: 9px;
   height: 9px;
-  margin-top: 15px;
+  margin-top: 14px;
   border-radius: 50%;
   background: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-light-5);
 }
 .tl-row.is-void .tl-dot { background: var(--color-text-disabled); box-shadow: none; }
-.tl-card {
-  margin: 0 0 10px 10px;
-  padding: 9px 12px 10px;
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--border-radius-base);
-  background: var(--color-bg-card);
-}
-.tl-row.is-first .tl-card { border-color: var(--color-primary-light-3); background: linear-gradient(180deg, var(--color-primary-light-5), var(--color-bg-card)); }
-.tl-row.is-void .tl-card { border-style: dashed; background: var(--color-bg-subtle); }
+
+.tl-body { min-width: 0; padding: 7px 8px 8px 10px; }
+
 .tl-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .tl-name { font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
+.tl-row.is-first .tl-name { color: var(--color-primary-dark-2); }
 .tl-row.is-void .tl-name { color: var(--color-text-secondary); text-decoration: line-through; }
 .tl-tag { padding: 1px 5px; border-radius: 3px; font-size: 9.5px; line-height: 1.5; }
 .tl-tag.sys { background: var(--color-info-light-3); color: var(--color-info-text); }
@@ -684,7 +474,7 @@ onMounted(load)
 .tl-op { margin-left: auto; font-size: 10.5px; color: var(--color-text-secondary); white-space: nowrap; }
 .tl-op b { color: var(--color-text-primary); font-weight: var(--font-weight-medium); }
 
-.seg-list { display: flex; flex-direction: column; gap: 6px; margin-top: 7px; }
+.seg-list { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
 .seg { padding: 1px 0 1px 9px; border-left: 2px solid var(--color-primary-light-3); }
 .seg + .seg { margin-top: 1px; padding-top: 6px; border-top: 1px dashed var(--color-border-lighter); }
 .seg-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -694,18 +484,36 @@ onMounted(load)
 .seg-op b { color: var(--color-text-primary); font-weight: var(--font-weight-medium); }
 .seg-latest { padding: 1px 4px; border-radius: 2px; background: var(--color-success-light-3); color: var(--color-success-text); font-size: 8.5px; }
 
-.kv-list { display: flex; flex-wrap: wrap; gap: 3px 18px; margin-top: 6px; }
-.kv { display: inline-flex; gap: 5px; font-size: 10.5px; line-height: 18px; }
+.kv-list { display: flex; flex-wrap: wrap; gap: 3px 22px; margin-top: 5px; }
+.kv { display: inline-flex; gap: 5px; font-size: 11px; line-height: 18px; }
 .kv-label { color: var(--color-text-secondary); }
 .kv-value { color: var(--color-text-primary); }
 .kv-value.mono { font-family: var(--font-family-number); }
 
-.tl-remark { margin-top: 6px; padding: 5px 8px; border-radius: 3px; background: var(--color-bg-subtle); font-size: 10.5px; line-height: 1.7; color: var(--color-text-regular); }
+.tl-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-radius: 3px;
+  background: var(--color-bg-subtle);
+  font-size: 10.5px;
+  line-height: 18px;
+}
+.meta-item { display: inline-flex; gap: 5px; }
+.meta-label { color: var(--color-text-secondary); }
+.meta-value { color: var(--color-text-primary); }
+.meta-value.mono { font-family: var(--font-family-number); }
+.meta-item.is-warn .meta-label { color: var(--color-warning-text); }
+.meta-item.is-warn .meta-value { color: var(--color-warning-text); font-family: var(--font-family-number); }
+
+.tl-remark { margin-top: 5px; padding: 4px 8px; border-radius: 3px; background: var(--color-bg-subtle); font-size: 10.5px; line-height: 1.7; color: var(--color-text-regular); }
 .remark-label { margin-right: 5px; color: var(--color-text-secondary); }
-.void-info { margin-top: 6px; font-size: 10.5px; color: var(--color-danger-text); }
+.void-info { margin-top: 5px; font-size: 10.5px; color: var(--color-danger-text); }
 
 .pending-note {
-  margin: 0 0 12px 10px;
+  margin: 0 14px 12px;
   padding: 9px 12px;
   border: 1px dashed var(--color-border-base);
   border-radius: var(--border-radius-base);
@@ -720,7 +528,6 @@ onMounted(load)
 .track-empty p { margin: 0 0 10px; font-size: var(--font-size-small); }
 
 @media (max-width: 1100px) {
-  .metrics-grid { grid-template-columns: repeat(3, minmax(130px, 1fr)); }
   .detail-tip { display: none; }
 }
 </style>
