@@ -41,7 +41,26 @@ public class ColumnConfigServiceImpl implements ColumnConfigService {
             "transport.loading.loaded",
             "transport.unload",
             "transport.unload.list",
-            "transport.feeType"
+            "transport.feeType",
+            "audit:cancel-sign",
+            "sign:waybill:pending",
+            "sign:waybill:signed",
+            "capacity:vehicle",
+            "capacity:vehicle-model",
+            "finance:pay-channel",
+            "finance:bill:audit",
+            "finance:bill:settle",
+            "finance:verification:ALL",
+            "finance:verification:PREPAID",
+            "finance:verification:COLLECT",
+            "finance:verification:RETURN",
+            "finance:verification:MONTHLY",
+            "finance:verification:REBATE",
+            "finance:verification:TRANSPORT",
+            "finance:verification:LANDING",
+            "finance:verification:TRANSFER",
+            "finance:verification:DISPATCH",
+            "finance:verification:COD"
     );
 
     private static final int MAX_CONFIG_LENGTH = 64 * 1024;
