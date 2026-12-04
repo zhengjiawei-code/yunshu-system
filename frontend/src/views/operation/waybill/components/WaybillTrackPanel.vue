@@ -5,7 +5,6 @@
         <span class="scope-icon">i</span>
         <div class="scope-text">
           <b>跟踪范围：开单揽收 → 客户签收。</b>
-          开单即揽收；同一节点按车次分段，最新分段显示母单剩余。
         </div>
         <span class="scope-chip">开单揽收起</span>
       </div>
@@ -522,8 +521,8 @@ onMounted(load)
 .tl-node.is-void .tl-name { color: var(--color-text-secondary); text-decoration: line-through; }
 
 .tl-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.tl-name { font-size: 13px; font-weight: var(--font-weight-semibold); color: var(--color-text-primary); }
-.tl-terminal { margin-left: auto; font-size: 10.5px; color: var(--color-text-secondary); }
+.tl-name { font-size: 14px; font-weight: var(--font-weight-semibold); color: var(--color-text-primary); }
+.tl-terminal { margin-left: auto; font-size: 12px; color: var(--color-text-secondary); }
 
 .tag-gray { background: var(--color-fill-light); color: var(--color-text-secondary); }
 .tag-blue { background: var(--color-primary-light-5); color: var(--color-primary); }
@@ -533,8 +532,8 @@ onMounted(load)
 .tag-gray, .tag-blue, .tag-red, .tag-green, .tag-yellow {
   padding: 0 5px;
   border-radius: 2px;
-  font-size: 9.5px;
-  line-height: 15px;
+  font-size: 10.5px;
+  line-height: 16px;
   font-weight: var(--font-weight-regular);
 }
 
@@ -548,10 +547,10 @@ onMounted(load)
   border: 1px solid var(--color-primary-light-3);
   background: var(--color-bg-card);
   color: var(--color-primary);
-  font-size: 9.5px;
-  line-height: 15px;
+  font-size: 10.5px;
+  line-height: 16px;
 }
-.tl-seg-time, .tl-seg-op { font-size: 10.5px; color: var(--color-text-secondary); }
+.tl-seg-time, .tl-seg-op { font-size: 12px; color: var(--color-text-secondary); }
 .tl-seg-time { font-family: var(--font-family-number); }
 
 .tl-fields {
@@ -561,7 +560,7 @@ onMounted(load)
   gap: 3px 20px;
   margin-top: 4px;
 }
-.tl-field { display: inline-flex; align-items: baseline; gap: 5px; font-size: 11px; line-height: 19px; white-space: nowrap; }
+.tl-field { display: inline-flex; align-items: baseline; gap: 5px; font-size: 12px; line-height: 20px; white-space: nowrap; }
 .tl-field-label { color: var(--color-text-secondary); }
 .tl-field-value { color: var(--color-text-primary); }
 .tl-field-value.mono { font-family: var(--font-family-number); }
@@ -581,13 +580,13 @@ onMounted(load)
   padding: 3px 8px;
   border-radius: 2px;
   background: var(--color-warning-light-5);
-  font-size: 11px;
-  line-height: 17px;
+  font-size: 12px;
+  line-height: 19px;
 }
 .tl-remain-label { color: var(--color-text-secondary); }
 .tl-remain-value { color: var(--color-text-primary); font-family: var(--font-family-number); }
 
-.tl-void { margin-top: 6px; font-size: 10.5px; color: var(--color-danger-text); }
+.tl-void { margin-top: 6px; font-size: 12px; color: var(--color-danger-text); }
 
 .track-empty { padding: 36px 20px; text-align: center; color: var(--color-text-secondary); }
 .track-empty b { display: block; margin-bottom: 5px; font-size: var(--font-size-base); color: var(--color-text-primary); }
