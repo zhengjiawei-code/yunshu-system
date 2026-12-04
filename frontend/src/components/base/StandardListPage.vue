@@ -755,11 +755,11 @@ onBeforeUnmount(() => {
   color: var(--color-text-placeholder);
 }
 
-/* 已选汇总：放在 primaryAction 主按钮左侧 */
+/* 已选汇总：紧随 primaryAction 主按钮右侧，与按钮同基线（父级 flex 居中） */
 .standard-list__selected {
-  margin-right: 12px;
   color: var(--color-text-secondary);
   font-size: var(--font-size-extra-small);
+  line-height: 20px;
   white-space: nowrap;
 }
 

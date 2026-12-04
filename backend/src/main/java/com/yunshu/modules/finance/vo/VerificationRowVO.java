@@ -28,7 +28,19 @@ public class VerificationRowVO {
 
     private Integer statusCode;
 
+    /** 来源单据归属机构：运单=开单网点，车次=车次机构，子车次=子车次机构（与账单机构一致） */
+    private Long deptId;
+
     private String deptName;
+
+    /** 运达网点：仅运单来源有值 */
+    private String destHubName;
+
+    /** 始发网点：仅车次来源有值 */
+    private String originDeptName;
+
+    /** 目的网点：仅车次来源有值，多个子车次用「、」拼接 */
+    private String destNames;
 
     private LocalDateTime createTime;
 

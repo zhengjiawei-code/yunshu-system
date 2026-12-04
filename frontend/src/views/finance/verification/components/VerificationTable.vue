@@ -41,9 +41,6 @@
     @update:states="onStatesUpdate"
   >
     <template #primaryAction>
-      <span v-if="selectedRows.length" class="standard-list__selected">
-        已选 <strong>{{ selectedRows.length }}</strong> 单 / 可核 {{ formatMoney(selectedRemaining) }}
-      </span>
       <el-button
         v-if="canStart"
         type="primary"
@@ -52,6 +49,9 @@
       >
         发起核销
       </el-button>
+      <span v-if="selectedRows.length" class="standard-list__selected">
+        已选 <strong>{{ selectedRows.length }}</strong> 单 / 可核 {{ formatMoney(selectedRemaining) }}
+      </span>
     </template>
 
     <template #metrics-extra>当前机构：{{ orgName }}</template>
@@ -67,6 +67,15 @@
     <template #cell-statusCode="{ row }">{{ docStatusText(tab.entity, row.statusCode) }}</template>
     <template #cell-createTime="{ row }">{{ formatDateTime(row.createTime) }}</template>
     <template #cell-deptName="{ row }">{{ row.deptName || '—' }}</template>
+    <template #cell-destHubName="{ row }">
+      <span class="vf-ellipsis-cell" :title="row.destHubName || '—'">{{ row.destHubName || '—' }}</span>
+    </template>
+    <template #cell-originDeptName="{ row }">
+      <span class="vf-ellipsis-cell" :title="row.originDeptName || '—'">{{ row.originDeptName || '—' }}</span>
+    </template>
+    <template #cell-destNames="{ row }">
+      <span class="vf-ellipsis-cell" :title="row.destNames || '—'">{{ row.destNames || '—' }}</span>
+    </template>
     <template #cell-verifyStatus="{ row }">
       <status-tag
         :type="verifyTagType(row.verifyStatus)"
@@ -111,7 +120,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { ElMessageBox } from 'element-plus'
 import StandardListPage from '@/components/base/StandardListPage.vue'
 import StatusTag from '@/components/base/StatusTag.vue'
 import {
@@ -198,13 +208,51 @@ const selectedRemaining = computed(() =>
   selectedRows.value.reduce((sum, row) => sum + (Number(row.remaining) || 0), 0)
 )
 
+/** 跨机构锁定：以已选集合中的首个机构为准，其他机构单据禁止勾选，与后端“不支持跨机构混选”一致 */
+const lockedDeptId = computed<number | null>(() => {
+  const first = selectedRows.value.find((row) => row.deptId !== null && row.deptId !== undefined)
+  return first?.deptId ?? null
+})
+const lockedDeptName = computed(() => {
+  const first = selectedRows.value.find((row) => row.deptId !== null && row.deptId !== undefined)
+  return first?.deptName || '当前机构'
+})
+const entityWord = computed(() =>
+  props.tab.entity === 'waybill' ? '运单' : props.tab.entity === 'trip' ? '车次' : '子车次'
+)
+
 function isSelectable(row: VerificationRow) {
-  return Boolean(row.selectable)
+  if (!row.selectable) return false
+  if (lockedDeptId.value === null) return true
+  return row.deptId === lockedDeptId.value
 }
 
 function onSelectionChange(rows: VerificationRow[]) {
   selectedRows.value = rows
 }
+
+/**
+ * el-table 的 selectable 只控制禁用态，原生不提供禁用原因提示。
+ * 行渲染完成后给被禁用的勾选框补 title，悬停即可看到跨机构原因。
+ */
+async function decorateSelectionTooltip() {
+  await nextTick()
+  const root = document.querySelector('.standard-list__table')
+  if (!root) return
+  const bodyRows = root.querySelectorAll<HTMLTableRowElement>('.el-table__body-wrapper tbody tr')
+  bodyRows.forEach((tr, index) => {
+    const row = rows.value[index]
+    const checkbox = tr.querySelector<HTMLElement>('.el-checkbox')
+    if (!row || !checkbox) return
+    if (lockedDeptId.value !== null && row.selectable && row.deptId !== lockedDeptId.value) {
+      checkbox.title = `跨机构${entityWord.value}不可核销：本次已锁定「${lockedDeptName.value}」，请取消已选或改选同机构单据`
+    } else {
+      checkbox.removeAttribute('title')
+    }
+  })
+}
+
+watch([rows, selectedRows], decorateSelectionTooltip, { flush: 'post' })
 
 const noticeTitle = computed(() => {
   if (props.tab.key === 'TRANSPORT') return '按车次核销'
@@ -233,8 +281,8 @@ function buildSchema(): ColumnDef[] {
   const entity = props.tab.entity
   const list: ColumnDef[] = []
   if (entity === 'waybill') {
-    list.push({ key: 'sourceNo', prop: 'sourceNo', label: noLabel.value, minWidth: 178, filterType: 'text', locked: true })
-    list.push({ key: 'sourceName', prop: 'sourceName', label: nameLabel.value, minWidth: 120, filterType: 'text' })
+    list.push({ key: 'sourceNo', prop: 'sourceNo', label: noLabel.value, minWidth: 210, filterType: 'text', locked: true })
+    list.push({ key: 'sourceName', prop: 'sourceName', label: nameLabel.value, minWidth: 140, filterType: 'text' })
     list.push({
       key: 'statusCode',
       prop: 'statusCode',
@@ -243,7 +291,30 @@ function buildSchema(): ColumnDef[] {
       filterType: 'select',
       filterOptions: statusOptions()
     })
+    list.push({ key: 'deptName', prop: 'deptName', label: '开单网点', minWidth: 160, filterType: 'select', filterOptions: [] })
+    list.push({ key: 'destHubName', prop: 'destHubName', label: '运达网点', minWidth: 160 })
     list.push({ key: 'createTime', prop: 'createTime', label: '到车时间', width: 190, filterType: 'daterange' })
+  } else if (entity === 'trip') {
+    list.push({ key: 'sourceNo', prop: 'sourceNo', label: noLabel.value, minWidth: 180, filterType: 'text', locked: true })
+    list.push({ key: 'sourceName', prop: 'sourceName', label: nameLabel.value, minWidth: 150, filterType: 'text' })
+    list.push({
+      key: 'statusCode',
+      prop: 'statusCode',
+      label: statusLabel.value,
+      width: 110,
+      filterType: 'select',
+      filterOptions: statusOptions()
+    })
+    list.push({ key: 'originDeptName', prop: 'originDeptName', label: '始发网点', minWidth: 160 })
+    list.push({ key: 'destNames', prop: 'destNames', label: '目的网点', minWidth: 200 })
+    list.push({
+      key: 'deptName',
+      prop: 'deptName',
+      label: '归属机构',
+      minWidth: 140,
+      filterType: 'select',
+      filterOptions: []
+    })
   } else {
     list.push({ key: 'sourceNo', prop: 'sourceNo', label: noLabel.value, minWidth: 170, filterType: 'text', locked: true })
     list.push({ key: 'sourceName', prop: 'sourceName', label: nameLabel.value, minWidth: 130, filterType: 'text' })
@@ -259,7 +330,7 @@ function buildSchema(): ColumnDef[] {
       key: 'deptName',
       prop: 'deptName',
       label: '归属机构',
-      minWidth: 130,
+      minWidth: 140,
       filterType: 'select',
       filterOptions: []
     })
@@ -273,10 +344,10 @@ function buildSchema(): ColumnDef[] {
     filterOptions: VERIFY_STATUS_OPTIONS,
     locked: true
   })
-  list.push({ key: 'amount', prop: 'amount', label: '核销金额', width: 110, align: 'right', filterType: 'numberrange' })
-  list.push({ key: 'remaining', prop: 'remaining', label: '未核金额', width: 110, align: 'right', filterType: 'numberrange' })
+  list.push({ key: 'amount', prop: 'amount', label: '核销金额', width: 108, align: 'right', filterType: 'numberrange' })
+  list.push({ key: 'remaining', prop: 'remaining', label: '未核金额', width: 108, align: 'right', filterType: 'numberrange' })
   list.push({ key: 'pending', prop: 'pending', label: '核销中金额', width: 120, align: 'right', filterType: 'numberrange' })
-  list.push({ key: 'verified', prop: 'verified', label: '已核金额', width: 110, align: 'right', filterType: 'numberrange' })
+  list.push({ key: 'verified', prop: 'verified', label: '已核金额', width: 108, align: 'right', filterType: 'numberrange' })
   props.tab.columns.forEach((column) => {
     list.push({
       key: `fee_${column.code}`,
@@ -485,8 +556,23 @@ function summaryMethod({ columns }: { columns: any[]; data: any[] }) {
   })
 }
 
-function openSelected() {
+async function openSelected() {
   if (!canStart.value || !selectedRows.value.length) return
+  const depts = new Set(
+    selectedRows.value.map((row) => (row.deptId === null || row.deptId === undefined ? 'unknown' : row.deptId))
+  )
+  if (depts.size > 1) {
+    const lines = selectedRows.value.map((row) => `${row.sourceNo}（${row.deptName || '未知机构'}）`)
+    await ElMessageBox.alert(
+      `已选 ${selectedRows.value.length} 张单据分属 ${depts.size} 个机构，不能在同一张账单内核销：\n${lines.join('\n')}\n\n请按机构分别发起核销，或取消本次已选后重新勾选同一机构的单据。`,
+      '跨机构不可混选',
+      {
+        confirmButtonText: '我知道了',
+        customClass: 'vf-org-conflict-box'
+      }
+    )
+    return
+  }
   emit('start', [...selectedRows.value])
 }
 
@@ -547,4 +633,13 @@ onMounted(async () => {
   await loadPage()
 })
 </script>
+
+<style scoped>
+.vf-ellipsis-cell {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>
 

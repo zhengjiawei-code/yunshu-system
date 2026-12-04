@@ -301,7 +301,9 @@
             w.customer_name AS source_name,
             w.sender_name   AS sender_name,
             w.status        AS status_code,
+            w.dept_id       AS dept_id,
             w.dept_name     AS dept_name,
+            w.dest_hub_name AS dest_hub_name,
             w.create_time   AS create_time,
             <include refid="wbFeePlain"/>
             <include refid="wbAmountExpr"/> AS amount,
@@ -483,7 +485,11 @@
             t.trip_name     AS source_name,
             NULL            AS sender_name,
             t.trip_status   AS status_code,
+            t.dept_id       AS dept_id,
             sd.dept_name    AS dept_name,
+            t.origin_dept_name AS origin_dept_name,
+            (SELECT GROUP_CONCAT(dd.dest_dept_name ORDER BY dd.seq SEPARATOR '、')
+             FROM biz_trip_dest dd WHERE dd.trip_id = t.id AND dd.deleted = 0) AS dest_names,
             t.depart_time   AS create_time,
             <include refid="tripFeeCols"/>
             <include refid="tripAmountExpr"/> AS amount,
@@ -653,7 +659,7 @@
             1 AS _c
         FROM biz_trip_dest d
         JOIN biz_trip t ON t.id = d.trip_id AND t.deleted = 0
-        LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
+        LEFT JOIN sys_dept sd ON sd.id = d.dept_id AND sd.deleted = 0
         <include refid="destFeeJoin"/>
         WHERE d.deleted = 0
         <include refid="destSourceFilters"/>
@@ -671,6 +677,7 @@
             d.dest_dept_name AS source_name,
             NULL            AS sender_name,
             d.sub_status    AS status_code,
+            d.dept_id       AS dept_id,
             sd.dept_name    AS dept_name,
             d.arrive_time   AS create_time,
             <include refid="destFeeCols"/>
@@ -685,7 +692,7 @@
             1
         FROM biz_trip_dest d
         JOIN biz_trip t ON t.id = d.trip_id AND t.deleted = 0
-        LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
+        LEFT JOIN sys_dept sd ON sd.id = d.dept_id AND sd.deleted = 0
         <include refid="destFeeJoin"/>
         WHERE d.deleted = 0
         <if test="q.ids != null and q.ids.size() > 0">
@@ -705,7 +712,7 @@
         SELECT COUNT(*)
         FROM biz_trip_dest d
         JOIN biz_trip t ON t.id = d.trip_id AND t.deleted = 0
-        LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
+        LEFT JOIN sys_dept sd ON sd.id = d.dept_id AND sd.deleted = 0
         <include refid="destFeeJoin"/>
         WHERE d.deleted = 0
         <include refid="destSourceFilters"/>
@@ -717,7 +724,7 @@
         SELECT IFNULL(SUM(<include refid="destAmountExpr"/>),0) AS amount
         FROM biz_trip_dest d
         JOIN biz_trip t ON t.id = d.trip_id AND t.deleted = 0
-        LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
+        LEFT JOIN sys_dept sd ON sd.id = d.dept_id AND sd.deleted = 0
         <include refid="destFeeJoin"/>
         WHERE d.deleted = 0
         <include refid="destSourceFilters"/>
@@ -732,7 +739,7 @@
             IFNULL(SUM(<include refid="destRemainingExpr"/>),0) AS remaining
         FROM biz_trip_dest d
         JOIN biz_trip t ON t.id = d.trip_id AND t.deleted = 0
-        LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
+        LEFT JOIN sys_dept sd ON sd.id = d.dept_id AND sd.deleted = 0
         <include refid="destFeeJoin"/>
         WHERE d.deleted = 0
         <include refid="destSourceFilters"/>

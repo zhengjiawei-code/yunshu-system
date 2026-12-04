@@ -390,7 +390,11 @@ public class VerificationQueryService {
         vo.setSourceName(str(row.get("source_name")));
         vo.setSenderName(str(row.get("sender_name")));
         vo.setStatusCode(intValue(row.get("status_code")));
+        vo.setDeptId(longValue(row.get("dept_id")));
         vo.setDeptName(str(row.get("dept_name")));
+        vo.setDestHubName(str(row.get("dest_hub_name")));
+        vo.setOriginDeptName(str(row.get("origin_dept_name")));
+        vo.setDestNames(str(row.get("dest_names")));
         vo.setCreateTime(dateTime(row.get("create_time")));
 
         List<VerificationRowVO.FeeAmountVO> fees = new ArrayList<>();

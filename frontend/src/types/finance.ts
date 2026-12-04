@@ -23,7 +23,15 @@ export interface VerificationRow {
   /** 发货人：仅运单来源返回 */
   senderName?: string | null
   statusCode?: number | null
+  /** 来源单据归属机构：与账单机构一致，用于跨机构勾选锁定 */
+  deptId?: number | null
   deptName?: string | null
+  /** 运达网点：仅运单来源返回 */
+  destHubName?: string | null
+  /** 始发网点：仅车次来源返回 */
+  originDeptName?: string | null
+  /** 目的网点：仅车次来源返回，多个子车次以「、」拼接 */
+  destNames?: string | null
   createTime?: string | null
   fees: FeeAmount[]
   amount: number

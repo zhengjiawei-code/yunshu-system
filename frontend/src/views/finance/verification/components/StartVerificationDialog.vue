@@ -12,7 +12,7 @@
           <div>
             <h3 id="vf-start-title">发起核销</h3>
             <p>
-              {{ tab.label }} · 共 {{ rows.length }} 张单据 · 已选
+              {{ tab.label }} · 共 {{ rowCount }} 张单据 · 已选
               <span class="vf-strong">{{ checkedCount }}</span> 条费用明细 · 账单类型：{{
                 BILL_TYPE_TEXT[tab.billType] || '—'
               }}
@@ -25,6 +25,12 @@
           <div class="vf-section-head">
             <h4>基本信息</h4>
             <span>带 <em>*</em> 为必填项</span>
+          </div>
+
+          <div v-if="orgConflict" class="vf-notice danger vf-mb16">
+            <span>
+              当前已选单据分属多个机构（{{ orgNames }}），无法在同一张账单内核销。请关闭后按机构分别发起，或只保留同一机构的单据。
+            </span>
           </div>
 
           <div class="vf-form-grid">
@@ -67,14 +73,17 @@
                 v-model="form.payChannelId"
                 class="vf-select"
                 :disabled="!channels.length"
-                @change="clearFieldError('payChannel')"
+                @change="onChannelChange"
               >
                 <option :value="null">请选择收支方式</option>
                 <option v-for="channel in channels" :key="channel.id" :value="channel.id">
-                  {{ channelLabel(channel) }}
+                  {{ channelOptionLabel(channel) }}
                 </option>
               </select>
-              <span v-if="fieldErrors.payChannel" class="vf-form-error">{{ fieldErrors.payChannel }}</span>
+              <span v-if="fieldErrors.payChannel" class="vf-form-error vf-form-error--icon">
+                <el-icon class="vf-error-icon"><WarningFilled /></el-icon>
+                <span>{{ fieldErrors.payChannel }}</span>
+              </span>
             </div>
           </div>
 
@@ -83,6 +92,7 @@
             <template v-if="selectedChannel">
               <strong>{{ selectedChannel.channelName }}</strong>
               <span>· {{ PAY_CHANNEL_TYPE_TEXT[selectedChannel.channelType] || '—' }}</span>
+              <span v-if="selectedChannelDeptName">· 机构 {{ selectedChannelDeptName }}</span>
               <span v-if="selectedChannel.accountName">· 户名 {{ selectedChannel.accountName }}</span>
               <span v-if="selectedChannel.bankName">· {{ selectedChannel.bankName }}</span>
               <span v-if="selectedChannel.accountNo">· {{ selectedChannel.accountNo }}</span>
@@ -189,8 +199,8 @@
               </table>
             </div>
 
-            <div v-if="rows.length > 1" class="vf-batch-note">
-              <strong>批量核销：</strong>一张账单承载 {{ rows.length }} 张单据、{{ checkedCount }} 条明细；
+            <div v-if="rowCount > 1" class="vf-batch-note">
+              <strong>批量核销：</strong>一张账单承载 {{ rowCount }} 张单据、{{ checkedCount }} 条明细；
               同一账单只能使用一个收支方式，跨机构不可混选；未勾选费用项不生成账单明细、不占用费用余额。
             </div>
 
@@ -211,7 +221,7 @@
             <button
               type="button"
               class="vf-btn vf-btn-primary"
-              :disabled="submitting || total < 0 || hasBlockingError"
+              :disabled="submitting || total < 0 || hasBlockingError || orgConflict"
               @click="submit"
             >
               {{ submitting ? '提交中…' : '确认发起核销' }}
@@ -226,7 +236,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { WarningFilled } from '@element-plus/icons-vue'
 import { getPayChannelOptions, startVerification } from '@/api/finance'
+import { getDeptOptions } from '@/api/system/dept'
 import type { PayChannel, StartVerificationItem, VerificationRow } from '@/types/finance'
 import {
   BILL_TYPE_TEXT,
@@ -304,6 +316,43 @@ const selectedChannel = computed(
   () => channels.value.find((channel) => channel.id === form.payChannelId) || null
 )
 
+/** 机构 id → 名称：收支方式只返回 deptId，名称用机构树补全 */
+const deptNames = ref<Record<number, string>>({})
+const billDeptId = computed(() => {
+  const row = props.rows.find((item) => item.deptId !== null && item.deptId !== undefined)
+  return row?.deptId ?? null
+})
+const billDeptName = computed(() => {
+  const row = props.rows.find((item) => item.deptId !== null && item.deptId !== undefined)
+  if (row?.deptName) return row.deptName
+  return billDeptId.value !== null ? deptNames.value[billDeptId.value] || '未知机构' : '未知机构'
+})
+const selectedChannelDeptName = computed(() => {
+  const deptId = selectedChannel.value?.deptId
+  if (deptId === null || deptId === undefined) return ''
+  return deptNames.value[deptId] || (deptId === billDeptId.value ? billDeptName.value : `机构 #${deptId}`)
+})
+/** 抽屉内单据跨机构：防御性校验，正常入口已在列表侧拦截 */
+const orgConflict = computed(() => {
+  const ids = new Set(
+    props.rows
+      .map((item) => item.deptId)
+      .filter((id): id is number => id !== null && id !== undefined)
+  )
+  return ids.size > 1
+})
+const orgNames = computed(() => {
+  const names = new Set<string>()
+  props.rows.forEach((row) => {
+    if (row.deptName) names.add(row.deptName)
+    else if (row.deptId !== null && row.deptId !== undefined) names.add(deptNames.value[row.deptId] || `机构 #${row.deptId}`)
+  })
+  return [...names].join('、') || '未知机构'
+})
+
+/** 抽屉头单据数与明细分组保持一致，避免与列表“已选 N 单”串数 */
+const rowCount = computed(() => groups.value.length)
+
 const checkedCount = computed(() =>
   groups.value.reduce(
     (sum, group) => sum + group.cells.filter((cell) => cell.exists && cell.checked).length,
@@ -351,11 +400,90 @@ function channelLabel(channel: PayChannel) {
   return type ? `${channel.channelName}（${type}）` : channel.channelName
 }
 
+/** 下拉文案带归属机构，避免选到其他机构的收支方式才发现冲突 */
+function channelOptionLabel(channel: PayChannel) {
+  const base = channelLabel(channel)
+  const dept = deptNames.value[channel.deptId]
+  return dept ? `${base} · ${dept}` : base
+}
+
+async function loadDeptNames() {
+  try {
+    const tree = await getDeptOptions()
+    const map: Record<number, string> = {}
+    const walk = (nodes: Array<{ id?: number; deptName?: string; children?: unknown[] }>) => {
+      nodes.forEach((node) => {
+        if (node.id !== undefined && node.deptName) map[node.id] = node.deptName
+        if (Array.isArray(node.children)) {
+          walk(node.children as Array<{ id?: number; deptName?: string; children?: unknown[] }>)
+        }
+      })
+    }
+    walk(tree as unknown as Array<{ id?: number; deptName?: string; children?: unknown[] }>)
+    deptNames.value = map
+  } catch {
+    // 机构名称获取失败不阻断抽屉，回退显示单据自带机构名
+  }
+}
+
+function channelConflictMessage(): string {
+  const channel = selectedChannel.value
+  if (!channel) return ''
+  const channelDept = selectedChannelDeptName.value || '未知机构'
+  return `所选收支方式「${channel.channelName}」归属「${channelDept}」，本次核销单据归属「${billDeptName.value}」，两者不是同一机构，不能跨机构结算。请更换收支方式，或只勾选「${billDeptName.value}」的单据；也可取消本次核销。`
+}
+
+/** 收支方式机构校验：只在用户选择后与提交时触发；打开抽屉不校验 */
+function validateChannelDept(scroll = false): boolean {
+  const channel = selectedChannel.value
+  if (!channel || channel.deptId === null || channel.deptId === undefined || billDeptId.value === null) {
+    fieldErrors.payChannel = ''
+    return true
+  }
+  if (channel.deptId !== billDeptId.value) {
+    fieldErrors.payChannel = channelConflictMessage()
+    if (scroll) scrollToField(channelRef.value)
+    return false
+  }
+  fieldErrors.payChannel = ''
+  return true
+}
+
+function onChannelChange() {
+  error.value = ''
+  validateChannelDept(true)
+}
+
+function scrollToField(target?: HTMLElement | null) {
+  const field = target?.closest('.vf-form-field') as HTMLElement | null
+  field?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+}
+
+/**
+ * Element Plus 2.14 的 ElMessage 属性 zIndex 未生效（内部固定用全局递增层级），
+ * 这里在渲染后把消息层级提到抽屉（3000）之上，保证提交类错误可见。
+ */
+function showErrorToast(message: string) {
+  ElMessage({ type: 'error', message, duration: 5000, showClose: true })
+  window.setTimeout(() => {
+    document.querySelectorAll<HTMLElement>('.el-message').forEach((el) => {
+      el.style.zIndex = '4100'
+    })
+  }, 0)
+}
+
 function buildGroups() {
   // 已核销中/已核过的单据不默认勾选，避免重复核销
   const touched = (row: VerificationRow) =>
     Number(row.verified) !== 0 || Number(row.pending) !== 0
-  groups.value = props.rows.map((row) => {
+  const seen = new Set<string>()
+  const uniqueRows = props.rows.filter((row) => {
+    const key = rowKey(row)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  groups.value = uniqueRows.map((row) => {
     const cells: FeeCell[] = props.tab.columns.map((column) => {
       const fee = row.fees.find((item) => item.code === column.code)
       const feeAmount = fee ? Number(fee.amount) || 0 : 0
@@ -409,6 +537,7 @@ function init() {
   fieldErrors.payChannel = ''
   error.value = ''
   loadChannels()
+  loadDeptNames()
   nextTick(() => {
     counterpartyRef.value?.focus()
   })
@@ -547,6 +676,10 @@ function buildItems(): StartVerificationItem[] {
 
 async function submit() {
   error.value = ''
+  if (orgConflict.value) {
+    error.value = `已选单据分属多个机构（${orgNames.value}），请按机构分别发起核销。`
+    return
+  }
   if (!checkedCount.value) {
     error.value = '请至少勾选一个费用项并填写核销金额；全部不勾选无法生成账单。'
     return
@@ -574,10 +707,11 @@ async function submit() {
   }
 
   fieldErrors.payChannel = total.value > 0 && !form.payChannelId ? '净额大于 0 时必须选择收支方式' : ''
+  if (!fieldErrors.payChannel) validateChannelDept(false)
   fieldErrors.counterparty = form.counterpartyName.trim() ? '' : `请填写${roleLabel.value}名称`
   fieldErrors.summary = form.summary.trim() ? '' : '请填写摘要'
   if (fieldErrors.payChannel || fieldErrors.counterparty || fieldErrors.summary) {
-    error.value = fieldErrors.payChannel || fieldErrors.counterparty || fieldErrors.summary
+    if (fieldErrors.payChannel) scrollToField(channelRef.value)
     focusFirstInvalid()
     return
   }
@@ -597,11 +731,26 @@ async function submit() {
       },
       idemKey.value
     )
-    ElMessage.success('核销已发起，账单进入待审核')
     emit('update:modelValue', false)
     emit('done')
+    ElMessage.success('核销已发起，账单进入待审核')
   } catch (err) {
-    error.value = err instanceof Error && err.message ? err.message : '发起核销失败，请稍后重试。'
+    const raw = err instanceof Error
+      ? err.message
+      : typeof (err as { message?: unknown })?.message === 'string'
+        ? String((err as { message: string }).message)
+        : ''
+    const message = raw.includes('不属于同一机构')
+      ? channelConflictMessage() || raw
+      : raw || '发起核销失败，请稍后重试。'
+    error.value = message
+    if (raw.includes('不属于同一机构')) {
+      fieldErrors.payChannel = message
+      scrollToField(channelRef.value)
+    }
+    // 请求层已用默认层级弹过同一条错误（会被抽屉遮住），这里关掉后按抽屉之上的层级重弹一次
+    if ((err as { __toasted?: boolean })?.__toasted) ElMessage.closeAll()
+    showErrorToast(message)
   } finally {
     submitting.value = false
   }
