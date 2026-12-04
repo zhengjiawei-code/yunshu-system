@@ -279,17 +279,26 @@
               <div class="card-head">
                 <div class="card-title">
                   <span class="title-mark"></span><h4>合同附件</h4>
-                  <span class="count-badge">{{ form.contracts?.length || 0 }}</span>
+                  <span class="count-badge">{{ isEdit ? form.contracts?.length || 0 : pendingContracts.length }}</span>
                 </div>
                 <el-upload
                   v-if="isEdit"
+                  accept=".jpg,.jpeg,.png,.pdf"
                   :show-file-list="false"
                   :before-upload="beforeContractUpload"
                   :http-request="handleContractUpload"
                 >
                   <el-button size="small">上传合同</el-button>
                 </el-upload>
-                <span v-else class="form-hint">保存客户后可上传合同</span>
+                <el-upload
+                  v-else
+                  accept=".jpg,.jpeg,.png,.pdf"
+                  :auto-upload="false"
+                  :show-file-list="false"
+                  :on-change="handlePendingContractChange"
+                >
+                  <el-button size="small">上传合同</el-button>
+                </el-upload>
               </div>
               <div class="card-body">
                 <el-table v-if="isEdit" :data="form.contracts" border size="small" empty-text="暂无合同">
@@ -305,7 +314,19 @@
                     </template>
                   </el-table-column>
                 </el-table>
-                <div v-else class="empty-block">保存客户后可上传合同附件</div>
+                <el-table v-else :data="pendingContracts" border size="small" empty-text="暂未选择合同，保存时将一并上传">
+                  <el-table-column label="文件名" min-width="240">
+                    <template #default="{ row }">{{ row.name }}</template>
+                  </el-table-column>
+                  <el-table-column label="大小" width="100">
+                    <template #default="{ row }">{{ fileSizeText(row.size) }}</template>
+                  </el-table-column>
+                  <el-table-column label="操作" width="100" align="center">
+                    <template #default="{ $index }">
+                      <el-button link type="danger" @click="pendingContracts.splice($index, 1)">移除</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
               </div>
             </div>
           </section>
@@ -384,7 +405,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules, type UploadRequestOptions } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules, type UploadFile, type UploadRequestOptions } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import {
@@ -458,6 +479,7 @@ const formRef = ref<FormInstance>()
 const scrollRef = ref<HTMLElement>()
 const defaultSenderIndex = ref(0)
 const activeSection = ref('basic')
+const pendingContracts = ref<File[]>([])
 
 type SalespersonBindingRow = CustomerSalespersonBinding & { routeKey: string }
 
@@ -539,6 +561,7 @@ function flatten(nodes: ManageScopeNode[], prefix = ''): { id: number; label: st
 
 function resetForm() {
   Object.assign(form, emptyForm())
+  pendingContracts.value = []
   credit.value = undefined
   defaultSenderIndex.value = 0
   activeSection.value = 'basic'
@@ -723,7 +746,22 @@ async function submit() {
       await updateCustomer(customerId.value, payload)
       ElMessage.success('保存成功')
     } else {
-      await createCustomer(payload)
+      const newId = await createCustomer(payload)
+      if (pendingContracts.value.length) {
+        let failed = 0
+        for (const file of pendingContracts.value) {
+          try {
+            await uploadCustomerContract(newId, file)
+          } catch {
+            failed += 1
+          }
+        }
+        if (failed) {
+          ElMessage.warning(`客户已保存，${failed} 个合同上传失败，请在编辑页重新上传`)
+          router.replace({ name: 'CustomerArchiveEdit', params: { id: String(newId) } })
+          return
+        }
+      }
       ElMessage.success('新增成功')
     }
     goBack()
@@ -773,6 +811,12 @@ function beforeContractUpload(file: File) {
     return false
   }
   return true
+}
+
+function handlePendingContractChange(file: UploadFile) {
+  if (!file.raw) return
+  if (!beforeContractUpload(file.raw)) return
+  pendingContracts.value.push(file.raw)
 }
 
 async function handleContractUpload(options: UploadRequestOptions) {
