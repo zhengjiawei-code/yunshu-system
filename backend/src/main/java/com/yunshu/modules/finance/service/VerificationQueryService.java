@@ -4,6 +4,7 @@ import com.yunshu.common.exception.BizException;
 import com.yunshu.modules.finance.constant.FinanceEnums;
 import com.yunshu.modules.finance.constant.FinanceEnums.VerifyTab;
 import com.yunshu.modules.finance.dto.VerificationListQuery;
+import com.yunshu.modules.finance.dto.VerificationSqlQuery;
 import com.yunshu.modules.finance.mapper.VerificationQueryMapper;
 import com.yunshu.modules.finance.vo.VerificationPageVO;
 import com.yunshu.modules.finance.vo.VerificationRowVO;
@@ -19,25 +20,20 @@ import java.sql.Timestamp;
 import java.text.Collator;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * 核销首页查询：按 Tab 取聚合行，在服务端完成列筛选、排序、合计与分页。
- * 三态金额由接口派生（已核=已审核且已结算；核销中=待审核或已审核未结算；未核=费用−已核−核销中，下限 0）。
+ * 核销首页查询：筛选、排序、分页与三态金额聚合全部下推到 SQL。
+ * 列表采用两段式：先按条件取当页来源单据 ID，再按 ID 聚合费用/明细，避免整表聚合后回传。
+ * 三态金额口径（已核=已审核且已结算；核销中=待审核或已审核未结算；未核=费用−已核−核销中，下限 0）。
  */
 @Service
 @RequiredArgsConstructor
 public class VerificationQueryService {
-
-    private static final int MAX_ROWS = 20000;
-
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     /** 运单核销信息：展示顺序即费用项顺序 */
     private static final List<String> WAYBILL_FEE_CODES = List.of(
@@ -47,6 +43,8 @@ public class VerificationQueryService {
     /** 运单核销信息：走 biz_waybill_fee 事实行的费用编码 */
     private static final List<String> WAYBILL_FACT_CODES = List.of(
             "FEE0024", "FEE0025", "FEE0023", "FEE0027", "FEE0022", "FEE0026", "FEE0029");
+
+    private static final int EXPORT_BATCH = 20000;
 
     private final VerificationQueryMapper queryMapper;
 
@@ -69,58 +67,387 @@ public class VerificationQueryService {
     }
 
     public VerificationPageVO page(VerificationListQuery query) {
-        List<VerificationRowVO> sorted = loadFiltered(query);
-
+        VerifyTab tab = VerifyTab.of(query.getTab());
         int pageSize = query.getPageSize() < 1 ? 20 : Math.min(query.getPageSize(), 100);
         int pageNum = Math.max(query.getPage(), 1);
-        int from = Math.min((pageNum - 1) * pageSize, sorted.size());
-        int to = Math.min(from + pageSize, sorted.size());
+
+        VerificationSqlQuery q = buildSqlQuery(tab, query, pageNum, pageSize);
+        List<Long> ids = selectPageIds(tab, q);
+        List<VerificationRowVO> records = ids.isEmpty()
+                ? new ArrayList<>()
+                : loadRowsByIds(tab, q, ids);
+
+        long total;
+        BigDecimal amount;
+        BigDecimal verified;
+        BigDecimal pending;
+        BigDecimal remaining;
+        if (needFallbackSummary(q)) {
+            VerificationSqlQuery nq = copy(q);
+            nq.setIds(null);
+            nq.setNumbersOnly(true);
+            nq.setNeedItems(true);
+            nq.setNeedGroup(true);
+            nq.setOffset(0);
+            nq.setLimit(0);
+            nq.setOrderBy("NULL");
+            List<Map<String, Object>> numbers = selectRows(tab, nq);
+            total = numbers.size();
+            amount = BigDecimal.ZERO;
+            verified = BigDecimal.ZERO;
+            pending = BigDecimal.ZERO;
+            remaining = BigDecimal.ZERO;
+            for (Map<String, Object> row : numbers) {
+                amount = amount.add(decimal(row.get("amount")));
+                verified = verified.add(decimal(row.get("verified")));
+                pending = pending.add(decimal(row.get("pending")));
+                remaining = remaining.add(decimal(row.get("remaining")));
+            }
+        } else if (q.isFactAmount() && "waybill".equals(tab.getEntity())) {
+            Map<String, Object> facts = queryMapper.summaryWaybillFacts(q);
+            Long factTotal = facts == null ? null : longValue(facts.get("total"));
+            total = factTotal == null ? 0L : factTotal;
+            amount = decimal(facts == null ? null : facts.get("amount"));
+            Map<String, Object> items = summaryItems(tab, q);
+            verified = decimal(items.get("verified"));
+            pending = decimal(items.get("pending"));
+            remaining = totalRemaining(amount, verified, pending);
+        } else {
+            total = countRows(tab, q);
+            amount = summaryAmount(tab, q);
+            Map<String, Object> items = summaryItems(tab, q);
+            verified = decimal(items.get("verified"));
+            pending = decimal(items.get("pending"));
+            remaining = totalRemaining(amount, verified, pending);
+        }
 
         VerificationPageVO vo = new VerificationPageVO();
-        vo.setRecords(sorted.subList(from, to));
-        vo.setTotal(sorted.size());
+        vo.setRecords(records);
+        vo.setTotal(total);
         vo.setPage(pageNum);
         vo.setPageSize(pageSize);
-
         Map<String, BigDecimal> summary = new LinkedHashMap<>();
-        summary.put("amount", BigDecimal.ZERO);
-        summary.put("verified", BigDecimal.ZERO);
-        summary.put("pending", BigDecimal.ZERO);
-        summary.put("remaining", BigDecimal.ZERO);
-        for (VerificationRowVO row : sorted) {
-            summary.merge("amount", row.getAmount(), BigDecimal::add);
-            summary.merge("verified", row.getVerified(), BigDecimal::add);
-            summary.merge("pending", row.getPending(), BigDecimal::add);
-            summary.merge("remaining", row.getRemaining(), BigDecimal::add);
-        }
+        summary.put("amount", amount);
+        summary.put("verified", verified);
+        summary.put("pending", pending);
+        summary.put("remaining", remaining);
         vo.setSummary(summary);
         return vo;
     }
 
-    /** 导出用：返回当前筛选与排序下的全量行 */
+    /** 导出用：按批分页取数，避免一次性把全量行读入内存 */
     public List<VerificationRowVO> listAll(VerificationListQuery query) {
-        return loadFiltered(query);
+        VerifyTab tab = VerifyTab.of(query.getTab());
+        VerificationSqlQuery q = buildSqlQuery(tab, query, 1, EXPORT_BATCH);
+        q.setIds(null);
+        q.setNeedItems(true);
+        q.setNeedGroup(q.isFactAmount() || q.isNeedItems());
+        List<VerificationRowVO> all = new ArrayList<>();
+        int offset = 0;
+        while (true) {
+            q.setOffset(offset);
+            q.setLimit(EXPORT_BATCH);
+            List<Map<String, Object>> rows = selectRows(tab, q);
+            for (Map<String, Object> row : rows) {
+                all.add(toRow(row, tab));
+            }
+            if (rows.size() < EXPORT_BATCH) {
+                break;
+            }
+            offset += EXPORT_BATCH;
+        }
+        return all;
     }
 
-    private List<VerificationRowVO> loadFiltered(VerificationListQuery query) {
-        VerifyTab tab = VerifyTab.of(query.getTab());
+    private List<Long> selectPageIds(VerifyTab tab, VerificationSqlQuery q) {
         List<Map<String, Object>> rows = switch (tab.getEntity()) {
-            case "trip" -> queryMapper.selectTripRows(tab.getCodes(), MAX_ROWS + 1);
-            case "dest" -> queryMapper.selectDestRows(tab.getCodes(), MAX_ROWS + 1);
-            default -> queryMapper.selectWaybillRows(tab.name(), tab.getCodes(), MAX_ROWS + 1);
+            case "trip" -> queryMapper.selectTripPageIds(q);
+            case "dest" -> queryMapper.selectDestPageIds(q);
+            default -> queryMapper.selectWaybillPageIds(q);
         };
-        if (rows.size() > MAX_ROWS) {
-            throw new BizException(400, "当前筛选结果超过 " + MAX_ROWS + " 条，请缩小筛选范围后重试");
-        }
-        List<VerificationRowVO> all = new ArrayList<>(rows.size());
+        List<Long> ids = new ArrayList<>(rows.size());
         for (Map<String, Object> row : rows) {
-            all.add(toRow(row, tab));
+            Long id = longValue(row.get("id"));
+            if (id != null) {
+                ids.add(id);
+            }
         }
-        List<VerificationRowVO> filtered = all.stream()
-                .filter(row -> match(row, query.getFilters()))
-                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-        filtered.sort(comparator(query.getSortBy(), query.getSortOrder()));
-        return filtered;
+        return ids;
+    }
+
+    private List<VerificationRowVO> loadRowsByIds(VerifyTab tab, VerificationSqlQuery base, List<Long> ids) {
+        VerificationSqlQuery q = copy(base);
+        q.setIds(ids);
+        q.setNumbersOnly(false);
+        q.setNeedItems(true);
+        q.setNeedGroup(true);
+        q.setOffset(0);
+        q.setLimit(0);
+        Map<Long, VerificationRowVO> byId = new LinkedHashMap<>();
+        for (Map<String, Object> row : selectRows(tab, q)) {
+            VerificationRowVO vo = toRow(row, tab);
+            if (vo.getId() != null) {
+                byId.put(vo.getId(), vo);
+            }
+        }
+        List<VerificationRowVO> rows = new ArrayList<>(ids.size());
+        for (Long id : ids) {
+            VerificationRowVO vo = byId.get(id);
+            if (vo != null) {
+                rows.add(vo);
+            }
+        }
+        return rows;
+    }
+
+    private List<Map<String, Object>> selectRows(VerifyTab tab, VerificationSqlQuery q) {
+        return switch (tab.getEntity()) {
+            case "trip" -> queryMapper.selectTripRows(q);
+            case "dest" -> queryMapper.selectDestRows(q);
+            default -> queryMapper.selectWaybillRows(q);
+        };
+    }
+
+    private long countRows(VerifyTab tab, VerificationSqlQuery q) {
+        return switch (tab.getEntity()) {
+            case "trip" -> queryMapper.countTrips(q);
+            case "dest" -> queryMapper.countDests(q);
+            default -> queryMapper.countWaybills(q);
+        };
+    }
+
+    private BigDecimal summaryAmount(VerifyTab tab, VerificationSqlQuery q) {
+        Map<String, Object> row = switch (tab.getEntity()) {
+            case "trip" -> queryMapper.summaryTripAmount(q);
+            case "dest" -> queryMapper.summaryDestAmount(q);
+            default -> queryMapper.summaryWaybillAmount(q);
+        };
+        return decimal(row == null ? null : row.get("amount"));
+    }
+
+    /** 汇总可核余额：核销写入已保证逐行“已核+核销中 ≤ 应核”，总额差钳零与逐行钳零等价 */
+    private BigDecimal totalRemaining(BigDecimal amount, BigDecimal verified, BigDecimal pending) {
+        BigDecimal remaining = amount.subtract(verified).subtract(pending);
+        return remaining.signum() < 0 ? BigDecimal.ZERO : remaining;
+    }
+
+    private Map<String, Object> summaryItems(VerifyTab tab, VerificationSqlQuery q) {
+        Map<String, Object> row = switch (tab.getEntity()) {
+            case "trip" -> queryMapper.summaryTripItems(q);
+            case "dest" -> queryMapper.summaryDestItems(q);
+            default -> queryMapper.summaryWaybillItems(q);
+        };
+        return row == null ? Map.of() : row;
+    }
+
+    private boolean needFallbackSummary(VerificationSqlQuery q) {
+        boolean itemFilter = (q.getVerifyStatuses() != null && !q.getVerifyStatuses().isEmpty())
+                || q.hasItemRange();
+        // 金额/费用区间在分页 SQL 已下推；但汇总明细口径无法直接复用该条件，需走兜底汇总
+        boolean valueFilter = q.hasAmountRange() || q.hasFeeRange();
+        return itemFilter || valueFilter;
+    }
+
+    private String idColumn(VerifyTab tab) {
+        return switch (tab.getEntity()) {
+            case "trip" -> "t.id";
+            case "dest" -> "d.id";
+            default -> "w.id";
+        };
+    }
+
+    private VerificationSqlQuery buildSqlQuery(VerifyTab tab, VerificationListQuery query, int pageNum, int pageSize) {
+        VerificationSqlQuery q = new VerificationSqlQuery();
+        q.setTab(tab.name());
+        q.setEntity(tab.getEntity());
+        q.setCodes(tab.getCodes());
+        boolean factAmount = !"waybill".equals(tab.getEntity())
+                || tab == VerifyTab.TRANSFER || tab == VerifyTab.DISPATCH;
+        q.setFactAmount(factAmount);
+        parseFilters(q, query.getFilters());
+
+        boolean itemSort = isItemSort(query.getSortBy());
+        boolean itemFilter = (q.getVerifyStatuses() != null && !q.getVerifyStatuses().isEmpty())
+                || q.hasItemRange();
+        q.setNeedItems(itemSort || itemFilter);
+        q.setNeedGroup(factAmount || q.isNeedItems());
+        q.setExistenceOnly(factAmount && "waybill".equals(tab.getEntity())
+                && !q.isNeedItems() && !q.hasAmountRange() && !q.hasFeeRange()
+                && !"amount".equals(query.getSortBy()) && !isFeeSort(query.getSortBy()));
+        q.setOrderBy(buildOrderBy(tab, query.getSortBy(), query.getSortOrder()));
+        q.setOffset((pageNum - 1) * pageSize);
+        q.setLimit(pageSize);
+        return q;
+    }
+
+    private boolean isItemSort(String sortBy) {
+        return "verifyStatus".equals(sortBy) || "verified".equals(sortBy)
+                || "pending".equals(sortBy) || "remaining".equals(sortBy);
+    }
+
+    private boolean isFeeSort(String sortBy) {
+        return sortBy != null && sortBy.startsWith("fee_");
+    }
+
+    private String buildOrderBy(VerifyTab tab, String sortBy, String sortOrder) {
+        boolean desc = "desc".equalsIgnoreCase(sortOrder);
+        String dir = desc ? "DESC" : "ASC";
+        String entity = tab.getEntity();
+        String idCol = "trip".equals(entity) ? "t.id" : "dest".equals(entity) ? "d.id" : "w.id";
+        String timeCol = "trip".equals(entity) ? "t.depart_time"
+                : "dest".equals(entity) ? "d.arrive_time" : "w.create_time";
+        if (!StringUtils.hasText(sortBy)) {
+            return timeCol + " " + dir + ", " + idCol + " " + dir;
+        }
+        String column = switch (sortBy) {
+            case "sourceNo" -> "trip".equals(entity) ? "t.trip_no"
+                    : "dest".equals(entity) ? "d.sub_trip_no" : "w.waybill_no";
+            case "sourceName" -> "trip".equals(entity) ? "t.trip_name"
+                    : "dest".equals(entity) ? "d.dest_dept_name" : "w.customer_name";
+            case "statusCode" -> "trip".equals(entity) ? "t.trip_status"
+                    : "dest".equals(entity) ? "d.sub_status" : "w.status";
+            case "deptName" -> "waybill".equals(entity) ? "w.dept_name" : "MAX(sd.dept_name)";
+            case "createTime" -> timeCol;
+            case "verifyStatus", "amount", "verified", "pending", "remaining" -> sortBy;
+            default -> null;
+        };
+        if (column == null) {
+            if (sortBy.startsWith("fee_")) {
+                String code = sortBy.substring(4);
+                int index = tab.getCodes().indexOf(code);
+                if (index >= 0) {
+                    column = "fee_" + index;
+                }
+            }
+        }
+        if (column == null) {
+            return timeCol + " " + dir + ", " + idCol + " " + dir;
+        }
+        return column + " " + dir + ", " + idCol + " " + dir;
+    }
+
+    private void parseFilters(VerificationSqlQuery q, Map<String, String> filters) {
+        if (filters == null || filters.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<String, String> entry : filters.entrySet()) {
+            String key = entry.getKey();
+            String value = entry.getValue();
+            if (!StringUtils.hasText(value)) {
+                continue;
+            }
+            switch (key) {
+                case "sourceNo" -> q.setSourceNo(value.trim().toLowerCase(Locale.ROOT));
+                case "sourceName" -> q.setSourceName(value.trim().toLowerCase(Locale.ROOT));
+                case "statusCode" -> q.setStatusCodes(parseInts(value));
+                case "deptName" -> q.setDeptNames(parseStrings(value));
+                case "verifyStatus" -> q.setVerifyStatuses(parseInts(value));
+                case "createTime" -> parseDates(q, value);
+                case "amount" -> applyRange(value, q::setAmountMin, q::setAmountMax);
+                case "verified" -> applyRange(value, q::setVerifiedMin, q::setVerifiedMax);
+                case "pending" -> applyRange(value, q::setPendingMin, q::setPendingMax);
+                case "remaining" -> applyRange(value, q::setRemainingMin, q::setRemainingMax);
+                default -> {
+                    if (key.startsWith("fee_") && key.length() > 4) {
+                        String code = key.substring(4);
+                        parseFeeRange(q, code, value);
+                    }
+                }
+            }
+        }
+    }
+
+    private void parseFeeRange(VerificationSqlQuery q, String code, String value) {
+        BigDecimal[] holder = new BigDecimal[2];
+        applyRange(value, min -> holder[0] = min, max -> holder[1] = max);
+        if (holder[0] != null) {
+            q.getFeeMin().put(code, holder[0]);
+        }
+        if (holder[1] != null) {
+            q.getFeeMax().put(code, holder[1]);
+        }
+    }
+
+    private void applyRange(String value, java.util.function.Consumer<BigDecimal> minSetter,
+                            java.util.function.Consumer<BigDecimal> maxSetter) {
+        String[] parts = value.split("~", -1);
+        if (parts.length > 0 && StringUtils.hasText(parts[0])) {
+            BigDecimal min = decimal(parts[0].trim());
+            minSetter.accept(min);
+        }
+        if (parts.length > 1 && StringUtils.hasText(parts[1])) {
+            BigDecimal max = decimal(parts[1].trim());
+            maxSetter.accept(max);
+        }
+    }
+
+    private void parseDates(VerificationSqlQuery q, String value) {
+        String[] parts = value.split("~", -1);
+        if (parts.length > 0 && StringUtils.hasText(parts[0])) {
+            q.setCreateStart(parseDate(parts[0]));
+        }
+        if (parts.length > 1 && StringUtils.hasText(parts[1])) {
+            q.setCreateEnd(parseDate(parts[1]));
+        }
+    }
+
+    private List<Integer> parseInts(String value) {
+        List<Integer> result = new ArrayList<>();
+        for (String part : value.split("[,，]")) {
+            if (!StringUtils.hasText(part)) {
+                continue;
+            }
+            try {
+                result.add(Integer.parseInt(part.trim()));
+            } catch (NumberFormatException ignored) {
+                // 非数字忽略
+            }
+        }
+        return result;
+    }
+
+    private List<String> parseStrings(String value) {
+        List<String> result = new ArrayList<>();
+        for (String part : value.split("[,，]")) {
+            if (StringUtils.hasText(part)) {
+                result.add(part.trim());
+            }
+        }
+        return result;
+    }
+
+    private VerificationSqlQuery copy(VerificationSqlQuery source) {
+        VerificationSqlQuery q = new VerificationSqlQuery();
+        q.setTab(source.getTab());
+        q.setEntity(source.getEntity());
+        q.setCodes(source.getCodes());
+        q.setFactAmount(source.isFactAmount());
+        q.setSourceNo(source.getSourceNo());
+        q.setSourceName(source.getSourceName());
+        q.setStatusCodes(new ArrayList<>(source.getStatusCodes()));
+        q.setDeptNames(new ArrayList<>(source.getDeptNames()));
+        q.setVerifyStatuses(new ArrayList<>(source.getVerifyStatuses()));
+        q.setCreateStart(source.getCreateStart());
+        q.setCreateEnd(source.getCreateEnd());
+        q.setAmountMin(source.getAmountMin());
+        q.setAmountMax(source.getAmountMax());
+        q.setVerifiedMin(source.getVerifiedMin());
+        q.setVerifiedMax(source.getVerifiedMax());
+        q.setPendingMin(source.getPendingMin());
+        q.setPendingMax(source.getPendingMax());
+        q.setRemainingMin(source.getRemainingMin());
+        q.setRemainingMax(source.getRemainingMax());
+        q.setFeeMin(new LinkedHashMap<>(source.getFeeMin()));
+        q.setFeeMax(new LinkedHashMap<>(source.getFeeMax()));
+        q.setIds(source.getIds() == null ? null : new ArrayList<>(source.getIds()));
+        q.setNeedItems(source.isNeedItems());
+        q.setNeedGroup(source.isNeedGroup());
+        q.setExistenceOnly(source.isExistenceOnly());
+        q.setNumbersOnly(source.isNumbersOnly());
+        q.setOrderBy(source.getOrderBy());
+        q.setOffset(source.getOffset());
+        q.setLimit(source.getLimit());
+        return q;
     }
 
     private VerificationRowVO toRow(Map<String, Object> row, VerifyTab tab) {
@@ -146,13 +473,17 @@ public class VerificationQueryService {
         vo.setPending(decimal(row.get("pending")));
         vo.setRawAmount(decimal(row.get("raw_amount")));
 
-        BigDecimal remaining = vo.getAmount().subtract(vo.getVerified()).subtract(vo.getPending());
+        BigDecimal remaining = row.get("remaining") == null
+                ? vo.getAmount().subtract(vo.getVerified()).subtract(vo.getPending())
+                : decimal(row.get("remaining"));
         if (remaining.signum() < 0) {
             remaining = BigDecimal.ZERO;
         }
         vo.setRemaining(remaining);
-        vo.setVerifyStatus(verifyStatus(decimal(row.get("raw_amount")),
-                decimal(row.get("verified_raw")), decimal(row.get("pending_raw"))));
+        Integer status = intValue(row.get("verify_status"));
+        vo.setVerifyStatus(status == null
+                ? verifyStatus(vo.getRawAmount(), decimal(row.get("verified_raw")), decimal(row.get("pending_raw")))
+                : status);
         vo.setSelectable(remaining.signum() > 0 && vo.getRawAmount().signum() > 0);
         return vo;
     }
@@ -171,246 +502,6 @@ public class VerificationQueryService {
             return FinanceEnums.VERIFY_PARTIAL;
         }
         return FinanceEnums.VERIFY_UNVERIFIED;
-    }
-
-    private boolean match(VerificationRowVO row, Map<String, String> filters) {
-        if (filters == null || filters.isEmpty()) {
-            return true;
-        }
-        for (Map.Entry<String, String> entry : filters.entrySet()) {
-            String key = entry.getKey();
-            String value = entry.getValue();
-            if (!StringUtils.hasText(value)) {
-                continue;
-            }
-            switch (key) {
-                case "sourceNo" -> {
-                    String text = value.trim().toLowerCase(Locale.ROOT);
-                    boolean hit = contains(row.getSourceNo(), text)
-                            || contains(row.getRelatedNo(), text);
-                    if (!hit) {
-                        return false;
-                    }
-                }
-                case "sourceName" -> {
-                    if (!contains(row.getSourceName(), value.trim().toLowerCase(Locale.ROOT))) {
-                        return false;
-                    }
-                }
-                case "statusCode" -> {
-                    if (!multiMatch(value, row.getStatusCode() == null ? "" : String.valueOf(row.getStatusCode()))) {
-                        return false;
-                    }
-                }
-                case "deptName" -> {
-                    if (!multiMatch(value, row.getDeptName())) {
-                        return false;
-                    }
-                }
-                case "verifyStatus" -> {
-                    if (!multiMatch(value, String.valueOf(row.getVerifyStatus()))) {
-                        return false;
-                    }
-                }
-                case "createTime" -> {
-                    if (!dateMatch(value, row.getCreateTime())) {
-                        return false;
-                    }
-                }
-                case "amount" -> {
-                    if (!rangeMatch(value, row.getAmount())) {
-                        return false;
-                    }
-                }
-                case "verified" -> {
-                    if (!rangeMatch(value, row.getVerified())) {
-                        return false;
-                    }
-                }
-                case "pending" -> {
-                    if (!rangeMatch(value, row.getPending())) {
-                        return false;
-                    }
-                }
-                case "remaining" -> {
-                    if (!rangeMatch(value, row.getRemaining())) {
-                        return false;
-                    }
-                }
-                default -> {
-                    if (key.startsWith("fee_")) {
-                        String code = key.substring(4);
-                        BigDecimal fee = feeAmount(row, code);
-                        if (!rangeMatch(value, fee)) {
-                            return false;
-                        }
-                    }
-                }
-            }
-        }
-        return true;
-    }
-
-    private BigDecimal feeAmount(VerificationRowVO row, String code) {
-        for (VerificationRowVO.FeeAmountVO fee : row.getFees()) {
-            if (fee.getCode().equalsIgnoreCase(code)) {
-                return fee.getAmount();
-            }
-        }
-        return BigDecimal.ZERO;
-    }
-
-    private boolean contains(String source, String text) {
-        return source != null && source.toLowerCase(Locale.ROOT).contains(text);
-    }
-
-    private boolean multiMatch(String filter, String value) {
-        for (String part : filter.split("[,，]")) {
-            if (part.trim().equals(value)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean dateMatch(String value, LocalDateTime time) {
-        if (time == null) {
-            return false;
-        }
-        String[] parts = value.split("~", -1);
-        LocalDate day = time.toLocalDate();
-        if (parts.length > 0 && StringUtils.hasText(parts[0])) {
-            LocalDate start = parseDate(parts[0]);
-            if (start != null && day.isBefore(start)) {
-                return false;
-            }
-        }
-        if (parts.length > 1 && StringUtils.hasText(parts[1])) {
-            LocalDate end = parseDate(parts[1]);
-            if (end != null && day.isAfter(end)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private LocalDate parseDate(String text) {
-        try {
-            return LocalDate.parse(text.trim().substring(0, 10));
-        } catch (Exception ex) {
-            return null;
-        }
-    }
-
-    private boolean rangeMatch(String value, BigDecimal actual) {
-        String[] parts = value.split("~", -1);
-        BigDecimal target = actual == null ? BigDecimal.ZERO : actual;
-        if (parts.length > 0 && StringUtils.hasText(parts[0])) {
-            BigDecimal min = decimal(parts[0].trim());
-            if (target.compareTo(min) < 0) {
-                return false;
-            }
-        }
-        if (parts.length > 1 && StringUtils.hasText(parts[1])) {
-            BigDecimal max = decimal(parts[1].trim());
-            if (target.compareTo(max) > 0) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private Comparator<VerificationRowVO> comparator(String sortBy, String sortOrder) {
-        boolean desc = "desc".equalsIgnoreCase(sortOrder);
-        Collator collator = Collator.getInstance(Locale.CHINA);
-        Comparator<VerificationRowVO> comparator = switch (sortBy == null ? "" : sortBy) {
-            case "sourceNo" -> Comparator.comparing((VerificationRowVO row) -> nullSafe(row.getSourceNo()), collator);
-            case "sourceName" -> Comparator.comparing((VerificationRowVO row) -> nullSafe(row.getSourceName()), collator);
-            case "statusCode" -> Comparator.comparing(row -> row.getStatusCode() == null ? 0 : row.getStatusCode());
-            case "deptName" -> Comparator.comparing((VerificationRowVO row) -> nullSafe(row.getDeptName()), collator);
-            case "verifyStatus" -> Comparator.comparing(VerificationRowVO::getVerifyStatus);
-            case "amount" -> Comparator.comparing(VerificationRowVO::getAmount);
-            case "verified" -> Comparator.comparing(VerificationRowVO::getVerified);
-            case "pending" -> Comparator.comparing(VerificationRowVO::getPending);
-            case "remaining" -> Comparator.comparing(VerificationRowVO::getRemaining);
-            case "createTime" -> Comparator.comparing(row -> row.getCreateTime() == null ? LocalDateTime.MIN : row.getCreateTime());
-            default -> {
-                if (sortBy != null && sortBy.startsWith("fee_")) {
-                    String code = sortBy.substring(4);
-                    yield Comparator.comparing(row -> feeAmount(row, code));
-                }
-                yield Comparator.comparing(row -> row.getCreateTime() == null ? LocalDateTime.MIN : row.getCreateTime());
-            }
-        };
-        comparator = comparator.thenComparing(row -> row.getId() == null ? 0L : row.getId());
-        return desc ? comparator.reversed() : comparator;
-    }
-
-    private String nullSafe(String value) {
-        return value == null ? "" : value;
-    }
-
-    private BigDecimal decimal(Object value) {
-        if (value == null) {
-            return BigDecimal.ZERO;
-        }
-        if (value instanceof BigDecimal decimal) {
-            return decimal;
-        }
-        if (value instanceof Number number) {
-            return new BigDecimal(number.toString());
-        }
-        try {
-            return new BigDecimal(value.toString());
-        } catch (Exception ex) {
-            return BigDecimal.ZERO;
-        }
-    }
-
-    private Long longValue(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        try {
-            return value == null ? null : Long.parseLong(value.toString());
-        } catch (Exception ex) {
-            return null;
-        }
-    }
-
-    private Integer intValue(Object value) {
-        if (value instanceof Number number) {
-            return number.intValue();
-        }
-        try {
-            return value == null ? null : Integer.parseInt(value.toString());
-        } catch (Exception ex) {
-            return null;
-        }
-    }
-
-    private String str(Object value) {
-        return value == null ? null : value.toString();
-    }
-
-    private LocalDateTime dateTime(Object value) {
-        if (value instanceof LocalDateTime time) {
-            return time;
-        }
-        if (value instanceof Timestamp timestamp) {
-            return timestamp.toLocalDateTime();
-        }
-        if (value instanceof java.util.Date date) {
-            return new Timestamp(date.getTime()).toLocalDateTime();
-        }
-        if (value instanceof String text && text.length() >= 19) {
-            try {
-                return LocalDateTime.parse(text.substring(0, 19).replace(' ', 'T'));
-            } catch (Exception ex) {
-                return null;
-            }
-        }
-        return null;
     }
 
     /* ------------------------- 运单详情 · 核销信息 ------------------------- */
@@ -689,35 +780,162 @@ public class VerificationQueryService {
         return true;
     }
 
-    private Comparator<WaybillVerifyRowVO> waybillComparator(String sortBy, String sortOrder) {
+    private java.util.Comparator<WaybillVerifyRowVO> waybillComparator(String sortBy, String sortOrder) {
         boolean desc = "desc".equalsIgnoreCase(sortOrder);
         Collator collator = Collator.getInstance(Locale.CHINA);
-        Comparator<WaybillVerifyRowVO> comparator = switch (sortBy == null ? "" : sortBy) {
-            case "feeCode", "feeName" -> Comparator.comparing(row -> WAYBILL_FEE_CODES.indexOf(row.getFeeCode()));
-            case "billNo" -> Comparator.comparing(
+        java.util.Comparator<WaybillVerifyRowVO> comparator = switch (sortBy == null ? "" : sortBy) {
+            case "feeCode", "feeName" -> java.util.Comparator.comparing(row -> WAYBILL_FEE_CODES.indexOf(row.getFeeCode()));
+            case "billNo" -> java.util.Comparator.comparing(
                     row -> row.getBillNos().isEmpty() ? "" : row.getBillNos().get(0), collator);
-            case "amount" -> Comparator.comparing(WaybillVerifyRowVO::getAmount);
-            case "settledAmount" -> Comparator.comparing(WaybillVerifyRowVO::getSettledAmount);
-            case "unsettledAmount" -> Comparator.comparing(WaybillVerifyRowVO::getUnsettledAmount);
-            case "verifyStatus" -> Comparator.comparing(WaybillVerifyRowVO::getVerifyStatus);
-            case "auditStatus" -> Comparator.comparing(
+            case "amount" -> java.util.Comparator.comparing(WaybillVerifyRowVO::getAmount);
+            case "settledAmount" -> java.util.Comparator.comparing(WaybillVerifyRowVO::getSettledAmount);
+            case "unsettledAmount" -> java.util.Comparator.comparing(WaybillVerifyRowVO::getUnsettledAmount);
+            case "verifyStatus" -> java.util.Comparator.comparing(WaybillVerifyRowVO::getVerifyStatus);
+            case "auditStatus" -> java.util.Comparator.comparing(
                     row -> row.getAuditStatus() == null ? -1 : row.getAuditStatus());
-            case "settleStatus" -> Comparator.comparing(
+            case "settleStatus" -> java.util.Comparator.comparing(
                     row -> row.getSettleStatus() == null ? -1 : row.getSettleStatus());
-            case "verifyMode" -> Comparator.comparing(
+            case "verifyMode" -> java.util.Comparator.comparing(
                     row -> row.getVerifyMode() == null ? -1 : row.getVerifyMode());
-            case "verifyTime" -> Comparator.comparing(
+            case "verifyTime" -> java.util.Comparator.comparing(
                     row -> row.getVerifyTime() == null ? LocalDateTime.MIN : row.getVerifyTime());
-            case "auditTime" -> Comparator.comparing(
+            case "auditTime" -> java.util.Comparator.comparing(
                     row -> row.getAuditTime() == null ? LocalDateTime.MIN : row.getAuditTime());
-            case "settleTime" -> Comparator.comparing(
+            case "settleTime" -> java.util.Comparator.comparing(
                     row -> row.getSettleTime() == null ? LocalDateTime.MIN : row.getSettleTime());
-            case "verifyByName" -> Comparator.comparing(row -> nullSafe(row.getVerifyByName()), collator);
-            case "auditByName" -> Comparator.comparing(row -> nullSafe(row.getAuditByName()), collator);
-            case "settleByName" -> Comparator.comparing(row -> nullSafe(row.getSettleByName()), collator);
-            case "summary" -> Comparator.comparing(row -> nullSafe(row.getSummary()), collator);
-            default -> Comparator.comparing(row -> WAYBILL_FEE_CODES.indexOf(row.getFeeCode()));
+            case "verifyByName" -> java.util.Comparator.comparing(row -> nullSafe(row.getVerifyByName()), collator);
+            case "auditByName" -> java.util.Comparator.comparing(row -> nullSafe(row.getAuditByName()), collator);
+            case "settleByName" -> java.util.Comparator.comparing(row -> nullSafe(row.getSettleByName()), collator);
+            case "summary" -> java.util.Comparator.comparing(row -> nullSafe(row.getSummary()), collator);
+            default -> java.util.Comparator.comparing(row -> WAYBILL_FEE_CODES.indexOf(row.getFeeCode()));
         };
         return desc ? comparator.reversed() : comparator;
+    }
+
+    private boolean contains(String source, String text) {
+        return source != null && source.toLowerCase(Locale.ROOT).contains(text);
+    }
+
+    private boolean multiMatch(String filter, String value) {
+        for (String part : filter.split("[,，]")) {
+            if (part.trim().equals(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean dateMatch(String value, LocalDateTime time) {
+        if (time == null) {
+            return false;
+        }
+        String[] parts = value.split("~", -1);
+        LocalDate day = time.toLocalDate();
+        if (parts.length > 0 && StringUtils.hasText(parts[0])) {
+            LocalDate start = parseDate(parts[0]);
+            if (start != null && day.isBefore(start)) {
+                return false;
+            }
+        }
+        if (parts.length > 1 && StringUtils.hasText(parts[1])) {
+            LocalDate end = parseDate(parts[1]);
+            if (end != null && day.isAfter(end)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private LocalDate parseDate(String text) {
+        try {
+            return LocalDate.parse(text.trim().substring(0, 10));
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private boolean rangeMatch(String value, BigDecimal actual) {
+        String[] parts = value.split("~", -1);
+        BigDecimal target = actual == null ? BigDecimal.ZERO : actual;
+        if (parts.length > 0 && StringUtils.hasText(parts[0])) {
+            BigDecimal min = decimal(parts[0].trim());
+            if (target.compareTo(min) < 0) {
+                return false;
+            }
+        }
+        if (parts.length > 1 && StringUtils.hasText(parts[1])) {
+            BigDecimal max = decimal(parts[1].trim());
+            if (target.compareTo(max) > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private String nullSafe(String value) {
+        return value == null ? "" : value;
+    }
+
+    private BigDecimal decimal(Object value) {
+        if (value == null) {
+            return BigDecimal.ZERO;
+        }
+        if (value instanceof BigDecimal decimal) {
+            return decimal;
+        }
+        if (value instanceof Number number) {
+            return new BigDecimal(number.toString());
+        }
+        try {
+            return new BigDecimal(value.toString());
+        } catch (Exception ex) {
+            return BigDecimal.ZERO;
+        }
+    }
+
+    private Long longValue(Object value) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        try {
+            return value == null ? null : Long.parseLong(value.toString());
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private Integer intValue(Object value) {
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        try {
+            return value == null ? null : Integer.parseInt(value.toString());
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private String str(Object value) {
+        return value == null ? null : value.toString();
+    }
+
+    private LocalDateTime dateTime(Object value) {
+        if (value instanceof LocalDateTime time) {
+            return time;
+        }
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        if (value instanceof java.util.Date date) {
+            return new Timestamp(date.getTime()).toLocalDateTime();
+        }
+        if (value instanceof String text && text.length() >= 19) {
+            try {
+                return LocalDateTime.parse(text.substring(0, 19).replace(' ', 'T'));
+            } catch (Exception ex) {
+                return null;
+            }
+        }
+        return null;
     }
 }

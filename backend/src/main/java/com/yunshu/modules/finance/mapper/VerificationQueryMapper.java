@@ -1,5 +1,6 @@
 package com.yunshu.modules.finance.mapper;
 
+import com.yunshu.modules.finance.dto.VerificationSqlQuery;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -7,22 +8,44 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 核销取数：按 Tab 返回“来源单据 + 费用金额 + 三态金额”的聚合行。
- * 结构：主表 LEFT JOIN 核销明细/账单（按 source_type+source_id+fee_code），GROUP BY 单据主键。
- * 只有“全部”Tab 的返款为减项；费用表 Tab 的费用金额通过单行 fee 别名取 MAX，避免与明细行相乘放大。
+ * 核销取数：筛选、排序、分页与三态金额聚合全部下推到 SQL。
+ * 列表采用两段式：先按条件取当页来源单据 ID，再按 ID 聚合费用/明细，避免整表聚合后回传。
  */
 @Mapper
 public interface VerificationQueryMapper {
 
-    List<Map<String, Object>> selectWaybillRows(@Param("tab") String tab,
-                                                @Param("codes") List<String> codes,
-                                                @Param("maxRows") int maxRows);
+    List<Map<String, Object>> selectWaybillPageIds(@Param("q") VerificationSqlQuery q);
 
-    List<Map<String, Object>> selectTripRows(@Param("codes") List<String> codes,
-                                             @Param("maxRows") int maxRows);
+    List<Map<String, Object>> selectWaybillRows(@Param("q") VerificationSqlQuery q);
 
-    List<Map<String, Object>> selectDestRows(@Param("codes") List<String> codes,
-                                             @Param("maxRows") int maxRows);
+    long countWaybills(@Param("q") VerificationSqlQuery q);
+
+    Map<String, Object> summaryWaybillAmount(@Param("q") VerificationSqlQuery q);
+
+    /** 运单费用事实类 Tab：一次扫描同时得到条数与金额，避免两次百万行 JOIN */
+    Map<String, Object> summaryWaybillFacts(@Param("q") VerificationSqlQuery q);
+
+    Map<String, Object> summaryWaybillItems(@Param("q") VerificationSqlQuery q);
+
+    List<Map<String, Object>> selectTripPageIds(@Param("q") VerificationSqlQuery q);
+
+    List<Map<String, Object>> selectTripRows(@Param("q") VerificationSqlQuery q);
+
+    long countTrips(@Param("q") VerificationSqlQuery q);
+
+    Map<String, Object> summaryTripAmount(@Param("q") VerificationSqlQuery q);
+
+    Map<String, Object> summaryTripItems(@Param("q") VerificationSqlQuery q);
+
+    List<Map<String, Object>> selectDestPageIds(@Param("q") VerificationSqlQuery q);
+
+    List<Map<String, Object>> selectDestRows(@Param("q") VerificationSqlQuery q);
+
+    long countDests(@Param("q") VerificationSqlQuery q);
+
+    Map<String, Object> summaryDestAmount(@Param("q") VerificationSqlQuery q);
+
+    Map<String, Object> summaryDestItems(@Param("q") VerificationSqlQuery q);
 
     /** 运单费用基数（INC01-04 取运单字段） */
     Map<String, Object> selectWaybillFeeBase(@Param("waybillId") Long waybillId);
