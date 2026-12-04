@@ -57,7 +57,7 @@
                   <span class="tl-field-value" :class="{ mono: field.mono, link: field.label === '车次号' }">{{ field.value }}</span>
                 </span>
               </div>
-              <div v-if="isLatestTrip(node, tripIndex) && node.trips.length > 1" class="tl-remain">
+              <div v-if="isLatestTrip(node, tripIndex) && (node.trips.length > 1 || hasRemaining(node))" class="tl-remain">
                 <span class="tl-remain-label">母单剩余</span>
                 <span class="tl-remain-value">{{ remainingText(node) }}</span>
               </div>
@@ -311,8 +311,8 @@ function fieldNumber(fields: WaybillTrackField[], label: string): number | null 
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function remainingText(node: NodeView) {
-  if (!data.value) return ''
+function remainingValues(node: NodeView) {
+  if (!data.value) return null
   const metrics = data.value.metrics
   let qty = 0
   let weight = 0
@@ -328,10 +328,26 @@ function remainingText(node: NodeView) {
     if (trip.volume === null) hasVolume = false
     else volume += trip.volume
   }
+  return {
+    qty: hasQty ? Math.max(0, Number(metrics.totalQuantity || 0) - qty) : null,
+    weight: hasWeight ? Math.max(0, Number(metrics.totalWeight || 0) - weight) : null,
+    volume: hasVolume ? Math.max(0, Number(metrics.totalVolume || 0) - volume) : null
+  }
+}
+
+function hasRemaining(node: NodeView) {
+  const remain = remainingValues(node)
+  if (!remain) return false
+  return (remain.qty ?? 0) > 0.0001 || (remain.weight ?? 0) > 0.0001 || (remain.volume ?? 0) > 0.0001
+}
+
+function remainingText(node: NodeView) {
+  const remain = remainingValues(node)
+  if (!remain) return ''
   const parts: string[] = []
-  if (hasQty) parts.push(`${Math.max(0, Math.round(Number(metrics.totalQuantity || 0) - qty))}件`)
-  if (hasWeight) parts.push(`${trimNumber(Math.max(0, Number(metrics.totalWeight || 0) - weight))}kg`)
-  if (hasVolume) parts.push(`${trimNumber(Math.max(0, Number(metrics.totalVolume || 0) - volume))}m³`)
+  if (remain.qty !== null) parts.push(`${Math.round(remain.qty)}件`)
+  if (remain.weight !== null) parts.push(`${trimNumber(remain.weight)}kg`)
+  if (remain.volume !== null) parts.push(`${trimNumber(remain.volume)}m³`)
   return parts.join(' ')
 }
 
