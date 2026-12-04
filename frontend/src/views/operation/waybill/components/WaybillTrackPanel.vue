@@ -474,11 +474,11 @@ onMounted(load)
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--color-primary);
-  box-shadow: 0 0 0 3px var(--color-primary-light-7);
+  background: var(--color-primary-light-3);
+  box-shadow: 0 0 0 3px var(--color-primary-light-5);
 }
 
-.dot-done { background: var(--color-primary); }
+.dot-done { background: var(--color-primary-light-3); }
 .dot-active { background: var(--color-primary); }
 .dot-void { background: var(--color-text-placeholder); box-shadow: none; }
 
@@ -510,7 +510,7 @@ onMounted(load)
 .tl-terminal { margin-left: auto; font-size: 10.5px; color: var(--color-text-secondary); }
 
 .tag-gray { background: var(--color-fill-light); color: var(--color-text-secondary); }
-.tag-blue { background: var(--color-primary-light-7); color: var(--color-primary); }
+.tag-blue { background: var(--color-primary-light-5); color: var(--color-primary); }
 .tag-red { background: var(--color-danger-light-3); color: var(--color-danger-text); }
 .tag-green { background: var(--color-success-light-3); color: var(--color-success-text); }
 .tag-yellow { background: var(--color-warning-light-5); color: var(--color-warning-text); }
@@ -555,7 +555,7 @@ onMounted(load)
   border-bottom: 1px dashed currentColor;
   cursor: pointer;
 }
-.tl-field-value.link:hover { background: var(--color-primary-light-7); }
+.tl-field-value.link:hover { background: var(--color-primary-light-5); }
 
 .tl-remain {
   display: inline-flex;
