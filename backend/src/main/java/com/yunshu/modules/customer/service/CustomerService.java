@@ -238,6 +238,7 @@ public class CustomerService {
         List<BizCustomer> rows = customerMapper.selectList(buildListWrapper(query, context)
                 .select(BizCustomer::getCreditLimit));
         BigDecimal creditLimit = rows.stream()
+                .filter(Objects::nonNull)
                 .map(BizCustomer::getCreditLimit)
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
