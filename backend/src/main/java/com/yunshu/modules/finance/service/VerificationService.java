@@ -198,9 +198,9 @@ public class VerificationService {
             if (channelId == null) {
                 throw new BizException(400, "核销净额大于 0 时必须选择收支方式");
             }
-            channel = validateChannel(channelId, tab.getDirection(), billDept);
+            channel = validateChannel(channelId, tab.getDirection());
         } else if (channelId != null) {
-            channel = validateChannel(channelId, tab.getDirection(), billDept);
+            channel = validateChannel(channelId, tab.getDirection());
         }
         if (!StringUtils.hasText(request.getCounterpartyName())) {
             throw new BizException(400, "请填写对手方名称");
@@ -326,16 +326,13 @@ public class VerificationService {
         return result;
     }
 
-    private SysPayChannel validateChannel(Long channelId, int direction, Long billDept) {
+    private SysPayChannel validateChannel(Long channelId, int direction) {
         SysPayChannel channel = channelMapper.selectById(channelId);
         if (channel == null) {
             throw new BizException(400, "收支方式不存在或无权使用");
         }
         if (channel.getStatus() == null || channel.getStatus() != 1) {
             throw new BizException(400, "收支方式已停用，请重新选择");
-        }
-        if (channel.getDeptId() != null && !channel.getDeptId().equals(billDept)) {
-            throw new BizException(400, "收支方式与账单不属于同一机构");
         }
         int usage = channel.getUsageType() == null ? 3 : channel.getUsageType();
         if (direction == FinanceEnums.DIRECTION_RECEIVE && usage == 2) {
