@@ -4,9 +4,11 @@ import com.baomidou.dynamic.datasource.annotation.DS;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yunshu.common.datascope.DataScopeContext;
 import com.yunshu.common.exception.BizException;
+import com.yunshu.common.filter.TextFilterMode;
 import com.yunshu.modules.customer.dto.CustomerQuery;
 import com.yunshu.modules.customer.dto.CustomerSaveRequest;
 import com.yunshu.modules.customer.entity.BizCustomer;
@@ -94,13 +96,38 @@ public class CustomerService {
     @DS("slave")
     public CustomerPageVO page(CustomerQuery query) {
         DataScopeContext context = scopeService.requireLogin();
+        LambdaQueryWrapper<BizCustomer> wrapper = buildListWrapper(query, context);
+        applySort(wrapper, query);
+        int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
+        int pageSize = query.getPageSize() == null || query.getPageSize() < 1
+                ? 20 : Math.min(query.getPageSize(), 200);
+        IPage<BizCustomer> page = customerMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);
+
+        CustomerPageVO result = new CustomerPageVO();
+        result.setRecords(page.getRecords().stream().map(item -> toVO(item, false)).toList());
+        result.setTotal(page.getTotal());
+        result.setSummary(creditSummary(query, context));
+        return result;
+    }
+
+    /** 列表条件：数据可见性 + 表头列筛选（文本匹配模式与区间值） */
+    private LambdaQueryWrapper<BizCustomer> buildListWrapper(CustomerQuery query, DataScopeContext context) {
         LambdaQueryWrapper<BizCustomer> wrapper = scopeService.visibleWrapper(context);
+        Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
         if (StringUtils.hasText(query.getKeyword())) {
             String keyword = query.getKeyword().trim();
             wrapper.and(w -> w.like(BizCustomer::getCustomerName, keyword)
                     .or().like(BizCustomer::getContactPhone, keyword)
                     .or().like(BizCustomer::getCustomerCode, keyword));
         }
+        applyText(wrapper, BizCustomer::getCustomerCode, query.getCustomerCode(), modes, "customerCode");
+        applyText(wrapper, BizCustomer::getCustomerName, query.getCustomerName(), modes, "customerName");
+        applyText(wrapper, BizCustomer::getContactPhone, query.getContactPhone(), modes, "contactPhone");
+        applyText(wrapper, BizCustomer::getCompanyName, query.getCompanyName(), modes, "companyName");
+        applyText(wrapper, BizCustomer::getEmail, query.getEmail(), modes, "email");
+        applyText(wrapper, BizCustomer::getContactName, query.getContactName(), modes, "contactName");
+        applyText(wrapper, BizCustomer::getAddress, query.getAddress(), modes, "address");
+        applyText(wrapper, BizCustomer::getRemark, query.getRemark(), modes, "remark");
         if (query.getCustomerNature() != null) {
             wrapper.eq(BizCustomer::getCustomerNature, query.getCustomerNature());
         }
@@ -116,19 +143,105 @@ public class CustomerService {
         if (query.getUseScope() != null) {
             wrapper.eq(BizCustomer::getUseScope, query.getUseScope());
         }
-        if (query.getDeptId() != null && !query.getDeptId().isEmpty()) {
-            wrapper.in(BizCustomer::getDeptId, query.getDeptId());
+        if (query.getMonthlyAllowed() != null) {
+            wrapper.eq(BizCustomer::getMonthlyAllowed, query.getMonthlyAllowed());
         }
-        int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
-        int pageSize = query.getPageSize() == null || query.getPageSize() < 1
-                ? 20 : Math.min(query.getPageSize(), 200);
-        wrapper.orderByDesc(BizCustomer::getUpdateTime).orderByDesc(BizCustomer::getId);
-        IPage<BizCustomer> page = customerMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);
+        if (query.getSigned() != null) {
+            wrapper.eq(BizCustomer::getSigned, query.getSigned());
+        }
+        if (query.getDeptId() != null) {
+            wrapper.eq(BizCustomer::getDeptId, query.getDeptId());
+        }
+        if (query.getCreditLimitMin() != null) {
+            wrapper.ge(BizCustomer::getCreditLimit, query.getCreditLimitMin());
+        }
+        if (query.getCreditLimitMax() != null) {
+            wrapper.le(BizCustomer::getCreditLimit, query.getCreditLimitMax());
+        }
+        if (query.getUpdateTimeStart() != null) {
+            wrapper.ge(BizCustomer::getUpdateTime, query.getUpdateTimeStart().atStartOfDay());
+        }
+        if (query.getUpdateTimeEnd() != null) {
+            wrapper.lt(BizCustomer::getUpdateTime, query.getUpdateTimeEnd().plusDays(1).atStartOfDay());
+        }
+        return wrapper;
+    }
 
-        CustomerPageVO result = new CustomerPageVO();
-        result.setRecords(page.getRecords().stream().map(item -> toVO(item, false)).toList());
-        result.setTotal(page.getTotal());
-        return result;
+    /** 文本列筛选：按 filterModes 选择的匹配方式落到 SQL */
+    private void applyText(LambdaQueryWrapper<BizCustomer> wrapper,
+                           SFunction<BizCustomer, ?> column,
+                           String value,
+                           Map<String, TextFilterMode> modes,
+                           String field) {
+        if (!StringUtils.hasText(value)) {
+            return;
+        }
+        String keyword = value.trim();
+        TextFilterMode mode = TextFilterMode.modeOf(modes, field);
+        switch (mode) {
+            case EXACT -> wrapper.eq(column, keyword);
+            case NE -> wrapper.ne(column, keyword);
+            case LEFT -> wrapper.likeRight(column, keyword);
+            case RIGHT -> wrapper.likeLeft(column, keyword);
+            case BATCH -> {
+                List<String> values = TextFilterMode.batchValues(keyword);
+                if (!values.isEmpty()) {
+                    wrapper.in(column, values);
+                }
+            }
+            default -> wrapper.like(column, keyword);
+        }
+    }
+
+    /** 排序白名单：只接受列表已声明的字段，其他值回落到默认排序 */
+    private void applySort(LambdaQueryWrapper<BizCustomer> wrapper, CustomerQuery query) {
+        SFunction<BizCustomer, ?> column = switch (query.getSortBy() == null ? "" : query.getSortBy()) {
+            case "customerCode" -> BizCustomer::getCustomerCode;
+            case "customerName" -> BizCustomer::getCustomerName;
+            case "contactPhone" -> BizCustomer::getContactPhone;
+            case "companyName" -> BizCustomer::getCompanyName;
+            case "email" -> BizCustomer::getEmail;
+            case "contactName" -> BizCustomer::getContactName;
+            case "address" -> BizCustomer::getAddress;
+            case "remark" -> BizCustomer::getRemark;
+            case "customerNature" -> BizCustomer::getCustomerNature;
+            case "customerType" -> BizCustomer::getCustomerType;
+            case "memberLevel" -> BizCustomer::getMemberLevel;
+            case "status" -> BizCustomer::getStatus;
+            case "useScope" -> BizCustomer::getUseScope;
+            case "monthlyAllowed" -> BizCustomer::getMonthlyAllowed;
+            case "monthlyPeriod" -> BizCustomer::getMonthlyPeriod;
+            case "signed" -> BizCustomer::getSigned;
+            case "signTime" -> BizCustomer::getSignTime;
+            case "contractValidFrom" -> BizCustomer::getContractValidFrom;
+            case "contractValidTo" -> BizCustomer::getContractValidTo;
+            case "deptName", "deptId" -> BizCustomer::getDeptId;
+            case "creditLimit" -> BizCustomer::getCreditLimit;
+            case "createTime" -> BizCustomer::getCreateTime;
+            case "updateTime" -> BizCustomer::getUpdateTime;
+            default -> null;
+        };
+        if (column == null) {
+            wrapper.orderByDesc(BizCustomer::getUpdateTime).orderByDesc(BizCustomer::getId);
+            return;
+        }
+        if ("desc".equalsIgnoreCase(query.getSortOrder())) {
+            wrapper.orderByDesc(column);
+        } else {
+            wrapper.orderByAsc(column);
+        }
+        wrapper.orderByDesc(BizCustomer::getId);
+    }
+
+    /** 合计：当前筛选范围内的授信金额之和（creditUsed 由 CustomerCreditService 按运单实时计算，不在此汇总） */
+    private Map<String, BigDecimal> creditSummary(CustomerQuery query, DataScopeContext context) {
+        List<BizCustomer> rows = customerMapper.selectList(buildListWrapper(query, context)
+                .select(BizCustomer::getCreditLimit));
+        BigDecimal creditLimit = rows.stream()
+                .map(BizCustomer::getCreditLimit)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return Map.of("creditLimit", creditLimit);
     }
 
     @DS("slave")

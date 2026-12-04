@@ -12,642 +12,513 @@
     <div class="page-content">
       <div class="action-bar">
         <div class="action-left">
-          <el-input
-            v-model="filters.keyword"
-            class="keyword"
-            placeholder="客户名称 / 电话 / 编码"
-            clearable
-            @keyup.enter="search"
-          />
-          <el-select v-model="filters.customerNature" placeholder="客户性质" clearable class="filter">
-            <el-option label="个人" :value="1" />
-            <el-option label="企业" :value="2" />
-          </el-select>
-          <el-select v-model="filters.customerType" placeholder="客户类型" clearable class="filter">
-            <el-option v-for="item in CUSTOMER_TYPES" :key="item.value" :label="item.label" :value="item.value" />
-          </el-select>
-          <el-select v-model="filters.status" placeholder="状态" clearable class="filter">
-            <el-option label="启用" :value="1" />
-            <el-option label="停用" :value="0" />
-          </el-select>
-          <el-button type="primary" @click="search">查询</el-button>
-          <el-button @click="resetFilters">重置</el-button>
+          <el-button v-if="canAdd" type="primary" @click="openCreate">新增客户</el-button>
         </div>
         <div class="action-right">
-          <el-button type="primary" @click="openCreate">新增客户</el-button>
+          <el-button class="tool-reset" @click="resetFilters">重置</el-button>
+          <el-button
+            v-if="canExport"
+            class="tool-export"
+            :icon="Download"
+            :loading="exportSubmitting"
+            @click="handleExport"
+          >
+            导出
+          </el-button>
+
+          <el-popover v-if="exportTasks.length" placement="bottom-end" :width="420" trigger="click">
+            <template #reference>
+              <el-badge :value="activeExportCount" :hidden="!activeExportCount" :max="9">
+                <el-button :icon="Tickets" aria-label="导出任务" />
+              </el-badge>
+            </template>
+            <div class="export-panel">
+              <div class="export-panel__head">导出任务</div>
+              <div v-for="task in exportTasks" :key="task.id" class="export-task">
+                <div class="export-task__main">
+                  <span class="export-task__status" :class="exportStatusClass(task)">
+                    {{ exportStatusText(task) }}
+                  </span>
+                  <span class="export-task__time">{{ formatDateTime(task.createTime) }}</span>
+                </div>
+                <div class="export-task__ops">
+                  <el-button v-if="task.status === 20" link type="primary" size="small" @click="downloadTask(task)">
+                    下载
+                  </el-button>
+                  <el-button
+                    v-else-if="task.status === 30 || task.status === 40"
+                    link
+                    type="primary"
+                    size="small"
+                    @click="handleExport"
+                  >
+                    重新导出
+                  </el-button>
+                  <span v-else class="export-task__progress">
+                    {{ task.processedRows || 0 }} / {{ task.totalRows || '—' }} 行
+                  </span>
+                </div>
+              </div>
+            </div>
+          </el-popover>
+
+          <column-setting-trigger
+            :schema="schema"
+            :states="states"
+            :loading="columnLoading"
+            :saving="columnSaving"
+            @update:states="onStatesUpdate"
+            @save="handleColumnSave"
+            @reset="handleColumnReset"
+          />
+
+          <el-pagination
+            v-model:current-page="page"
+            v-model:page-size="pageSize"
+            class="table-pager"
+            size="small"
+            background
+            :total="total"
+            :page-sizes="[20, 50, 100]"
+            layout="total, sizes, prev, pager, next"
+            @current-change="loadPage"
+            @size-change="handleSizeChange"
+          />
         </div>
       </div>
 
-      <el-table v-loading="loading" :data="rows" row-key="id" border stripe height="100%">
-        <el-table-column prop="customerCode" label="客户编码" width="150" />
-        <el-table-column label="客户名称" min-width="210">
-          <template #default="{ row }">
-            <div class="customer-name">
-              <b>{{ row.customerName }}</b>
-              <span class="phone-suffix">{{ phoneSuffix(row.contactPhone) }}</span>
-            </div>
-            <div class="sub-text">{{ row.contactPhone }}</div>
-          </template>
-        </el-table-column>
-        <el-table-column label="性质" width="80">
-          <template #default="{ row }">{{ natureText(row.customerNature) }}</template>
-        </el-table-column>
-        <el-table-column label="类型" width="100">
-          <template #default="{ row }">{{ typeText(row.customerType) }}</template>
-        </el-table-column>
-        <el-table-column label="会员" width="100">
-          <template #default="{ row }">{{ memberText(row.memberLevel) }}</template>
-        </el-table-column>
-        <el-table-column prop="deptName" label="所属组织" min-width="130" />
-        <el-table-column label="使用范围" width="120">
-          <template #default="{ row }">{{ scopeText(row.useScope) }}</template>
-        </el-table-column>
-        <el-table-column label="授信(元)" width="150" align="right">
-          <template #default="{ row }">
-            <span v-if="!row.creditLimit">不限</span>
-            <span v-else>{{ money(row.creditLimit) }} / 已用 {{ money(row.creditUsed) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="月结" width="90" align="center">
-          <template #default="{ row }">
-            <el-tag :type="row.monthlyAllowed ? 'success' : 'info'" size="small">
-              {{ row.monthlyAllowed ? '允许' : '否' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="80" align="center">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 1 ? 'success' : 'danger'" size="small">
-              {{ row.status === 1 ? '启用' : '停用' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="210" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="primary" @click="toggleStatus(row)">
-              {{ row.status === 1 ? '停用' : '启用' }}
-            </el-button>
-            <el-button link type="danger" @click="remove(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+      <div class="table-wrap">
+        <smart-table
+          ref="tableRef"
+          v-loading="loading"
+          :data="rows"
+          row-key="id"
+          height="100%"
+          border
+          scrollbar-always-on
+          show-overflow-tooltip
+          show-summary
+          :summary-method="summaryMethod"
+          persist-key="customer:archive"
+          :column-order="columnOrder"
+          :column-hidden="hiddenKeys"
+          :column-sortable="sortableMap"
+          class="customer-table"
+          :empty-text="emptyText"
+          @sort-change="handleSortChange"
+        >
+          <el-table-column type="index" label="序号" width="60" align="center" fixed="left" :index="indexMethod" />
 
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="pageSize"
-          background
-          :total="total"
-          :page-sizes="[20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
-          @current-change="loadPage"
-          @size-change="handleSizeChange"
-        />
+          <el-table-column
+            v-for="def in visibleColumns"
+            :key="def.key"
+            :prop="def.prop"
+            :label="def.label"
+            :width="def.width"
+            :min-width="def.width ? undefined : 120"
+            :align="def.align"
+            :fixed="def.key === 'customerCode' ? 'left' : undefined"
+          >
+            <template #header>
+              <div class="col-head">
+                <span class="col-head__label">{{ def.label }}</span>
+                <column-filter
+                  v-if="col(def.key).filterType !== 'none'"
+                  v-model="filters[def.key]"
+                  :type="col(def.key).filterType"
+                  :filter-mode="col(def.key).filterMode"
+                  :select-multiple="col(def.key).selectMultiple ?? false"
+                  :text-mode="textModes[def.key]"
+                  :options="def.filterOptions"
+                  @update:mode="(mode: TextMatchMode) => (textModes[def.key] = mode)"
+                  @change="onFilterChange(def)"
+                />
+              </div>
+            </template>
+            <template #default="{ row }">
+              <span v-if="def.key === 'customerNature'">{{ natureText(row.customerNature) }}</span>
+              <span v-else-if="def.key === 'customerType'">{{ typeText(row.customerType) }}</span>
+              <span v-else-if="def.key === 'memberLevel'">{{ memberText(row.memberLevel) }}</span>
+              <span v-else-if="def.key === 'useScope'">{{ scopeText(row.useScope) }}</span>
+              <span v-else-if="def.key === 'creditLimit'" class="money">
+                {{ row.creditLimit ? money(row.creditLimit) : '不限' }}
+              </span>
+              <span v-else-if="def.key === 'creditUsed'" class="money">{{ money(row.creditUsed) }}</span>
+              <el-tag v-else-if="def.key === 'monthlyAllowed'" :type="row.monthlyAllowed ? 'success' : 'info'" size="small">
+                {{ row.monthlyAllowed ? '允许' : '否' }}
+              </el-tag>
+              <span v-else-if="def.key === 'monthlyPeriod'">{{ periodText(row.monthlyPeriod) }}</span>
+              <el-tag v-else-if="def.key === 'signed'" :type="row.signed ? 'success' : 'info'" size="small">
+                {{ row.signed ? '已签约' : '未签约' }}
+              </el-tag>
+              <el-tag v-else-if="def.key === 'status'" :type="row.status === 1 ? 'success' : 'danger'" size="small">
+                {{ row.status === 1 ? '启用' : '停用' }}
+              </el-tag>
+              <span v-else-if="def.key === 'updateTime'">{{ formatDateTime(row.updateTime) }}</span>
+              <span v-else-if="def.key === 'signTime' || def.key === 'contractValidTo'">
+                {{ cellText(row[def.key]) }}
+              </span>
+              <span v-else>{{ cellText(row[def.key]) }}</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="操作" width="200" fixed="right">
+            <template #default="{ row }">
+              <div class="row-actions">
+                <el-button v-if="canEdit" link type="primary" @click="openEdit(row)">编辑</el-button>
+                <el-button v-if="canToggle" link type="primary" @click="toggleStatus(row)">
+                  {{ row.status === 1 ? '停用' : '启用' }}
+                </el-button>
+                <el-button v-if="canRemove" link type="danger" @click="remove(row)">删除</el-button>
+              </div>
+            </template>
+          </el-table-column>
+        </smart-table>
       </div>
     </div>
 
-    <page-drawer v-model="drawerVisible" :title="editingId ? '编辑客户' : '新增客户'" :size="960">
-      <el-form ref="formRef" v-loading="detailLoading" :model="form" :rules="rules" label-width="100px">
-        <div class="section-title">基本信息</div>
-        <div class="form-grid">
-          <el-form-item label="客户编码">
-            <el-input :model-value="editingId ? form.customerCode : '保存后自动生成'" disabled />
-          </el-form-item>
-          <el-form-item label="客户名称" prop="customerName">
-            <el-input v-model="form.customerName" maxlength="100" placeholder="同名客户请用电话区分" />
-          </el-form-item>
-          <el-form-item label="客户性质" prop="customerNature">
-            <el-radio-group v-model="form.customerNature">
-              <el-radio :value="1">个人</el-radio>
-              <el-radio :value="2">企业</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="客户类型" prop="customerType">
-            <el-select v-model="form.customerType" class="full">
-              <el-option v-for="item in CUSTOMER_TYPES" :key="item.value" :label="item.label" :value="item.value" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="会员等级" prop="memberLevel">
-            <el-select v-model="form.memberLevel" class="full">
-              <el-option v-for="item in MEMBER_LEVELS" :key="item.value" :label="item.label" :value="item.value" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="公司名称" prop="companyName">
-            <el-input
-              v-model="form.companyName"
-              maxlength="128"
-              :disabled="form.customerNature !== 2"
-              :placeholder="form.customerNature === 2 ? '企业客户必填' : '个人客户不填'"
-            />
-          </el-form-item>
-          <el-form-item label="所属组织" prop="deptId">
-            <el-select v-model="form.deptId" class="full" placeholder="默认当前机构">
-              <el-option v-for="item in deptOptions" :key="item.id" :label="item.label" :value="item.id" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="客户电话" prop="contactPhone">
-            <el-input v-model="form.contactPhone" maxlength="20" placeholder="全系统唯一，同名客户靠它区分" />
-          </el-form-item>
-          <el-form-item label="客户联系人" prop="contactName">
-            <el-input v-model="form.contactName" maxlength="50" :placeholder="form.customerNature === 1 ? '默认同客户名称' : '企业客户必填'" />
-          </el-form-item>
-          <el-form-item label="客户邮箱">
-            <el-input v-model="form.email" maxlength="100" />
-          </el-form-item>
-          <el-form-item label="客户地址" class="span2">
-            <el-input v-model="form.address" maxlength="200" />
-          </el-form-item>
-          <el-form-item label="使用范围" prop="useScope">
-            <el-radio-group v-model="form.useScope">
-              <el-radio :value="1">全部</el-radio>
-              <el-radio :value="2">本机构</el-radio>
-              <el-radio :value="3">本机构及下级</el-radio>
-              <el-radio :value="4">指定机构</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item v-if="form.useScope === 4" label="指定机构" class="span2" prop="useDeptIds">
-            <el-select v-model="form.useDeptIds" multiple filterable class="full" placeholder="请选择可用机构">
-              <el-option v-for="item in deptOptions" :key="item.id" :label="item.label" :value="item.id" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="授信金额">
-            <el-input-number v-model="form.creditLimit" :min="0" :precision="2" :controls="false" class="full" />
-            <div class="form-hint">0 或空表示不受限；未结算现付+回付+月结超过授信金额时禁止开单</div>
-          </el-form-item>
-          <el-form-item label="备注">
-            <el-input v-model="form.remark" maxlength="500" />
-          </el-form-item>
-        </div>
-
-        <div class="section-title">
-          发货人
-          <el-button link type="primary" @click="addSender">新增发货人</el-button>
-        </div>
-        <el-table :data="form.senders" border size="small">
-          <el-table-column label="发货人" min-width="150">
-            <template #default="{ row }">
-              <el-input v-model="row.senderName" maxlength="50" placeholder="必填" />
-            </template>
-          </el-table-column>
-          <el-table-column label="发货电话" min-width="160">
-            <template #default="{ row }">
-              <el-input v-model="row.senderPhone" maxlength="20" placeholder="必填" />
-            </template>
-          </el-table-column>
-          <el-table-column label="默认" width="80" align="center">
-            <template #default="{ $index }">
-              <el-radio v-model="defaultSenderIndex" :value="$index" />
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="80" align="center">
-            <template #default="{ $index }">
-              <el-button link type="danger" :disabled="form.senders.length <= 1" @click="removeSender($index)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-
-        <div class="section-title">
-          业务员与线路
-          <el-button link type="primary" @click="addSalespersonBinding">新增绑定</el-button>
-        </div>
-        <el-table :data="form.salespersons" border size="small">
-          <el-table-column label="业务员" min-width="180">
-            <template #default="{ row }">
-              <el-select v-model="row.salespersonId" filterable placeholder="请选择" class="full">
-                <el-option
-                  v-for="item in salespersonOptions"
-                  :key="item.id"
-                  :label="`${item.salespersonName}${item.phone ? ' / ' + item.phone : ''}`"
-                  :value="item.id"
-                />
-              </el-select>
-            </template>
-          </el-table-column>
-          <el-table-column label="线路" min-width="220">
-            <template #default="{ row }">
-              <el-select v-model="row.routeKey" filterable placeholder="不选=不限线路" class="full">
-                <el-option label="不限线路" value="0:0" />
-                <el-option
-                  v-for="item in routeOptions"
-                  :key="`${item.routeScope}:${item.routeId}`"
-                  :label="`${item.routeScope === 1 ? '短驳/干线' : '外转/直达'} · ${item.routeName}`"
-                  :value="`${item.routeScope}:${item.routeId}`"
-                />
-              </el-select>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="80" align="center">
-            <template #default="{ $index }">
-              <el-button link type="danger" @click="form.salespersons.splice($index, 1)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-        <div class="form-hint">同一客户同一线路只允许一个启用业务员；不选线路表示不受线路限制。</div>
-
-        <div class="section-title">月结授权与签约</div>
-        <div class="form-grid">
-          <el-form-item label="允许月结">
-            <el-switch v-model="form.monthlyAllowed" :active-value="1" :inactive-value="0" />
-          </el-form-item>
-          <el-form-item label="月结账期">
-            <el-select v-model="form.monthlyPeriod" class="full" clearable :disabled="!form.monthlyAllowed">
-              <el-option v-for="item in MONTHLY_PERIODS" :key="item.value" :label="item.label" :value="item.value" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="是否签约">
-            <el-switch v-model="form.signed" :active-value="1" :inactive-value="0" />
-          </el-form-item>
-          <el-form-item label="签约时间">
-            <el-date-picker v-model="form.signTime" type="date" value-format="YYYY-MM-DD" class="full" :disabled="!form.signed" />
-          </el-form-item>
-          <el-form-item label="有效期起">
-            <el-date-picker v-model="form.contractValidFrom" type="date" value-format="YYYY-MM-DD" class="full" :disabled="!form.signed" />
-          </el-form-item>
-          <el-form-item label="有效期止">
-            <el-date-picker v-model="form.contractValidTo" type="date" value-format="YYYY-MM-DD" class="full" :disabled="!form.signed" />
-          </el-form-item>
-        </div>
-
-        <div class="section-title">
-          月结合同
-          <el-upload
-            v-if="editingId"
-            :show-file-list="false"
-            :before-upload="beforeContractUpload"
-            :http-request="handleContractUpload"
-          >
-            <el-button size="small">上传合同</el-button>
-          </el-upload>
-          <span v-else class="form-hint">保存客户后可上传合同</span>
-        </div>
-        <el-table v-if="editingId" :data="form.contracts" border size="small" empty-text="暂无合同">
-          <el-table-column prop="originalName" label="文件名" min-width="240" />
-          <el-table-column label="大小" width="100">
-            <template #default="{ row }">{{ fileSizeText(row.fileSize) }}</template>
-          </el-table-column>
-          <el-table-column prop="createTime" label="上传时间" width="170" />
-          <el-table-column label="操作" width="140" align="center">
-            <template #default="{ row }">
-              <el-button link type="primary" @click="viewContract(row)">查看</el-button>
-              <el-button link type="danger" @click="removeContract(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-form>
-
-      <template #footer>
-        <el-button @click="drawerVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="submit">保存</el-button>
-      </template>
-    </page-drawer>
+    <customer-form-drawer v-model="drawerVisible" :customer-id="editingId" @done="handleSaved" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules, type UploadRequestOptions } from 'element-plus'
-import PageDrawer from '@/components/base/PageDrawer.vue'
-import { useUserStore } from '@/stores/user'
-import {
-  createCustomer,
-  deleteCustomer,
-  deleteCustomerContract,
-  downloadCustomerContract,
-  getCustomerDetail,
-  getCustomerPage,
-  getRouteOptions,
-  updateCustomer,
-  updateCustomerStatus,
-  uploadCustomerContract
-} from '@/api/customer'
-import { getSalespersonOptions } from '@/api/salesperson'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Download, Tickets } from '@element-plus/icons-vue'
+import SmartTable from '@/components/base/SmartTable.vue'
+import ColumnFilter from '@/components/base/ColumnFilter.vue'
+import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
+import type { ColumnDef, ColumnItemState, ColumnOption } from '@/composables/useColumnConfig'
+import { useColumnConfig } from '@/composables/useColumnConfig'
+import type { TextMatchMode } from '@/utils/textFilter'
+import { formatDateTime } from '@/utils/operationDict'
+import { createExportTask, downloadExportTask, getExportTask } from '@/api/operation'
+import { deleteCustomer, getCustomerPage, updateCustomerStatus } from '@/api/customer'
 import { getManageScope } from '@/api/system/dept'
+import type { ExportTask } from '@/types/operation'
+import type { CustomerRecord } from '@/types/customer'
 import type { ManageScopeNode } from '@/types/dept'
-import type {
-  CustomerRecord,
-  CustomerSender,
-  CustomerSalespersonBinding,
-  CustomerSavePayload,
-  RouteOption,
-  SalespersonRecord
-} from '@/types/customer'
+import { useUserStore } from '@/stores/user'
+import CustomerFormDrawer from './components/CustomerFormDrawer.vue'
 
 defineOptions({ name: 'CustomerArchive' })
 
-const CUSTOMER_TYPES = [
+const NATURE_OPTIONS: ColumnOption[] = [
+  { label: '个人', value: 1 },
+  { label: '企业', value: 2 }
+]
+const CUSTOMER_TYPE_OPTIONS: ColumnOption[] = [
   { label: '散户', value: 1 },
   { label: '三方', value: 2 },
   { label: '厂家', value: 3 },
   { label: '项目客户', value: 4 }
 ]
-const MEMBER_LEVELS = [
+const MEMBER_LEVEL_OPTIONS: ColumnOption[] = [
   { label: '非会员', value: 0 },
   { label: '普通会员', value: 1 },
   { label: 'VIP会员', value: 2 },
   { label: 'SVIP会员', value: 3 }
 ]
-const MONTHLY_PERIODS = [
+const USE_SCOPE_OPTIONS: ColumnOption[] = [
+  { label: '全部', value: 1 },
+  { label: '本机构', value: 2 },
+  { label: '本机构及下级', value: 3 },
+  { label: '指定机构', value: 4 }
+]
+const MONTHLY_OPTIONS: ColumnOption[] = [
+  { label: '允许', value: 1 },
+  { label: '否', value: 0 }
+]
+const MONTHLY_PERIOD_OPTIONS: ColumnOption[] = [
   { label: '一月一结', value: 1 },
   { label: '一月两结', value: 2 },
   { label: '二月一结', value: 3 },
   { label: '三月一结', value: 4 },
   { label: '四月一结', value: 5 }
 ]
+const SIGNED_OPTIONS: ColumnOption[] = [
+  { label: '已签约', value: 1 },
+  { label: '未签约', value: 0 }
+]
+const STATUS_OPTIONS: ColumnOption[] = [
+  { label: '启用', value: 1 },
+  { label: '停用', value: 0 }
+]
 
 const userStore = useUserStore()
+const canAdd = computed(() => userStore.hasPerm('customer:archive:add'))
+const canEdit = computed(() => userStore.hasPerm('customer:archive:edit'))
+const canToggle = computed(() => userStore.hasPerm('customer:archive:toggle'))
+const canRemove = computed(() => userStore.hasPerm('customer:archive:remove'))
+const canExport = computed(() => userStore.hasPerm('customer:archive:export'))
+
+const deptFilterOptions = reactive<ColumnOption[]>([])
+
+/** 列声明与系统列表一致：性质/类型、月结/签约各自独立成列 */
+const schema: ColumnDef[] = [
+  { key: 'customerCode', label: '客户编码', prop: 'customerCode', width: 150, filterType: 'text', filterMode: 'multi', locked: true },
+  { key: 'customerName', label: '客户名称', prop: 'customerName', minWidth: 200, filterType: 'text', filterMode: 'multi' },
+  { key: 'contactPhone', label: '客户电话', prop: 'contactPhone', width: 130, filterType: 'text', filterMode: 'multi' },
+  { key: 'customerNature', label: '性质', prop: 'customerNature', width: 90, align: 'center', filterType: 'select', filterOptions: NATURE_OPTIONS },
+  { key: 'customerType', label: '类型', prop: 'customerType', width: 110, align: 'center', filterType: 'select', filterOptions: CUSTOMER_TYPE_OPTIONS },
+  { key: 'memberLevel', label: '会员', prop: 'memberLevel', width: 110, align: 'center', filterType: 'select', filterOptions: MEMBER_LEVEL_OPTIONS },
+  { key: 'companyName', label: '公司名称', prop: 'companyName', minWidth: 180, filterType: 'text', defaultHidden: true },
+  { key: 'deptName', label: '所属组织', prop: 'deptName', minWidth: 140, filterType: 'select', filterOptions: deptFilterOptions },
+  { key: 'useScope', label: '使用范围', prop: 'useScope', width: 120, align: 'center', filterType: 'select', filterOptions: USE_SCOPE_OPTIONS },
+  { key: 'creditLimit', label: '授信(元)', prop: 'creditLimit', width: 140, align: 'right', filterType: 'numberrange' },
+  { key: 'creditUsed', label: '已用额度(元)', prop: 'creditUsed', width: 140, align: 'right', filterType: 'none', sortable: false },
+  { key: 'monthlyAllowed', label: '月结', prop: 'monthlyAllowed', width: 90, align: 'center', filterType: 'select', filterOptions: MONTHLY_OPTIONS },
+  { key: 'monthlyPeriod', label: '月结账期', prop: 'monthlyPeriod', width: 110, align: 'center', filterType: 'select', filterOptions: MONTHLY_PERIOD_OPTIONS, defaultHidden: true },
+  { key: 'signed', label: '签约', prop: 'signed', width: 90, align: 'center', filterType: 'select', filterOptions: SIGNED_OPTIONS },
+  { key: 'signTime', label: '签约时间', prop: 'signTime', width: 120, align: 'center', filterType: 'none', defaultHidden: true },
+  { key: 'contractValidTo', label: '合同到期', prop: 'contractValidTo', width: 120, align: 'center', filterType: 'none', defaultHidden: true },
+  { key: 'status', label: '状态', prop: 'status', width: 90, align: 'center', filterType: 'select', filterOptions: STATUS_OPTIONS, locked: true },
+  { key: 'remark', label: '备注', prop: 'remark', minWidth: 160, filterType: 'text', defaultHidden: true },
+  { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 170, filterType: 'daterange' }
+]
+
+const {
+  states,
+  loading: columnLoading,
+  saving: columnSaving,
+  col,
+  isVisible,
+  columnOrder,
+  hiddenKeys,
+  sortableMap,
+  filterModesParam,
+  load: loadColumnConfig,
+  save: saveColumnConfig,
+  reset: resetColumnConfig
+} = useColumnConfig('customer:archive', schema)
+
+const tableRef = ref<InstanceType<typeof SmartTable>>()
+const loading = ref(false)
 const rows = ref<CustomerRecord[]>([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
-const loading = ref(false)
-const filters = reactive<{ keyword: string; customerNature?: number; customerType?: number; status?: number }>({
-  keyword: ''
+const summary = ref<Record<string, number>>({})
+const sortState = reactive<{ sortBy?: string; sortOrder?: 'asc' | 'desc' }>({
+  sortBy: undefined,
+  sortOrder: undefined
 })
-const deptOptions = ref<{ id: number; label: string }[]>([])
-const salespersonOptions = ref<SalespersonRecord[]>([])
-const routeOptions = ref<RouteOption[]>([])
+const filters = reactive<Record<string, any>>({})
+const textModes = reactive<Record<string, TextMatchMode>>({})
 
 const drawerVisible = ref(false)
-const detailLoading = ref(false)
-const submitting = ref(false)
-const editingId = ref<number>()
-const formRef = ref<FormInstance>()
-const defaultSenderIndex = ref(0)
+const editingId = ref<number | null>(null)
 
-type SalespersonBindingRow = CustomerSalespersonBinding & { routeKey: string }
+const visibleColumns = computed(() => schema.filter((item) => isVisible(item.key)))
+const emptyText = computed(() => (loading.value ? ' ' : '暂无匹配的客户'))
 
-interface FormState extends Omit<CustomerSavePayload, 'salespersons'> {
-  customerCode: string
-  contracts: CustomerRecord['contracts']
-  salespersons: SalespersonBindingRow[]
-}
-
-function emptyForm(): FormState {
-  return {
-    customerCode: '',
-    customerName: '',
-    customerNature: 1,
-    customerType: 1,
-    memberLevel: 0,
-    companyName: '',
-    deptId: userStore.currentOrgId || undefined,
-    useScope: 3,
-    useDeptIds: [],
-    creditLimit: undefined,
-    email: '',
-    contactName: '',
-    contactPhone: '',
-    address: '',
-    senders: [{ senderName: '', senderPhone: '', isDefault: 1 }],
-    monthlyAllowed: 0,
-    monthlyPeriod: undefined,
-    signed: 0,
-    signTime: undefined,
-    contractValidFrom: undefined,
-    contractValidTo: undefined,
-    salespersons: [],
-    status: 1,
-    remark: '',
-    contracts: []
-  }
-}
-
-const form = reactive<FormState>(emptyForm())
-
-const rules: FormRules = {
-  customerName: [{ required: true, message: '请输入客户名称', trigger: 'blur' }],
-  customerNature: [{ required: true, message: '请选择客户性质', trigger: 'change' }],
-  customerType: [{ required: true, message: '请选择客户类型', trigger: 'change' }],
-  memberLevel: [{ required: true, message: '请选择会员等级', trigger: 'change' }],
-  contactPhone: [{ required: true, message: '请输入客户电话', trigger: 'blur' }],
-  useScope: [{ required: true, message: '请选择使用范围', trigger: 'change' }]
-}
-
-function phoneSuffix(phone?: string) {
-  if (!phone) return ''
-  return phone.length <= 4 ? `（${phone}）` : `（尾号${phone.slice(-4)}）`
+function cellText(value: unknown) {
+  if (value === null || value === undefined || value === '') return '—'
+  return value
 }
 
 function natureText(value: number) {
   return value === 2 ? '企业' : '个人'
 }
+
 function typeText(value: number) {
-  return CUSTOMER_TYPES.find((item) => item.value === value)?.label || '—'
+  return CUSTOMER_TYPE_OPTIONS.find((item) => item.value === value)?.label || '—'
 }
+
 function memberText(value: number) {
-  return MEMBER_LEVELS.find((item) => item.value === value)?.label || '—'
+  return MEMBER_LEVEL_OPTIONS.find((item) => item.value === value)?.label || '—'
 }
+
 function scopeText(value: number) {
-  return { 1: '全部', 2: '本机构', 3: '本机构及下级', 4: '指定机构' }[value] || '—'
+  return USE_SCOPE_OPTIONS.find((item) => item.value === value)?.label || '—'
 }
+
+function periodText(value?: number) {
+  if (!value) return '—'
+  return MONTHLY_PERIOD_OPTIONS.find((item) => item.value === value)?.label || '—'
+}
+
 function money(value?: number) {
   return Number(value || 0).toFixed(2)
 }
-function fileSizeText(size?: number) {
-  if (!size) return '—'
-  if (size < 1024) return `${size}B`
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)}KB`
-  return `${(size / 1024 / 1024).toFixed(1)}MB`
+
+function initFilters() {
+  schema.forEach((item) => {
+    if (item.filterType === 'numberrange' || item.filterType === 'daterange') {
+      filters[item.key] = []
+    } else if (item.filterType === 'select' && item.selectMultiple) {
+      filters[item.key] = []
+    } else {
+      filters[item.key] = undefined
+    }
+  })
 }
 
-function flatten(nodes: ManageScopeNode[], prefix = ''): { id: number; label: string }[] {
-  const result: { id: number; label: string }[] = []
-  for (const node of nodes) {
-    result.push({ id: node.id, label: prefix + node.deptName })
-    if (node.children?.length) {
-      result.push(...flatten(node.children, prefix + '　'))
+function buildFilterModes(): string | undefined {
+  const keyMap: Record<string, string> = {}
+  schema.forEach((item) => {
+    if (item.filterType === 'text' && item.filterMode === 'multi') {
+      keyMap[item.key] = item.key
     }
-  }
-  return result
+  })
+  const modes = filterModesParam(keyMap, textModes)
+  return Object.keys(modes).length ? JSON.stringify(modes) : undefined
+}
+
+/** 列筛选 → 后端 f_ 参数；空值不传 */
+function buildFilterParams(): Record<string, string> {
+  const params: Record<string, string> = {}
+  schema.forEach((item) => {
+    if (!isVisible(item.key)) return
+    const value = filters[item.key]
+    if (item.filterType === 'numberrange') {
+      const [min, max] = Array.isArray(value) ? value : []
+      if ((min !== undefined && min !== null && min !== '') || (max !== undefined && max !== null && max !== '')) {
+        params[`f_${item.key}`] = `${min ?? ''}~${max ?? ''}`
+      }
+      return
+    }
+    if (item.filterType === 'daterange') {
+      const [start, end] = Array.isArray(value) ? value : []
+      if (start || end) params[`f_${item.key}`] = `${start || ''}~${end || ''}`
+      return
+    }
+    if (Array.isArray(value)) {
+      if (value.length) params[`f_${item.key}`] = value.join(',')
+      return
+    }
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      params[`f_${item.key}`] = String(value).trim()
+    }
+  })
+  const modes = buildFilterModes()
+  if (modes) params.filterModes = modes
+  return params
+}
+
+function indexMethod(index: number): number {
+  return (page.value - 1) * pageSize.value + index + 1
 }
 
 async function loadPage() {
   loading.value = true
   try {
     const result = await getCustomerPage({
-      keyword: filters.keyword.trim() || undefined,
-      customerNature: filters.customerNature,
-      customerType: filters.customerType,
-      status: filters.status,
-      pageNum: page.value,
-      pageSize: pageSize.value
+      ...buildFilterParams(),
+      page: page.value,
+      pageSize: pageSize.value,
+      sortBy: sortState.sortBy,
+      sortOrder: sortState.sortOrder
     })
-    rows.value = result.records
-    total.value = result.total
+    rows.value = result.records || []
+    total.value = result.total || 0
+    summary.value = { creditLimit: result.summary?.creditLimit || 0 }
   } catch (error) {
+    rows.value = []
+    total.value = 0
+    summary.value = {}
     ElMessage.error((error as { message?: string })?.message || '客户列表加载失败')
   } finally {
     loading.value = false
   }
 }
 
-function search() {
-  page.value = 1
-  loadPage()
-}
-function resetFilters() {
-  filters.keyword = ''
-  filters.customerNature = undefined
-  filters.customerType = undefined
-  filters.status = undefined
-  search()
-}
 function handleSizeChange() {
   page.value = 1
   loadPage()
 }
 
-function resetForm() {
-  Object.assign(form, emptyForm())
-  editingId.value = undefined
-  defaultSenderIndex.value = 0
-  formRef.value?.clearValidate()
+function handleSortChange({ prop, order }: { prop?: string; order?: 'ascending' | 'descending' | null }) {
+  if (!order || !prop) {
+    sortState.sortBy = undefined
+    sortState.sortOrder = undefined
+  } else {
+    sortState.sortBy = prop
+    sortState.sortOrder = order === 'ascending' ? 'asc' : 'desc'
+  }
+  page.value = 1
+  loadPage()
 }
 
+let textTimer: ReturnType<typeof setTimeout> | undefined
+
+function onFilterChange(item: ColumnDef) {
+  if (textTimer) clearTimeout(textTimer)
+  const delay = item.filterType === 'text' ? 300 : 0
+  textTimer = setTimeout(() => {
+    page.value = 1
+    loadPage()
+  }, delay)
+}
+
+function resetFilters() {
+  initFilters()
+  Object.keys(textModes).forEach((key) => delete textModes[key])
+  sortState.sortBy = undefined
+  sortState.sortOrder = undefined
+  tableRef.value?.getTable()?.clearSort()
+  page.value = 1
+  loadPage()
+}
+
+/** 合计：仅汇总当前筛选范围内的授信金额，已用额度由授信服务实时计算不汇总 */
+function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
+  return columns.map((column, index) => {
+    if (index === 0) return `合计（共 ${total.value} 个客户）`
+    const def = schema.find((item) => item.label === column.label)
+    if (!def || def.key !== 'creditLimit' || !isVisible(def.key)) return ''
+    const value = summary.value.creditLimit
+    return value === undefined || value === null ? '—' : money(value)
+  })
+}
+
+/* ------------------------------ 列配置 ------------------------------ */
+function onStatesUpdate(next: ColumnItemState[]) {
+  states.value = next
+}
+
+async function handleColumnSave() {
+  await saveColumnConfig()
+}
+
+async function handleColumnReset() {
+  await resetColumnConfig()
+  tableRef.value?.resetColumnWidths()
+  page.value = 1
+  loadPage()
+}
+
+async function loadDeptOptions() {
+  try {
+    const scope = await getManageScope()
+    const list: ColumnOption[] = []
+    const walk = (nodes: ManageScopeNode[]) => {
+      nodes.forEach((node) => {
+        list.push({ label: node.deptName, value: node.id })
+        if (node.children?.length) walk(node.children)
+      })
+    }
+    walk(scope.tree || [])
+    deptFilterOptions.splice(0, deptFilterOptions.length, ...list)
+  } catch {
+    // 机构下拉失败不阻断列表
+  }
+}
+
+/* ------------------------------ 新增 / 编辑 ------------------------------ */
 function openCreate() {
-  resetForm()
+  editingId.value = null
   drawerVisible.value = true
 }
 
-async function openEdit(row: CustomerRecord) {
-  resetForm()
+function openEdit(row: CustomerRecord) {
   editingId.value = row.id
   drawerVisible.value = true
-  detailLoading.value = true
-  try {
-    const detail = await getCustomerDetail(row.id)
-    Object.assign(form, {
-      customerCode: detail.customerCode,
-      customerName: detail.customerName,
-      customerNature: detail.customerNature,
-      customerType: detail.customerType,
-      memberLevel: detail.memberLevel,
-      companyName: detail.companyName || '',
-      deptId: detail.deptId,
-      useScope: detail.useScope,
-      useDeptIds: detail.useDeptIds || [],
-      creditLimit: detail.creditLimit,
-      email: detail.email || '',
-      contactName: detail.contactName || '',
-      contactPhone: detail.contactPhone,
-      address: detail.address || '',
-      senders: (detail.senders || []).map((item) => ({
-        senderName: item.senderName,
-        senderPhone: item.senderPhone,
-        isDefault: item.isDefault
-      })) as CustomerSender[],
-      monthlyAllowed: detail.monthlyAllowed,
-      monthlyPeriod: detail.monthlyPeriod,
-      signed: detail.signed,
-      signTime: detail.signTime,
-      contractValidFrom: detail.contractValidFrom,
-      contractValidTo: detail.contractValidTo,
-      salespersons: (detail.salespersons || []).map((item) => ({
-        ...item,
-        routeKey: item.routeScope && item.routeId ? `${item.routeScope}:${item.routeId}` : '0:0'
-      })),
-      status: detail.status,
-      remark: detail.remark || '',
-      contracts: detail.contracts || []
-    })
-    defaultSenderIndex.value = Math.max(0, form.senders.findIndex((item) => item.isDefault === 1))
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '客户详情加载失败')
-  } finally {
-    detailLoading.value = false
-  }
 }
 
-function addSender() {
-  form.senders.push({ senderName: '', senderPhone: '', isDefault: 0 })
-}
-function removeSender(index: number) {
-  if (form.senders.length <= 1) return
-  form.senders.splice(index, 1)
-  if (defaultSenderIndex.value >= form.senders.length) defaultSenderIndex.value = 0
-}
-function addSalespersonBinding() {
-  form.salespersons.push({ salespersonId: 0, routeKey: '0:0' })
-}
-
-function buildPayload(): CustomerSavePayload {
-  const senders = form.senders
-    .filter((item) => item.senderName.trim() && item.senderPhone.trim())
-    .map((item, index) => ({
-      senderName: item.senderName.trim(),
-      senderPhone: item.senderPhone.trim(),
-      isDefault: index === defaultSenderIndex.value ? 1 : 0,
-      sortOrder: index
-    }))
-  const salespersons = form.salespersons
-    .filter((item) => item.salespersonId)
-    .map((item, index) => {
-      const key = item.routeKey || '0:0'
-      const [scope, routeId] = key.split(':').map(Number)
-      return {
-        salespersonId: item.salespersonId,
-        routeScope: scope === 0 ? null : scope,
-        routeId: scope === 0 ? null : routeId,
-        sortOrder: index
-      }
-    })
-  return {
-    customerName: form.customerName.trim(),
-    customerNature: form.customerNature,
-    customerType: form.customerType,
-    memberLevel: form.memberLevel,
-    companyName: form.customerNature === 2 ? form.companyName?.trim() : undefined,
-    deptId: form.deptId,
-    useScope: form.useScope,
-    useDeptIds: form.useScope === 4 ? form.useDeptIds : [],
-    creditLimit: form.creditLimit,
-    email: form.email?.trim() || undefined,
-    contactName: form.contactName?.trim() || undefined,
-    contactPhone: form.contactPhone.trim(),
-    address: form.address?.trim() || undefined,
-    senders,
-    monthlyAllowed: form.monthlyAllowed,
-    monthlyPeriod: form.monthlyAllowed ? form.monthlyPeriod : undefined,
-    signed: form.signed,
-    signTime: form.signed ? form.signTime : undefined,
-    contractValidFrom: form.signed ? form.contractValidFrom : undefined,
-    contractValidTo: form.signed ? form.contractValidTo : undefined,
-    salespersons,
-    status: form.status,
-    remark: form.remark?.trim() || undefined
-  }
-}
-
-async function submit() {
-  if (!formRef.value) return
-  const valid = await formRef.value.validate().catch(() => false)
-  if (!valid) return
-  if (!form.senders.some((item) => item.senderName.trim() && item.senderPhone.trim())) {
-    ElMessage.warning('请至少维护一个发货人（姓名和电话必填）')
-    return
-  }
-  if (form.customerNature === 2 && !form.companyName?.trim()) {
-    ElMessage.warning('企业客户必须填写公司名称')
-    return
-  }
-  submitting.value = true
-  try {
-    const payload = buildPayload()
-    if (editingId.value) {
-      await updateCustomer(editingId.value, payload)
-      ElMessage.success('保存成功')
-    } else {
-      await createCustomer(payload)
-      ElMessage.success('新增成功')
-    }
-    drawerVisible.value = false
-    await loadPage()
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '保存失败')
-  } finally {
-    submitting.value = false
-  }
+function handleSaved() {
+  page.value = 1
+  loadPage()
 }
 
 async function toggleStatus(row: CustomerRecord) {
@@ -675,125 +546,211 @@ async function remove(row: CustomerRecord) {
   }
 }
 
-function beforeContractUpload(file: File) {
-  const allowed = ['image/jpeg', 'image/png', 'application/pdf']
-  if (!allowed.includes(file.type)) {
-    ElMessage.warning('合同仅支持 jpg / png / pdf')
-    return false
-  }
-  if (file.size > 10 * 1024 * 1024) {
-    ElMessage.warning('合同不能超过 10MB')
-    return false
-  }
-  return true
-}
+/* ------------------------------ 异步导出 ------------------------------ */
+const exportTasks = ref<ExportTask[]>([])
+const exportSubmitting = ref(false)
+let exportTimer: number | undefined
 
-async function handleContractUpload(options: UploadRequestOptions) {
-  if (!editingId.value) return
-  try {
-    await uploadCustomerContract(editingId.value, options.file)
-    ElMessage.success('合同上传成功')
-    const detail = await getCustomerDetail(editingId.value)
-    form.contracts = detail.contracts || []
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '合同上传失败')
-  }
-}
+const activeExportCount = computed(
+  () => exportTasks.value.filter((item) => item.status === 0 || item.status === 10).length
+)
 
-async function viewContract(row: { id: number }) {
+async function handleExport() {
+  if (exportSubmitting.value) return
+  exportSubmitting.value = true
   try {
-    const blob = await downloadCustomerContract(row.id)
-    const url = URL.createObjectURL(blob)
-    window.open(url, '_blank')
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '合同打开失败')
-  }
-}
-
-async function removeContract(row: { id: number }) {
-  try {
-    await ElMessageBox.confirm('确定删除该合同附件吗？', '删除确认', { type: 'warning' })
-    await deleteCustomerContract(row.id)
-    if (editingId.value) {
-      const detail = await getCustomerDetail(editingId.value)
-      form.contracts = detail.contracts || []
-    }
-    ElMessage.success('已删除')
-  } catch (error) {
-    if (error !== 'cancel') {
-      ElMessage.error((error as { message?: string })?.message || '删除失败')
-    }
-  }
-}
-
-onMounted(async () => {
-  try {
-    const [scope, salespersons, routes] = await Promise.all([
-      getManageScope(),
-      getSalespersonOptions(),
-      getRouteOptions()
-    ])
-    deptOptions.value = flatten(scope.tree || [])
-    salespersonOptions.value = salespersons
-    routeOptions.value = routes
+    const columns = visibleColumns.value.map((item) => item.key)
+    const result = await createExportTask({
+      taskType: 'customer',
+      filters: buildFilterParams(),
+      sort: { sortBy: sortState.sortBy, sortOrder: sortState.sortOrder },
+      columns
+    })
+    ElMessage.success('已提交，可在导出任务中查看')
+    await refreshExportTask(result.taskId)
+    startExportPolling()
   } catch {
-    // 下拉数据失败不阻断列表
+    // 请求层已提示
+  } finally {
+    exportSubmitting.value = false
   }
-  await loadPage()
+}
+
+async function refreshExportTask(id: number) {
+  try {
+    const task = await getExportTask(id)
+    const index = exportTasks.value.findIndex((item) => item.id === id)
+    if (index >= 0) exportTasks.value[index] = task
+    else exportTasks.value.unshift(task)
+  } catch {
+    // 单次轮询失败不打断列表
+  }
+}
+
+function startExportPolling() {
+  if (exportTimer) return
+  exportTimer = window.setInterval(async () => {
+    if (document.hidden) return
+    const active = exportTasks.value.filter((item) => item.status === 0 || item.status === 10)
+    for (const task of active) {
+      await refreshExportTask(task.id)
+    }
+    if (!exportTasks.value.some((item) => item.status === 0 || item.status === 10)) {
+      stopExportPolling()
+    }
+  }, 3000)
+}
+
+function stopExportPolling() {
+  if (exportTimer) {
+    clearInterval(exportTimer)
+    exportTimer = undefined
+  }
+}
+
+function exportStatusText(task: ExportTask): string {
+  switch (task.status) {
+    case 0:
+      return '排队中'
+    case 10:
+      return `生成中（已处理 ${task.processedRows || 0} 行）`
+    case 20:
+      return '已完成'
+    case 30:
+      return `失败：${task.failReason || '未知原因'}`
+    case 40:
+      return '已过期'
+    default:
+      return '未知状态'
+  }
+}
+
+function exportStatusClass(task: ExportTask): string {
+  if (task.status === 20) return 'is-success'
+  if (task.status === 30) return 'is-danger'
+  if (task.status === 40) return 'is-muted'
+  return 'is-running'
+}
+
+async function downloadTask(task: ExportTask) {
+  try {
+    const blob = await downloadExportTask(task.id)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = task.fileName || `客户档案_${task.id}.xlsx`
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch {
+    // 请求层已提示
+  }
+}
+
+onMounted(() => {
+  initFilters()
+  loadColumnConfig()
+  loadDeptOptions()
+  loadPage()
 })
 
+onBeforeUnmount(() => {
+  stopExportPolling()
+  if (textTimer) clearTimeout(textTimer)
+})
 </script>
 
 <style scoped>
-.keyword {
-  width: 230px;
+.table-wrap {
+  flex: 1;
+  min-height: 0;
 }
-.filter {
-  width: 130px;
+
+.customer-table :deep(.el-table__header th) {
+  height: 61px;
+  padding: 2px 0;
 }
-.pager {
+
+.customer-table :deep(.el-table__header th .cell) {
+  overflow: visible;
+  line-height: 1.4;
+}
+
+.col-head {
   display: flex;
-  justify-content: flex-end;
-  padding: 12px 0;
-}
-.customer-name {
-  display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 4px;
+  align-items: stretch;
 }
-.phone-suffix {
+
+.col-head__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--font-weight-medium);
+}
+
+.table-pager {
+  margin-left: 4px;
+}
+
+.money {
+  font-variant-numeric: tabular-nums;
+}
+
+.export-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.export-panel__head {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--color-border-light);
   color: var(--color-text-secondary);
   font-size: var(--font-size-extra-small);
 }
-.sub-text {
-  color: var(--color-text-placeholder);
-  font-size: var(--font-size-extra-small);
-}
-.section-title {
+
+.export-task {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  margin: 18px 0 10px;
-  padding-left: 8px;
-  border-left: 3px solid var(--color-primary);
-  font-weight: 600;
 }
-.form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: 16px;
+
+.export-task__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
-.form-grid .span2 {
-  grid-column: span 2;
+
+.export-task__status {
+  font-size: 13px;
 }
-.full {
-  width: 100%;
+
+.export-task__status.is-success {
+  color: var(--color-success);
 }
-.form-hint {
-  margin: 2px 0 8px;
-  color: var(--color-text-placeholder);
-  font-size: var(--font-size-extra-small);
-  line-height: 1.5;
+
+.export-task__status.is-danger {
+  color: var(--color-danger);
+}
+
+.export-task__status.is-muted {
+  color: var(--color-text-secondary);
+}
+
+.export-task__status.is-running {
+  color: var(--color-primary);
+}
+
+.export-task__time {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.export-task__progress {
+  color: var(--color-text-secondary);
+  font-size: 12px;
 }
 </style>

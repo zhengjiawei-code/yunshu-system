@@ -68,6 +68,7 @@ export interface CustomerRecord {
   contracts?: CustomerContract[]
 }
 
+/** 列表查询：表头筛选使用 f_ 前缀，区间值用 ~ 分隔；分页/排序字段单独传 */
 export interface CustomerQuery {
   keyword?: string
   customerNature?: number
@@ -75,14 +76,20 @@ export interface CustomerQuery {
   memberLevel?: number
   status?: number
   useScope?: number
-  deptId?: number[]
+  monthlyAllowed?: number
+  signed?: number
+  deptId?: number
   pageNum?: number
   pageSize?: number
+  sortBy?: string
+  sortOrder?: 'asc' | 'desc'
+  [key: string]: unknown
 }
 
 export interface CustomerPage {
   records: CustomerRecord[]
   total: number
+  summary?: { creditLimit?: number }
 }
 
 export interface CustomerSavePayload {

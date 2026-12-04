@@ -35,6 +35,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 /** 客户管理：档案、授信、发货人、使用范围、合同、开单匹配 */
 @Tag(name = "客户管理-客户档案")
@@ -46,10 +47,10 @@ public class CustomerController {
     private final CustomerService customerService;
     private final CustomerMatchService customerMatchService;
 
-    @Operation(summary = "客户分页：管理范围内 + 可使用客户")
+    @Operation(summary = "客户分页：管理范围内 + 可使用客户；支持表头 f_ 筛选、排序与合计")
     @GetMapping("/page")
-    public ApiResult<CustomerPageVO> page(CustomerQuery query) {
-        return ApiResult.ok(customerService.page(query));
+    public ApiResult<CustomerPageVO> page(@RequestParam Map<String, String> params) {
+        return ApiResult.ok(customerService.page(CustomerQuery.from(params)));
     }
 
     @Operation(summary = "客户详情（含发货人/使用机构/业务员绑定/合同/授信）")

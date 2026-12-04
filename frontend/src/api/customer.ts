@@ -3,14 +3,14 @@ import type {
   CustomerCredit,
   CustomerMatch,
   CustomerPage,
-  CustomerQuery,
   CustomerRecord,
   CustomerSalespersonResolve,
   CustomerSavePayload,
   RouteOption
 } from '@/types/customer'
 
-export function getCustomerPage(query: CustomerQuery): Promise<CustomerPage> {
+/** 列表查询：除分页/排序外，字段筛选统一使用 f_ 前缀（creditLimit 等区间用 ~ 分隔） */
+export function getCustomerPage(query: Record<string, unknown>): Promise<CustomerPage> {
   return request({ url: '/v1/customer/archives/page', method: 'get', params: query })
 }
 
