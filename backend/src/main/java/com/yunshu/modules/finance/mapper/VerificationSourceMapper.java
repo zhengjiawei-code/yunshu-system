@@ -4,7 +4,9 @@ import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -62,4 +64,44 @@ public interface VerificationSourceMapper {
     Map<String, Object> sumOccupied(@Param("sourceType") Integer sourceType,
                                     @Param("sourceId") Long sourceId,
                                     @Param("feeCode") String feeCode);
+
+    /** 账单涉及的全部来源单据（撤销时账单明细已逻辑删除，需先从内存列表取来源） */
+    @Select("SELECT DISTINCT source_type, source_id FROM biz_verification_item "
+            + "WHERE bill_id = #{billId} AND deleted = 0 ORDER BY source_type, source_id")
+    List<Map<String, Object>> selectBillSources(@Param("billId") Long billId);
+
+    /**
+     * 按费用编码汇总来源单据的已核 / 核销中金额。
+     * 使用锁定读，确保并发账单状态变更后读到最新已提交明细，避免冗余列被旧快照覆盖。
+     */
+    @InterceptorIgnore(dataPermission = "true")
+    @Select("SELECT i.fee_code, "
+            + "IFNULL(SUM(CASE WHEN b.audit_status = 1 AND b.settle_status = 1 "
+            + "THEN i.actual_amount ELSE 0 END), 0) AS verified, "
+            + "IFNULL(SUM(CASE WHEN b.audit_status IN (0,1) AND b.settle_status = 0 "
+            + "THEN i.actual_amount ELSE 0 END), 0) AS pending "
+            + "FROM biz_verification_item i JOIN biz_verification_bill b ON b.id = i.bill_id AND b.deleted = 0 "
+            + "WHERE i.deleted = 0 AND i.source_type = #{sourceType} AND i.source_id = #{sourceId} "
+            + "GROUP BY i.fee_code FOR UPDATE")
+    List<Map<String, Object>> sumSourceTotals(@Param("sourceType") Integer sourceType,
+                                              @Param("sourceId") Long sourceId);
+
+    /** 冗余列维护：列名由服务层常量白名单生成，单表更新 */
+    @InterceptorIgnore(dataPermission = "true")
+    @Update("<script>UPDATE biz_waybill SET "
+            + "<foreach collection='updates' item='u' separator=','>${u.col} = #{u.value}</foreach>"
+            + ", update_time = update_time WHERE id = #{id}</script>")
+    int updateWaybillTotals(@Param("id") Long id, @Param("updates") List<Map<String, Object>> updates);
+
+    @InterceptorIgnore(dataPermission = "true")
+    @Update("<script>UPDATE biz_trip SET "
+            + "<foreach collection='updates' item='u' separator=','>${u.col} = #{u.value}</foreach>"
+            + ", update_time = update_time WHERE id = #{id}</script>")
+    int updateTripTotals(@Param("id") Long id, @Param("updates") List<Map<String, Object>> updates);
+
+    @InterceptorIgnore(dataPermission = "true")
+    @Update("<script>UPDATE biz_trip_dest SET "
+            + "<foreach collection='updates' item='u' separator=','>${u.col} = #{u.value}</foreach>"
+            + ", update_time = update_time WHERE id = #{id}</script>")
+    int updateDestTotals(@Param("id") Long id, @Param("updates") List<Map<String, Object>> updates);
 }

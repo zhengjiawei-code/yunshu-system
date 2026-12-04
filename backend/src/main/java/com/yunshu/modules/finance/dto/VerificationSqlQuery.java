@@ -62,15 +62,6 @@ public class VerificationSqlQuery {
 
     private List<Long> ids;
 
-    private boolean needItems;
-
-    private boolean needGroup;
-
-    /** 费用事实类 Tab 的默认视图：只按费用存在性取当页来源 ID，避免整表分组 */
-    private boolean existenceOnly;
-
-    private boolean numbersOnly;
-
     /** 已白名单化的 ORDER BY 子句 */
     private String orderBy;
 
@@ -78,22 +69,8 @@ public class VerificationSqlQuery {
 
     private int limit;
 
-    /** 是否存在需要访问运单表的来源过滤条件（用于省略无谓的 JOIN） */
-    public boolean hasWaybillFilter() {
-        return (sourceNo != null && !sourceNo.isBlank())
-                || (sourceName != null && !sourceName.isBlank())
-                || !statusCodes.isEmpty()
-                || !deptNames.isEmpty()
-                || createStart != null
-                || createEnd != null;
-    }
-
     public boolean hasFeeRange() {
         return !feeMin.isEmpty() || !feeMax.isEmpty();
-    }
-
-    public boolean hasAmountRange() {
-        return amountMin != null || amountMax != null;
     }
 
     public boolean hasItemRange() {

@@ -77,49 +77,14 @@ public class VerificationQueryService {
                 ? new ArrayList<>()
                 : loadRowsByIds(tab, q, ids);
 
-        long total;
-        BigDecimal amount;
-        BigDecimal verified;
-        BigDecimal pending;
-        BigDecimal remaining;
-        if (needFallbackSummary(q)) {
-            VerificationSqlQuery nq = copy(q);
-            nq.setIds(null);
-            nq.setNumbersOnly(true);
-            nq.setNeedItems(true);
-            nq.setNeedGroup(true);
-            nq.setOffset(0);
-            nq.setLimit(0);
-            nq.setOrderBy("NULL");
-            List<Map<String, Object>> numbers = selectRows(tab, nq);
-            total = numbers.size();
-            amount = BigDecimal.ZERO;
-            verified = BigDecimal.ZERO;
-            pending = BigDecimal.ZERO;
-            remaining = BigDecimal.ZERO;
-            for (Map<String, Object> row : numbers) {
-                amount = amount.add(decimal(row.get("amount")));
-                verified = verified.add(decimal(row.get("verified")));
-                pending = pending.add(decimal(row.get("pending")));
-                remaining = remaining.add(decimal(row.get("remaining")));
-            }
-        } else if (q.isFactAmount() && "waybill".equals(tab.getEntity())) {
-            Map<String, Object> facts = queryMapper.summaryWaybillFacts(q);
-            Long factTotal = facts == null ? null : longValue(facts.get("total"));
-            total = factTotal == null ? 0L : factTotal;
-            amount = decimal(facts == null ? null : facts.get("amount"));
-            Map<String, Object> items = summaryItems(tab, q);
-            verified = decimal(items.get("verified"));
-            pending = decimal(items.get("pending"));
-            remaining = totalRemaining(amount, verified, pending);
-        } else {
-            total = countRows(tab, q);
-            amount = summaryAmount(tab, q);
-            Map<String, Object> items = summaryItems(tab, q);
-            verified = decimal(items.get("verified"));
-            pending = decimal(items.get("pending"));
-            remaining = totalRemaining(amount, verified, pending);
-        }
+        long total = countRows(tab, q);
+        BigDecimal amount = summaryAmount(tab, q);
+        Map<String, Object> items = summaryItems(tab, q);
+        BigDecimal verified = decimal(items.get("verified"));
+        BigDecimal pending = decimal(items.get("pending"));
+        BigDecimal remaining = items.get("remaining") == null
+                ? totalRemaining(amount, verified, pending)
+                : decimal(items.get("remaining"));
 
         VerificationPageVO vo = new VerificationPageVO();
         vo.setRecords(records);
@@ -140,8 +105,6 @@ public class VerificationQueryService {
         VerifyTab tab = VerifyTab.of(query.getTab());
         VerificationSqlQuery q = buildSqlQuery(tab, query, 1, EXPORT_BATCH);
         q.setIds(null);
-        q.setNeedItems(true);
-        q.setNeedGroup(q.isFactAmount() || q.isNeedItems());
         List<VerificationRowVO> all = new ArrayList<>();
         int offset = 0;
         while (true) {
@@ -178,9 +141,6 @@ public class VerificationQueryService {
     private List<VerificationRowVO> loadRowsByIds(VerifyTab tab, VerificationSqlQuery base, List<Long> ids) {
         VerificationSqlQuery q = copy(base);
         q.setIds(ids);
-        q.setNumbersOnly(false);
-        q.setNeedItems(true);
-        q.setNeedGroup(true);
         q.setOffset(0);
         q.setLimit(0);
         Map<Long, VerificationRowVO> byId = new LinkedHashMap<>();
@@ -240,14 +200,6 @@ public class VerificationQueryService {
         return row == null ? Map.of() : row;
     }
 
-    private boolean needFallbackSummary(VerificationSqlQuery q) {
-        boolean itemFilter = (q.getVerifyStatuses() != null && !q.getVerifyStatuses().isEmpty())
-                || q.hasItemRange();
-        // 金额/费用区间在分页 SQL 已下推；但汇总明细口径无法直接复用该条件，需走兜底汇总
-        boolean valueFilter = q.hasAmountRange() || q.hasFeeRange();
-        return itemFilter || valueFilter;
-    }
-
     private String idColumn(VerifyTab tab) {
         return switch (tab.getEntity()) {
             case "trip" -> "t.id";
@@ -265,28 +217,10 @@ public class VerificationQueryService {
                 || tab == VerifyTab.TRANSFER || tab == VerifyTab.DISPATCH;
         q.setFactAmount(factAmount);
         parseFilters(q, query.getFilters());
-
-        boolean itemSort = isItemSort(query.getSortBy());
-        boolean itemFilter = (q.getVerifyStatuses() != null && !q.getVerifyStatuses().isEmpty())
-                || q.hasItemRange();
-        q.setNeedItems(itemSort || itemFilter);
-        q.setNeedGroup(factAmount || q.isNeedItems());
-        q.setExistenceOnly(factAmount && "waybill".equals(tab.getEntity())
-                && !q.isNeedItems() && !q.hasAmountRange() && !q.hasFeeRange()
-                && !"amount".equals(query.getSortBy()) && !isFeeSort(query.getSortBy()));
         q.setOrderBy(buildOrderBy(tab, query.getSortBy(), query.getSortOrder()));
         q.setOffset((pageNum - 1) * pageSize);
         q.setLimit(pageSize);
         return q;
-    }
-
-    private boolean isItemSort(String sortBy) {
-        return "verifyStatus".equals(sortBy) || "verified".equals(sortBy)
-                || "pending".equals(sortBy) || "remaining".equals(sortBy);
-    }
-
-    private boolean isFeeSort(String sortBy) {
-        return sortBy != null && sortBy.startsWith("fee_");
     }
 
     private String buildOrderBy(VerifyTab tab, String sortBy, String sortOrder) {
@@ -306,9 +240,10 @@ public class VerificationQueryService {
                     : "dest".equals(entity) ? "d.dest_dept_name" : "w.customer_name";
             case "statusCode" -> "trip".equals(entity) ? "t.trip_status"
                     : "dest".equals(entity) ? "d.sub_status" : "w.status";
-            case "deptName" -> "waybill".equals(entity) ? "w.dept_name" : "MAX(sd.dept_name)";
+            case "deptName" -> "waybill".equals(entity) ? "w.dept_name" : "sd.dept_name";
             case "createTime" -> timeCol;
-            case "verifyStatus", "amount", "verified", "pending", "remaining" -> sortBy;
+            case "verifyStatus" -> "verify_status";
+            case "amount", "verified", "pending", "remaining" -> sortBy;
             default -> null;
         };
         if (column == null) {
@@ -440,10 +375,6 @@ public class VerificationQueryService {
         q.setFeeMin(new LinkedHashMap<>(source.getFeeMin()));
         q.setFeeMax(new LinkedHashMap<>(source.getFeeMax()));
         q.setIds(source.getIds() == null ? null : new ArrayList<>(source.getIds()));
-        q.setNeedItems(source.isNeedItems());
-        q.setNeedGroup(source.isNeedGroup());
-        q.setExistenceOnly(source.isExistenceOnly());
-        q.setNumbersOnly(source.isNumbersOnly());
         q.setOrderBy(source.getOrderBy());
         q.setOffset(source.getOffset());
         q.setLimit(source.getLimit());

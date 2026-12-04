@@ -22,9 +22,6 @@ public interface VerificationQueryMapper {
 
     Map<String, Object> summaryWaybillAmount(@Param("q") VerificationSqlQuery q);
 
-    /** 运单费用事实类 Tab：一次扫描同时得到条数与金额，避免两次百万行 JOIN */
-    Map<String, Object> summaryWaybillFacts(@Param("q") VerificationSqlQuery q);
-
     Map<String, Object> summaryWaybillItems(@Param("q") VerificationSqlQuery q);
 
     List<Map<String, Object>> selectTripPageIds(@Param("q") VerificationSqlQuery q);

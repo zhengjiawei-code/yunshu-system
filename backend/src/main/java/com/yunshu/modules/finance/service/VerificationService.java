@@ -49,6 +49,7 @@ public class VerificationService {
     private final BizVerificationOplogMapper oplogMapper;
     private final SysPayChannelMapper channelMapper;
     private final FinanceNoGenerator noGenerator;
+    private final VerificationTotalsService totalsService;
     private final ObjectMapper objectMapper;
 
     @DS("master")
@@ -257,6 +258,8 @@ public class VerificationService {
         log.setDeptId(billDept);
         log.setCreateBy(context.getUserId());
         oplogMapper.insert(log);
+
+        totalsService.refreshBill(bill.getId());
 
         return detail(bill.getId());
     }

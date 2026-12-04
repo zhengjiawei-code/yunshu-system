@@ -47,6 +47,7 @@ public class BillService {
     private final BizVerificationSettleMapper settleMapper;
     private final BizVerificationOplogMapper oplogMapper;
     private final FinanceNoGenerator noGenerator;
+    private final VerificationTotalsService totalsService;
     private final ObjectMapper objectMapper;
 
     public BillPageVO page(BillListQuery query) {
@@ -137,6 +138,7 @@ public class BillService {
         if (updated == 0) {
             throw new BizException(409, "账单状态已变化，请刷新后重试");
         }
+        totalsService.refreshBill(id);
         writeLog(bill, result == 1 ? FinanceEnums.OP_AUDIT_PASS : FinanceEnums.OP_REJECT,
                 bill.getTotalAmount(), operator, context, request.getRemark());
         return detail(id);
@@ -164,6 +166,7 @@ public class BillService {
         if (updated == 0) {
             throw new BizException(409, "仅已审核且未结算的账单可取消审核");
         }
+        totalsService.refreshBill(id);
         writeLog(bill, FinanceEnums.OP_CANCEL_AUDIT, bill.getTotalAmount(), operator, context, request.getReason());
         return detail(id);
     }
@@ -211,6 +214,8 @@ public class BillService {
                 .set(BizVerificationItem::getSettleTime, now)
                 .set(BizVerificationItem::getSettleByName, operator));
 
+        totalsService.refreshBill(id);
+
         writeLog(bill, FinanceEnums.OP_SETTLE, bill.getTotalAmount(), operator, context,
                 request == null ? null : request.getRemark());
         return detail(id);
@@ -256,6 +261,8 @@ public class BillService {
                 .set(BizVerificationItem::getSettleTime, null)
                 .set(BizVerificationItem::getSettleByName, null));
 
+        totalsService.refreshBill(id);
+
         writeLog(bill, FinanceEnums.OP_CANCEL_SETTLE, bill.getTotalAmount(), operator, context, request.getReason());
         return detail(id);
     }
@@ -288,6 +295,8 @@ public class BillService {
         itemMapper.update(null, new LambdaUpdateWrapper<BizVerificationItem>()
                 .eq(BizVerificationItem::getBillId, id)
                 .set(BizVerificationItem::getDeleted, 1));
+
+        totalsService.refreshSources(items);
 
         BizVerificationOplog log = buildLog(bill, FinanceEnums.OP_REVOKE, bill.getTotalAmount(),
                 operatorName(context), context, request.getReason());

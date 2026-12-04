@@ -2,149 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.yunshu.modules.finance.mapper.VerificationQueryMapper">
 
-    <!-- ==================== 通用片段 ==================== -->
-
-    <sql id="signedItemAmount">
-        <choose>
-            <when test="q.tab == 'ALL'">
-                (CASE WHEN i.fee_code IN ('FEE0024','FEE0025') THEN -i.actual_amount ELSE i.actual_amount END)
-            </when>
-            <otherwise>i.actual_amount</otherwise>
-        </choose>
-    </sql>
-
-    <sql id="verifiedExpr">
-        SUM(CASE WHEN b.audit_status = 1 AND b.settle_status = 1
-                 THEN <include refid="signedItemAmount"/> ELSE 0 END)
-    </sql>
-
-    <sql id="pendingExpr">
-        SUM(CASE WHEN b.audit_status IN (0,1) AND b.settle_status = 0
-                 THEN <include refid="signedItemAmount"/> ELSE 0 END)
-    </sql>
-
-    <sql id="verifiedRawExpr">
-        SUM(CASE WHEN b.audit_status = 1 AND b.settle_status = 1
-                 THEN i.actual_amount ELSE 0 END)
-    </sql>
-
-    <sql id="pendingRawExpr">
-        SUM(CASE WHEN b.audit_status IN (0,1) AND b.settle_status = 0
-                 THEN i.actual_amount ELSE 0 END)
-    </sql>
-
     <!-- ==================== 运单级 Tab ==================== -->
-
-    <sql id="wbFeeAgg">
-        <choose>
-            <when test="q.tab == 'ALL'">
-                MAX(w.prepaid_fee) AS fee_0,
-                MAX(w.collect_fee) AS fee_1,
-                MAX(w.return_fee) AS fee_2,
-                MAX(w.monthly_fee) AS fee_3,
-                IFNULL(MAX(w.cash_back),0) AS fee_4,
-                IFNULL(MAX(w.owe_back),0) AS fee_5,
-            </when>
-            <when test="q.tab == 'PREPAID'">MAX(w.prepaid_fee) AS fee_0,</when>
-            <when test="q.tab == 'COLLECT'">MAX(w.collect_fee) AS fee_0,</when>
-            <when test="q.tab == 'RETURN'">MAX(w.return_fee) AS fee_0,</when>
-            <when test="q.tab == 'MONTHLY'">MAX(w.monthly_fee) AS fee_0,</when>
-            <when test="q.tab == 'REBATE'">
-                IFNULL(MAX(w.cash_back),0) AS fee_0,
-                IFNULL(MAX(w.owe_back),0) AS fee_1,
-            </when>
-            <when test="q.tab == 'TRANSFER'">
-                IFNULL(MAX(f0.amount),0) AS fee_0,
-                IFNULL(MAX(f1.amount),0) AS fee_1,
-            </when>
-            <when test="q.tab == 'DISPATCH'">
-                IFNULL(MAX(f0.amount),0) AS fee_0,
-                IFNULL(MAX(f1.amount),0) AS fee_1,
-            </when>
-            <otherwise>IFNULL(MAX(w.cod_amount),0) AS fee_0,</otherwise>
-        </choose>
-    </sql>
-
-    <sql id="wbAmountAgg">
-        <choose>
-            <when test="q.tab == 'ALL'">
-                (MAX(w.prepaid_fee) + MAX(w.collect_fee) + MAX(w.return_fee) + MAX(w.monthly_fee)
-                    - IFNULL(MAX(w.cash_back),0) - IFNULL(MAX(w.owe_back),0))
-            </when>
-            <when test="q.tab == 'PREPAID'">MAX(w.prepaid_fee)</when>
-            <when test="q.tab == 'COLLECT'">MAX(w.collect_fee)</when>
-            <when test="q.tab == 'RETURN'">MAX(w.return_fee)</when>
-            <when test="q.tab == 'MONTHLY'">MAX(w.monthly_fee)</when>
-            <when test="q.tab == 'REBATE'">(IFNULL(MAX(w.cash_back),0) + IFNULL(MAX(w.owe_back),0))</when>
-            <when test="q.tab == 'TRANSFER'">
-                (IFNULL(MAX(f0.amount),0) + IFNULL(MAX(f1.amount),0))
-            </when>
-            <when test="q.tab == 'DISPATCH'">
-                (IFNULL(MAX(f0.amount),0) + IFNULL(MAX(f1.amount),0))
-            </when>
-            <otherwise>IFNULL(MAX(w.cod_amount),0)</otherwise>
-        </choose>
-    </sql>
-
-    <sql id="wbRawAgg">
-        <choose>
-            <when test="q.tab == 'ALL'">
-                (MAX(w.prepaid_fee) + MAX(w.collect_fee) + MAX(w.return_fee) + MAX(w.monthly_fee)
-                    + IFNULL(MAX(w.cash_back),0) + IFNULL(MAX(w.owe_back),0))
-            </when>
-            <when test="q.tab == 'TRANSFER' or q.tab == 'DISPATCH'">
-                <include refid="wbAmountAgg"/>
-            </when>
-            <otherwise><include refid="wbAmountAgg"/></otherwise>
-        </choose>
-    </sql>
-
-    <sql id="wbFeePlain">
-        <choose>
-            <when test="q.tab == 'ALL'">
-                IFNULL(w.prepaid_fee,0) AS fee_0,
-                IFNULL(w.collect_fee,0) AS fee_1,
-                IFNULL(w.return_fee,0) AS fee_2,
-                IFNULL(w.monthly_fee,0) AS fee_3,
-                IFNULL(w.cash_back,0) AS fee_4,
-                IFNULL(w.owe_back,0) AS fee_5,
-            </when>
-            <when test="q.tab == 'PREPAID'">IFNULL(w.prepaid_fee,0) AS fee_0,</when>
-            <when test="q.tab == 'COLLECT'">IFNULL(w.collect_fee,0) AS fee_0,</when>
-            <when test="q.tab == 'RETURN'">IFNULL(w.return_fee,0) AS fee_0,</when>
-            <when test="q.tab == 'MONTHLY'">IFNULL(w.monthly_fee,0) AS fee_0,</when>
-            <when test="q.tab == 'REBATE'">
-                IFNULL(w.cash_back,0) AS fee_0,
-                IFNULL(w.owe_back,0) AS fee_1,
-            </when>
-            <otherwise>IFNULL(w.cod_amount,0) AS fee_0,</otherwise>
-        </choose>
-    </sql>
-
-    <sql id="wbAmountPlain">
-        <choose>
-            <when test="q.tab == 'ALL'">
-                (IFNULL(w.prepaid_fee,0) + IFNULL(w.collect_fee,0) + IFNULL(w.return_fee,0) + IFNULL(w.monthly_fee,0)
-                    - IFNULL(w.cash_back,0) - IFNULL(w.owe_back,0))
-            </when>
-            <when test="q.tab == 'PREPAID'">IFNULL(w.prepaid_fee,0)</when>
-            <when test="q.tab == 'COLLECT'">IFNULL(w.collect_fee,0)</when>
-            <when test="q.tab == 'RETURN'">IFNULL(w.return_fee,0)</when>
-            <when test="q.tab == 'MONTHLY'">IFNULL(w.monthly_fee,0)</when>
-            <when test="q.tab == 'REBATE'">(IFNULL(w.cash_back,0) + IFNULL(w.owe_back,0))</when>
-            <otherwise>IFNULL(w.cod_amount,0)</otherwise>
-        </choose>
-    </sql>
-
-    <sql id="wbRawPlain">
-        <choose>
-            <when test="q.tab == 'ALL'">
-                (IFNULL(w.prepaid_fee,0) + IFNULL(w.collect_fee,0) + IFNULL(w.return_fee,0) + IFNULL(w.monthly_fee,0)
-                    + IFNULL(w.cash_back,0) + IFNULL(w.owe_back,0))
-            </when>
-            <otherwise><include refid="wbAmountPlain"/></otherwise>
-        </choose>
-    </sql>
 
     <sql id="wbSourceFilters">
         <if test="q.sourceNo != null">
@@ -169,14 +27,161 @@
         </if>
     </sql>
 
-    <!-- 源字段级金额/费用区间（无需分组时直接下推到 WHERE） -->
-    <sql id="wbPlainValueFilters">
-        <if test="q.amountMin != null">
-            AND <include refid="wbAmountPlain"/> &gt;= #{q.amountMin}
+    <sql id="wbFeePlain">
+        <choose>
+            <when test="q.tab == 'ALL'">
+                IFNULL(w.prepaid_fee,0) AS fee_0,
+                IFNULL(w.collect_fee,0) AS fee_1,
+                IFNULL(w.return_fee,0) AS fee_2,
+                IFNULL(w.monthly_fee,0) AS fee_3,
+                IFNULL(w.cash_back,0) AS fee_4,
+                IFNULL(w.owe_back,0) AS fee_5,
+            </when>
+            <when test="q.tab == 'PREPAID'">IFNULL(w.prepaid_fee,0) AS fee_0,</when>
+            <when test="q.tab == 'COLLECT'">IFNULL(w.collect_fee,0) AS fee_0,</when>
+            <when test="q.tab == 'RETURN'">IFNULL(w.return_fee,0) AS fee_0,</when>
+            <when test="q.tab == 'MONTHLY'">IFNULL(w.monthly_fee,0) AS fee_0,</when>
+            <when test="q.tab == 'REBATE'">
+                IFNULL(w.cash_back,0) AS fee_0,
+                IFNULL(w.owe_back,0) AS fee_1,
+            </when>
+            <when test="q.tab == 'TRANSFER'">
+                IFNULL(f0.amount,0) AS fee_0,
+                IFNULL(f1.amount,0) AS fee_1,
+            </when>
+            <when test="q.tab == 'DISPATCH'">
+                IFNULL(f0.amount,0) AS fee_0,
+                IFNULL(f1.amount,0) AS fee_1,
+            </when>
+            <otherwise>IFNULL(w.cod_amount,0) AS fee_0,</otherwise>
+        </choose>
+    </sql>
+
+    <sql id="wbAmountPlain">
+        <choose>
+            <when test="q.tab == 'ALL'">
+                (IFNULL(w.prepaid_fee,0) + IFNULL(w.collect_fee,0) + IFNULL(w.return_fee,0) + IFNULL(w.monthly_fee,0)
+                    - IFNULL(w.cash_back,0) - IFNULL(w.owe_back,0))
+            </when>
+            <when test="q.tab == 'PREPAID'">IFNULL(w.prepaid_fee,0)</when>
+            <when test="q.tab == 'COLLECT'">IFNULL(w.collect_fee,0)</when>
+            <when test="q.tab == 'RETURN'">IFNULL(w.return_fee,0)</when>
+            <when test="q.tab == 'MONTHLY'">IFNULL(w.monthly_fee,0)</when>
+            <when test="q.tab == 'REBATE'">(IFNULL(w.cash_back,0) + IFNULL(w.owe_back,0))</when>
+            <otherwise>IFNULL(w.cod_amount,0)</otherwise>
+        </choose>
+    </sql>
+
+    <!-- 金额：费用事实类 Tab（外转/派送）取费用行 -->
+    <sql id="wbAmountExpr">
+        <choose>
+            <when test="q.tab == 'TRANSFER' or q.tab == 'DISPATCH'">
+                (IFNULL(f0.amount,0) + IFNULL(f1.amount,0))
+            </when>
+            <otherwise><include refid="wbAmountPlain"/></otherwise>
+        </choose>
+    </sql>
+
+    <!-- 原始金额（正数口径，用于核销状态判定；“全部”Tab 返款不计负号） -->
+    <sql id="wbRawAmountExpr">
+        <choose>
+            <when test="q.tab == 'ALL'">
+                (IFNULL(w.prepaid_fee,0) + IFNULL(w.collect_fee,0) + IFNULL(w.return_fee,0) + IFNULL(w.monthly_fee,0)
+                    + IFNULL(w.cash_back,0) + IFNULL(w.owe_back,0))
+            </when>
+            <otherwise><include refid="wbAmountExpr"/></otherwise>
+        </choose>
+    </sql>
+
+    <!-- 已核（带符号） -->
+    <sql id="wbVerifiedSigned">
+        <choose>
+            <when test="q.tab == 'ALL'">
+                (IFNULL(w.verified_inc01,0) + IFNULL(w.verified_inc02,0)
+                    + IFNULL(w.verified_inc03,0) + IFNULL(w.verified_inc04,0)
+                    - IFNULL(w.verified_fee0024,0) - IFNULL(w.verified_fee0025,0))
+            </when>
+            <when test="q.tab == 'PREPAID'">IFNULL(w.verified_inc01,0)</when>
+            <when test="q.tab == 'COLLECT'">IFNULL(w.verified_inc02,0)</when>
+            <when test="q.tab == 'RETURN'">IFNULL(w.verified_inc03,0)</when>
+            <when test="q.tab == 'MONTHLY'">IFNULL(w.verified_inc04,0)</when>
+            <when test="q.tab == 'REBATE'">(IFNULL(w.verified_fee0024,0) + IFNULL(w.verified_fee0025,0))</when>
+            <when test="q.tab == 'TRANSFER'">(IFNULL(w.verified_fee0023,0) + IFNULL(w.verified_fee0027,0))</when>
+            <when test="q.tab == 'DISPATCH'">(IFNULL(w.verified_fee0022,0) + IFNULL(w.verified_fee0026,0))</when>
+            <otherwise>IFNULL(w.verified_fee0029,0)</otherwise>
+        </choose>
+    </sql>
+
+    <!-- 核销中（带符号） -->
+    <sql id="wbPendingSigned">
+        <choose>
+            <when test="q.tab == 'ALL'">
+                (IFNULL(w.pending_inc01,0) + IFNULL(w.pending_inc02,0)
+                    + IFNULL(w.pending_inc03,0) + IFNULL(w.pending_inc04,0)
+                    - IFNULL(w.pending_fee0024,0) - IFNULL(w.pending_fee0025,0))
+            </when>
+            <when test="q.tab == 'PREPAID'">IFNULL(w.pending_inc01,0)</when>
+            <when test="q.tab == 'COLLECT'">IFNULL(w.pending_inc02,0)</when>
+            <when test="q.tab == 'RETURN'">IFNULL(w.pending_inc03,0)</when>
+            <when test="q.tab == 'MONTHLY'">IFNULL(w.pending_inc04,0)</when>
+            <when test="q.tab == 'REBATE'">(IFNULL(w.pending_fee0024,0) + IFNULL(w.pending_fee0025,0))</when>
+            <when test="q.tab == 'TRANSFER'">(IFNULL(w.pending_fee0023,0) + IFNULL(w.pending_fee0027,0))</when>
+            <when test="q.tab == 'DISPATCH'">(IFNULL(w.pending_fee0022,0) + IFNULL(w.pending_fee0026,0))</when>
+            <otherwise>IFNULL(w.pending_fee0029,0)</otherwise>
+        </choose>
+    </sql>
+
+    <!-- 已核 / 核销中（正数口径，用于状态判定） -->
+    <sql id="wbVerifiedRaw">
+        <choose>
+            <when test="q.tab == 'ALL'">
+                (IFNULL(w.verified_inc01,0) + IFNULL(w.verified_inc02,0)
+                    + IFNULL(w.verified_inc03,0) + IFNULL(w.verified_inc04,0)
+                    + IFNULL(w.verified_fee0024,0) + IFNULL(w.verified_fee0025,0))
+            </when>
+            <otherwise><include refid="wbVerifiedSigned"/></otherwise>
+        </choose>
+    </sql>
+
+    <sql id="wbPendingRaw">
+        <choose>
+            <when test="q.tab == 'ALL'">
+                (IFNULL(w.pending_inc01,0) + IFNULL(w.pending_inc02,0)
+                    + IFNULL(w.pending_inc03,0) + IFNULL(w.pending_inc04,0)
+                    + IFNULL(w.pending_fee0024,0) + IFNULL(w.pending_fee0025,0))
+            </when>
+            <otherwise><include refid="wbPendingSigned"/></otherwise>
+        </choose>
+    </sql>
+
+    <sql id="wbRemainingExpr">
+        GREATEST(<include refid="wbAmountExpr"/> - <include refid="wbVerifiedSigned"/> - <include refid="wbPendingSigned"/>, 0)
+    </sql>
+
+    <sql id="wbVerifyStatusExpr">
+        CASE
+            WHEN <include refid="wbRawAmountExpr"/> = 0 THEN 1
+            WHEN <include refid="wbPendingRaw"/> &gt; 0 THEN 3
+            WHEN <include refid="wbVerifiedRaw"/> &gt; 0 AND <include refid="wbVerifiedRaw"/> &gt;= <include refid="wbRawAmountExpr"/> THEN 5
+            WHEN <include refid="wbVerifiedRaw"/> &gt; 0 THEN 4
+            ELSE 2
+        END
+    </sql>
+
+    <!-- 三态金额 / 金额 / 费用区间筛选：全部为普通列条件，无聚合、无子查询 -->
+    <sql id="wbValueFilters">
+        <if test="q.verifyStatuses != null and q.verifyStatuses.size() > 0">
+            AND <include refid="wbVerifyStatusExpr"/> IN
+            <foreach collection="q.verifyStatuses" item="s" open="(" separator="," close=")">#{s}</foreach>
         </if>
-        <if test="q.amountMax != null">
-            AND <include refid="wbAmountPlain"/> &lt;= #{q.amountMax}
-        </if>
+        <if test="q.amountMin != null">AND <include refid="wbAmountExpr"/> &gt;= #{q.amountMin}</if>
+        <if test="q.amountMax != null">AND <include refid="wbAmountExpr"/> &lt;= #{q.amountMax}</if>
+        <if test="q.verifiedMin != null">AND <include refid="wbVerifiedSigned"/> &gt;= #{q.verifiedMin}</if>
+        <if test="q.verifiedMax != null">AND <include refid="wbVerifiedSigned"/> &lt;= #{q.verifiedMax}</if>
+        <if test="q.pendingMin != null">AND <include refid="wbPendingSigned"/> &gt;= #{q.pendingMin}</if>
+        <if test="q.pendingMax != null">AND <include refid="wbPendingSigned"/> &lt;= #{q.pendingMax}</if>
+        <if test="q.remainingMin != null">AND <include refid="wbRemainingExpr"/> &gt;= #{q.remainingMin}</if>
+        <if test="q.remainingMax != null">AND <include refid="wbRemainingExpr"/> &lt;= #{q.remainingMax}</if>
         <choose>
             <when test="q.tab == 'ALL'">
                 <if test="q.feeMin['INC01'] != null">AND IFNULL(w.prepaid_fee,0) &gt;= #{q.feeMin['INC01']}</if>
@@ -218,88 +223,22 @@
                 <if test="q.feeMin['FEE0029'] != null">AND IFNULL(w.cod_amount,0) &gt;= #{q.feeMin['FEE0029']}</if>
                 <if test="q.feeMax['FEE0029'] != null">AND IFNULL(w.cod_amount,0) &lt;= #{q.feeMax['FEE0029']}</if>
             </when>
-        </choose>
-    </sql>
-
-    <!-- 分组后过滤（HAVING，引用 select 别名） -->
-    <sql id="wbHavingFilters">
-        <if test="q.verifyStatuses != null and q.verifyStatuses.size() > 0">
-            AND verify_status IN
-            <foreach collection="q.verifyStatuses" item="s" open="(" separator="," close=")">#{s}</foreach>
-        </if>
-        <if test="q.amountMin != null">AND amount &gt;= #{q.amountMin}</if>
-        <if test="q.amountMax != null">AND amount &lt;= #{q.amountMax}</if>
-        <if test="q.verifiedMin != null">AND verified &gt;= #{q.verifiedMin}</if>
-        <if test="q.verifiedMax != null">AND verified &lt;= #{q.verifiedMax}</if>
-        <if test="q.pendingMin != null">AND pending &gt;= #{q.pendingMin}</if>
-        <if test="q.pendingMax != null">AND pending &lt;= #{q.pendingMax}</if>
-        <if test="q.remainingMin != null">AND remaining &gt;= #{q.remainingMin}</if>
-        <if test="q.remainingMax != null">AND remaining &lt;= #{q.remainingMax}</if>
-        <choose>
-            <when test="q.tab == 'ALL'">
-                <if test="q.feeMin['INC01'] != null">AND fee_0 &gt;= #{q.feeMin['INC01']}</if>
-                <if test="q.feeMax['INC01'] != null">AND fee_0 &lt;= #{q.feeMax['INC01']}</if>
-                <if test="q.feeMin['INC02'] != null">AND fee_1 &gt;= #{q.feeMin['INC02']}</if>
-                <if test="q.feeMax['INC02'] != null">AND fee_1 &lt;= #{q.feeMax['INC02']}</if>
-                <if test="q.feeMin['INC03'] != null">AND fee_2 &gt;= #{q.feeMin['INC03']}</if>
-                <if test="q.feeMax['INC03'] != null">AND fee_2 &lt;= #{q.feeMax['INC03']}</if>
-                <if test="q.feeMin['INC04'] != null">AND fee_3 &gt;= #{q.feeMin['INC04']}</if>
-                <if test="q.feeMax['INC04'] != null">AND fee_3 &lt;= #{q.feeMax['INC04']}</if>
-                <if test="q.feeMin['FEE0024'] != null">AND fee_4 &gt;= #{q.feeMin['FEE0024']}</if>
-                <if test="q.feeMax['FEE0024'] != null">AND fee_4 &lt;= #{q.feeMax['FEE0024']}</if>
-                <if test="q.feeMin['FEE0025'] != null">AND fee_5 &gt;= #{q.feeMin['FEE0025']}</if>
-                <if test="q.feeMax['FEE0025'] != null">AND fee_5 &lt;= #{q.feeMax['FEE0025']}</if>
-            </when>
-            <when test="q.tab == 'REBATE'">
-                <if test="q.feeMin['FEE0024'] != null">AND fee_0 &gt;= #{q.feeMin['FEE0024']}</if>
-                <if test="q.feeMax['FEE0024'] != null">AND fee_0 &lt;= #{q.feeMax['FEE0024']}</if>
-                <if test="q.feeMin['FEE0025'] != null">AND fee_1 &gt;= #{q.feeMin['FEE0025']}</if>
-                <if test="q.feeMax['FEE0025'] != null">AND fee_1 &lt;= #{q.feeMax['FEE0025']}</if>
-            </when>
-            <when test="q.tab == 'PREPAID'">
-                <if test="q.feeMin['INC01'] != null">AND fee_0 &gt;= #{q.feeMin['INC01']}</if>
-                <if test="q.feeMax['INC01'] != null">AND fee_0 &lt;= #{q.feeMax['INC01']}</if>
-            </when>
-            <when test="q.tab == 'COLLECT'">
-                <if test="q.feeMin['INC02'] != null">AND fee_0 &gt;= #{q.feeMin['INC02']}</if>
-                <if test="q.feeMax['INC02'] != null">AND fee_0 &lt;= #{q.feeMax['INC02']}</if>
-            </when>
-            <when test="q.tab == 'RETURN'">
-                <if test="q.feeMin['INC03'] != null">AND fee_0 &gt;= #{q.feeMin['INC03']}</if>
-                <if test="q.feeMax['INC03'] != null">AND fee_0 &lt;= #{q.feeMax['INC03']}</if>
-            </when>
-            <when test="q.tab == 'MONTHLY'">
-                <if test="q.feeMin['INC04'] != null">AND fee_0 &gt;= #{q.feeMin['INC04']}</if>
-                <if test="q.feeMax['INC04'] != null">AND fee_0 &lt;= #{q.feeMax['INC04']}</if>
-            </when>
-            <when test="q.tab == 'COD'">
-                <if test="q.feeMin['FEE0029'] != null">AND fee_0 &gt;= #{q.feeMin['FEE0029']}</if>
-                <if test="q.feeMax['FEE0029'] != null">AND fee_0 &lt;= #{q.feeMax['FEE0029']}</if>
-            </when>
             <when test="q.tab == 'TRANSFER'">
-                <if test="q.feeMin['FEE0023'] != null">AND fee_0 &gt;= #{q.feeMin['FEE0023']}</if>
-                <if test="q.feeMax['FEE0023'] != null">AND fee_0 &lt;= #{q.feeMax['FEE0023']}</if>
-                <if test="q.feeMin['FEE0027'] != null">AND fee_1 &gt;= #{q.feeMin['FEE0027']}</if>
-                <if test="q.feeMax['FEE0027'] != null">AND fee_1 &lt;= #{q.feeMax['FEE0027']}</if>
+                <if test="q.feeMin['FEE0023'] != null">AND IFNULL(f0.amount,0) &gt;= #{q.feeMin['FEE0023']}</if>
+                <if test="q.feeMax['FEE0023'] != null">AND IFNULL(f0.amount,0) &lt;= #{q.feeMax['FEE0023']}</if>
+                <if test="q.feeMin['FEE0027'] != null">AND IFNULL(f1.amount,0) &gt;= #{q.feeMin['FEE0027']}</if>
+                <if test="q.feeMax['FEE0027'] != null">AND IFNULL(f1.amount,0) &lt;= #{q.feeMax['FEE0027']}</if>
             </when>
             <when test="q.tab == 'DISPATCH'">
-                <if test="q.feeMin['FEE0022'] != null">AND fee_0 &gt;= #{q.feeMin['FEE0022']}</if>
-                <if test="q.feeMax['FEE0022'] != null">AND fee_0 &lt;= #{q.feeMax['FEE0022']}</if>
-                <if test="q.feeMin['FEE0026'] != null">AND fee_1 &gt;= #{q.feeMin['FEE0026']}</if>
-                <if test="q.feeMax['FEE0026'] != null">AND fee_1 &lt;= #{q.feeMax['FEE0026']}</if>
+                <if test="q.feeMin['FEE0022'] != null">AND IFNULL(f0.amount,0) &gt;= #{q.feeMin['FEE0022']}</if>
+                <if test="q.feeMax['FEE0022'] != null">AND IFNULL(f0.amount,0) &lt;= #{q.feeMax['FEE0022']}</if>
+                <if test="q.feeMin['FEE0026'] != null">AND IFNULL(f1.amount,0) &gt;= #{q.feeMin['FEE0026']}</if>
+                <if test="q.feeMax['FEE0026'] != null">AND IFNULL(f1.amount,0) &lt;= #{q.feeMax['FEE0026']}</if>
             </when>
         </choose>
     </sql>
 
-    <sql id="wbItemJoin">
-        LEFT JOIN biz_verification_item i
-               ON i.source_type = 1 AND i.source_id = w.id AND i.deleted = 0
-              AND i.fee_code IN
-              <foreach collection="q.codes" item="code" open="(" separator="," close=")">#{code}</foreach>
-        LEFT JOIN biz_verification_bill b ON b.id = i.bill_id AND b.deleted = 0
-    </sql>
-
-    <!-- 费用事实按编码 1:1 拆分 JOIN，避免与核销明细交叉放大 -->
+    <!-- 费用事实按编码 1:1 拆分 JOIN（唯一键约束，不产生行放大） -->
     <sql id="wbFactJoin">
         <choose>
             <when test="q.tab == 'TRANSFER'">
@@ -331,96 +270,29 @@
         </choose>
     </sql>
 
-    <sql id="wbFactAmountRow">
-        <choose>
-            <when test="q.tab == 'TRANSFER' or q.tab == 'DISPATCH'">
-                (IFNULL(f0.amount,0) + IFNULL(f1.amount,0))
-            </when>
-            <otherwise>IFNULL(f0.amount,0)</otherwise>
-        </choose>
-    </sql>
-
-    <!-- 费用事实行级正数判断（用于汇总明细时限定在列表口径内） -->
-    <sql id="wbFactRowPositive">
-        <choose>
-            <when test="q.tab == 'TRANSFER' or q.tab == 'DISPATCH'">
-                (IFNULL(f0.amount,0) + IFNULL(f1.amount,0)) &gt; 0
-            </when>
-            <otherwise>IFNULL(f0.amount,0) &gt; 0</otherwise>
-        </choose>
-    </sql>
-
-    <sql id="wbFactJoinInner">
-        JOIN biz_waybill_fee f
-               ON f.waybill_id = w.id AND f.row_type = 1 AND f.fee_status = 1 AND f.deleted = 0
-              AND f.fee_level = 1 AND f.trip_id = 0 AND f.trip_dest_id = 0
-              AND f.amount &gt; 0
-              AND f.fee_code IN
-              <foreach collection="q.codes" item="code" open="(" separator="," close=")">#{code}</foreach>
-    </sql>
-
-    <!-- 当页来源 ID：无明细依赖时只扫主表，命中索引后 LIMIT 提前结束 -->
+    <!-- 当页来源 ID：先按条件取当页 ID，再由 selectWaybillRows 按 ID 取整行 -->
     <select id="selectWaybillPageIds" resultType="java.util.LinkedHashMap">
-        <if test="q.existenceOnly">
-            SELECT /*+ JOIN_ORDER(w, f) */ DISTINCT w.id AS id, w.create_time AS create_time,
-                   w.waybill_no AS source_no, w.customer_name AS source_name,
-                   w.status AS status_code, w.dept_name AS dept_name
-            FROM biz_waybill w
-            <include refid="wbFactJoinInner"/>
-            WHERE w.deleted = 0
-            <include refid="wbSourceFilters"/>
-            ORDER BY ${q.orderBy}
-            <if test="q.limit &gt; 0">LIMIT #{q.offset}, #{q.limit}</if>
-        </if>
-        <if test="!q.existenceOnly">
         SELECT
             w.id            AS id,
             w.create_time   AS create_time,
-            <if test="!q.needGroup">
-                <include refid="wbFeePlain"/>
-                <include refid="wbAmountPlain"/> AS amount,
-                <include refid="wbRawPlain"/> AS raw_amount,
-            </if>
-            <if test="q.needGroup">
-                <include refid="wbFeeAgg"/>
-                <include refid="wbAmountAgg"/> AS amount,
-                <include refid="wbRawAgg"/> AS raw_amount,
-                <if test="q.needItems">
-                    <include refid="verifiedExpr"/> AS verified,
-                    <include refid="pendingExpr"/> AS pending,
-                    <include refid="verifiedRawExpr"/> AS verified_raw,
-                    <include refid="pendingRawExpr"/> AS pending_raw,
-                    GREATEST(<include refid="wbAmountAgg"/> - <include refid="verifiedExpr"/> - <include refid="pendingExpr"/>, 0) AS remaining,
-                    CASE
-                        WHEN <include refid="wbRawAgg"/> = 0 THEN 1
-                        WHEN <include refid="pendingRawExpr"/> &gt; 0 THEN 3
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 AND <include refid="verifiedRawExpr"/> &gt;= <include refid="wbRawAgg"/> THEN 5
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 THEN 4
-                        ELSE 2
-                    END AS verify_status,
-                </if>
-            </if>
+            <include refid="wbFeePlain"/>
+            <include refid="wbAmountExpr"/> AS amount,
+            <include refid="wbVerifiedSigned"/> AS verified,
+            <include refid="wbPendingSigned"/> AS pending,
+            <include refid="wbRemainingExpr"/> AS remaining,
+            <include refid="wbVerifyStatusExpr"/> AS verify_status,
             1 AS _c
         FROM biz_waybill w
         <if test="q.factAmount"><include refid="wbFactJoin"/></if>
-        <if test="q.needItems"><include refid="wbItemJoin"/></if>
         WHERE w.deleted = 0
         <include refid="wbSourceFilters"/>
-        <if test="!q.needGroup">
-            AND <include refid="wbRawPlain"/> &gt; 0
-            <include refid="wbPlainValueFilters"/>
-        </if>
-        <if test="q.needGroup">
-            GROUP BY w.id
-            HAVING <include refid="wbRawAgg"/> &gt; 0
-            <include refid="wbHavingFilters"/>
-        </if>
+        AND <include refid="wbRawAmountExpr"/> &gt; 0
+        <include refid="wbValueFilters"/>
         ORDER BY ${q.orderBy}
         <if test="q.limit &gt; 0">LIMIT #{q.offset}, #{q.limit}</if>
-        </if>
     </select>
 
-    <!-- 行数据：按 ID 取数（当页）或导出/兜底全量 -->
+    <!-- 行数据：按 ID 取数（当页）或导出全量 -->
     <select id="selectWaybillRows" resultType="java.util.LinkedHashMap">
         SELECT
             w.id            AS id,
@@ -430,42 +302,18 @@
             w.status        AS status_code,
             w.dept_name     AS dept_name,
             w.create_time   AS create_time,
-            <choose>
-                <when test="q.numbersOnly">
-                    <include refid="wbAmountAgg"/> AS amount,
-                    <include refid="verifiedExpr"/> AS verified,
-                    <include refid="pendingExpr"/> AS pending,
-                    GREATEST(<include refid="wbAmountAgg"/> - <include refid="verifiedExpr"/> - <include refid="pendingExpr"/>, 0) AS remaining,
-                    CASE
-                        WHEN <include refid="wbRawAgg"/> = 0 THEN 1
-                        WHEN <include refid="pendingRawExpr"/> &gt; 0 THEN 3
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 AND <include refid="verifiedRawExpr"/> &gt;= <include refid="wbRawAgg"/> THEN 5
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 THEN 4
-                        ELSE 2
-                    END AS verify_status,
-                </when>
-                <otherwise>
-                    <include refid="wbFeeAgg"/>
-                    <include refid="wbAmountAgg"/> AS amount,
-                    <include refid="wbRawAgg"/> AS raw_amount,
-                    <include refid="verifiedExpr"/> AS verified,
-                    <include refid="pendingExpr"/> AS pending,
-                    <include refid="verifiedRawExpr"/> AS verified_raw,
-                    <include refid="pendingRawExpr"/> AS pending_raw,
-                    GREATEST(<include refid="wbAmountAgg"/> - <include refid="verifiedExpr"/> - <include refid="pendingExpr"/>, 0) AS remaining,
-                    CASE
-                        WHEN <include refid="wbRawAgg"/> = 0 THEN 1
-                        WHEN <include refid="pendingRawExpr"/> &gt; 0 THEN 3
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 AND <include refid="verifiedRawExpr"/> &gt;= <include refid="wbRawAgg"/> THEN 5
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 THEN 4
-                        ELSE 2
-                    END AS verify_status,
-                </otherwise>
-            </choose>
+            <include refid="wbFeePlain"/>
+            <include refid="wbAmountExpr"/> AS amount,
+            <include refid="wbRawAmountExpr"/> AS raw_amount,
+            <include refid="wbVerifiedSigned"/> AS verified,
+            <include refid="wbPendingSigned"/> AS pending,
+            <include refid="wbVerifiedRaw"/> AS verified_raw,
+            <include refid="wbPendingRaw"/> AS pending_raw,
+            <include refid="wbRemainingExpr"/> AS remaining,
+            <include refid="wbVerifyStatusExpr"/> AS verify_status,
             1
         FROM biz_waybill w
         <if test="q.factAmount"><include refid="wbFactJoin"/></if>
-        <include refid="wbItemJoin"/>
         WHERE w.deleted = 0
         <if test="q.ids != null and q.ids.size() > 0">
             AND w.id IN
@@ -473,14 +321,10 @@
         </if>
         <if test="q.ids == null or q.ids.size() == 0">
             <include refid="wbSourceFilters"/>
-            GROUP BY w.id
-            HAVING <include refid="wbRawAgg"/> &gt; 0
-            <include refid="wbHavingFilters"/>
+            AND <include refid="wbRawAmountExpr"/> &gt; 0
+            <include refid="wbValueFilters"/>
             ORDER BY ${q.orderBy}
             <if test="q.limit &gt; 0">LIMIT #{q.offset}, #{q.limit}</if>
-        </if>
-        <if test="q.ids != null and q.ids.size() > 0">
-            GROUP BY w.id
         </if>
     </select>
 
@@ -490,93 +334,34 @@
         <if test="q.factAmount"><include refid="wbFactJoin"/></if>
         WHERE w.deleted = 0
         <include refid="wbSourceFilters"/>
-        <if test="q.factAmount">
-            AND <include refid="wbFactRowPositive"/>
-        </if>
-        <if test="!q.factAmount">
-            AND <include refid="wbRawPlain"/> &gt; 0
-            <include refid="wbPlainValueFilters"/>
-        </if>
+        AND <include refid="wbRawAmountExpr"/> &gt; 0
+        <include refid="wbValueFilters"/>
     </select>
 
     <select id="summaryWaybillAmount" resultType="java.util.LinkedHashMap">
-        SELECT
-        <choose>
-            <when test="q.factAmount">IFNULL(SUM(<include refid="wbFactAmountRow"/>),0) AS amount</when>
-            <otherwise>IFNULL(SUM(<include refid="wbAmountPlain"/>),0) AS amount</otherwise>
-        </choose>
+        SELECT IFNULL(SUM(<include refid="wbAmountExpr"/>),0) AS amount
         FROM biz_waybill w
         <if test="q.factAmount"><include refid="wbFactJoin"/></if>
         WHERE w.deleted = 0
         <include refid="wbSourceFilters"/>
-        <if test="q.factAmount">
-            AND <include refid="wbFactRowPositive"/>
-        </if>
-        <if test="!q.factAmount">
-            AND <include refid="wbRawPlain"/> &gt; 0
-            <include refid="wbPlainValueFilters"/>
-        </if>
-    </select>
-
-    <select id="summaryWaybillFacts" resultType="java.util.LinkedHashMap">
-        SELECT /*+ JOIN_ORDER(f, w) */
-            COUNT(DISTINCT f.waybill_id) AS total,
-            IFNULL(SUM(f.amount),0) AS amount
-        FROM biz_waybill_fee f
-        <if test="q.hasWaybillFilter()">
-            JOIN biz_waybill w ON w.id = f.waybill_id AND w.deleted = 0
-        </if>
-        WHERE f.row_type = 1 AND f.fee_status = 1 AND f.deleted = 0
-          AND f.fee_level = 1 AND f.trip_id = 0 AND f.trip_dest_id = 0
-          AND f.amount &gt; 0
-          AND f.fee_code IN
-          <foreach collection="q.codes" item="code" open="(" separator="," close=")">#{code}</foreach>
-          <if test="q.hasWaybillFilter()">
-              <include refid="wbSourceFilters"/>
-          </if>
+        AND <include refid="wbRawAmountExpr"/> &gt; 0
+        <include refid="wbValueFilters"/>
     </select>
 
     <select id="summaryWaybillItems" resultType="java.util.LinkedHashMap">
         SELECT
-            IFNULL(<include refid="verifiedExpr"/>,0) AS verified,
-            IFNULL(<include refid="pendingExpr"/>,0) AS pending
-        <choose>
-            <when test="q.hasWaybillFilter()">
-                FROM biz_waybill w
-                <if test="q.factAmount"><include refid="wbFactJoin"/></if>
-                <include refid="wbItemJoin"/>
-                WHERE w.deleted = 0
-                <if test="!q.factAmount">
-                    AND <include refid="wbRawPlain"/> &gt; 0
-                </if>
-                <if test="q.factAmount">
-                    AND <include refid="wbFactRowPositive"/>
-                </if>
-                <include refid="wbSourceFilters"/>
-            </when>
-            <otherwise>
-                FROM biz_verification_item i
-                LEFT JOIN biz_verification_bill b ON b.id = i.bill_id AND b.deleted = 0
-                WHERE i.deleted = 0 AND i.source_type = 1
-                  AND i.fee_code IN
-                  <foreach collection="q.codes" item="code" open="(" separator="," close=")">#{code}</foreach>
-            </otherwise>
-        </choose>
+            IFNULL(SUM(<include refid="wbVerifiedSigned"/>),0) AS verified,
+            IFNULL(SUM(<include refid="wbPendingSigned"/>),0) AS pending,
+            IFNULL(SUM(<include refid="wbRemainingExpr"/>),0) AS remaining
+        FROM biz_waybill w
+        <if test="q.factAmount"><include refid="wbFactJoin"/></if>
+        WHERE w.deleted = 0
+        <include refid="wbSourceFilters"/>
+        AND <include refid="wbRawAmountExpr"/> &gt; 0
+        <include refid="wbValueFilters"/>
     </select>
 
     <!-- ==================== 车次（运输费）Tab ==================== -->
-
-    <sql id="tripFeeAgg">
-        IFNULL(MAX(f0.amount),0) AS fee_0,
-        IFNULL(MAX(f1.amount),0) AS fee_1,
-        IFNULL(MAX(f2.amount),0) AS fee_2,
-    </sql>
-
-    <sql id="tripAmountAgg">
-        (IFNULL(MAX(f0.amount),0)
-            + IFNULL(MAX(f1.amount),0)
-            + IFNULL(MAX(f2.amount),0))
-    </sql>
 
     <sql id="tripSourceFilters">
         <if test="q.sourceNo != null">
@@ -601,28 +386,60 @@
         </if>
     </sql>
 
-    <sql id="tripHavingFilters">
-        <if test="q.verifyStatuses != null and q.verifyStatuses.size() > 0">
-            AND verify_status IN
-            <foreach collection="q.verifyStatuses" item="s" open="(" separator="," close=")">#{s}</foreach>
-        </if>
-        <if test="q.amountMin != null">AND amount &gt;= #{q.amountMin}</if>
-        <if test="q.amountMax != null">AND amount &lt;= #{q.amountMax}</if>
-        <if test="q.verifiedMin != null">AND verified &gt;= #{q.verifiedMin}</if>
-        <if test="q.verifiedMax != null">AND verified &lt;= #{q.verifiedMax}</if>
-        <if test="q.pendingMin != null">AND pending &gt;= #{q.pendingMin}</if>
-        <if test="q.pendingMax != null">AND pending &lt;= #{q.pendingMax}</if>
-        <if test="q.remainingMin != null">AND remaining &gt;= #{q.remainingMin}</if>
-        <if test="q.remainingMax != null">AND remaining &lt;= #{q.remainingMax}</if>
-        <if test="q.feeMin['FEE0010'] != null">AND fee_0 &gt;= #{q.feeMin['FEE0010']}</if>
-        <if test="q.feeMax['FEE0010'] != null">AND fee_0 &lt;= #{q.feeMax['FEE0010']}</if>
-        <if test="q.feeMin['FEE0011'] != null">AND fee_1 &gt;= #{q.feeMin['FEE0011']}</if>
-        <if test="q.feeMax['FEE0011'] != null">AND fee_1 &lt;= #{q.feeMax['FEE0011']}</if>
-        <if test="q.feeMin['FEE0013'] != null">AND fee_2 &gt;= #{q.feeMin['FEE0013']}</if>
-        <if test="q.feeMax['FEE0013'] != null">AND fee_2 &lt;= #{q.feeMax['FEE0013']}</if>
+    <sql id="tripFeeCols">
+        IFNULL(f0.amount,0) AS fee_0,
+        IFNULL(f1.amount,0) AS fee_1,
+        IFNULL(f2.amount,0) AS fee_2,
     </sql>
 
-    <!-- 费用事实按编码 1:1 拆分 JOIN，避免与核销明细交叉放大 -->
+    <sql id="tripAmountExpr">
+        (IFNULL(f0.amount,0) + IFNULL(f1.amount,0) + IFNULL(f2.amount,0))
+    </sql>
+
+    <sql id="tripVerifiedExpr">
+        (IFNULL(t.verified_fee0010,0) + IFNULL(t.verified_fee0011,0) + IFNULL(t.verified_fee0013,0))
+    </sql>
+
+    <sql id="tripPendingExpr">
+        (IFNULL(t.pending_fee0010,0) + IFNULL(t.pending_fee0011,0) + IFNULL(t.pending_fee0013,0))
+    </sql>
+
+    <sql id="tripRemainingExpr">
+        GREATEST(<include refid="tripAmountExpr"/> - <include refid="tripVerifiedExpr"/> - <include refid="tripPendingExpr"/>, 0)
+    </sql>
+
+    <sql id="tripVerifyStatusExpr">
+        CASE
+            WHEN <include refid="tripAmountExpr"/> = 0 THEN 1
+            WHEN <include refid="tripPendingExpr"/> &gt; 0 THEN 3
+            WHEN <include refid="tripVerifiedExpr"/> &gt; 0 AND <include refid="tripVerifiedExpr"/> &gt;= <include refid="tripAmountExpr"/> THEN 5
+            WHEN <include refid="tripVerifiedExpr"/> &gt; 0 THEN 4
+            ELSE 2
+        END
+    </sql>
+
+    <sql id="tripValueFilters">
+        <if test="q.verifyStatuses != null and q.verifyStatuses.size() > 0">
+            AND <include refid="tripVerifyStatusExpr"/> IN
+            <foreach collection="q.verifyStatuses" item="s" open="(" separator="," close=")">#{s}</foreach>
+        </if>
+        <if test="q.amountMin != null">AND <include refid="tripAmountExpr"/> &gt;= #{q.amountMin}</if>
+        <if test="q.amountMax != null">AND <include refid="tripAmountExpr"/> &lt;= #{q.amountMax}</if>
+        <if test="q.verifiedMin != null">AND <include refid="tripVerifiedExpr"/> &gt;= #{q.verifiedMin}</if>
+        <if test="q.verifiedMax != null">AND <include refid="tripVerifiedExpr"/> &lt;= #{q.verifiedMax}</if>
+        <if test="q.pendingMin != null">AND <include refid="tripPendingExpr"/> &gt;= #{q.pendingMin}</if>
+        <if test="q.pendingMax != null">AND <include refid="tripPendingExpr"/> &lt;= #{q.pendingMax}</if>
+        <if test="q.remainingMin != null">AND <include refid="tripRemainingExpr"/> &gt;= #{q.remainingMin}</if>
+        <if test="q.remainingMax != null">AND <include refid="tripRemainingExpr"/> &lt;= #{q.remainingMax}</if>
+        <if test="q.feeMin['FEE0010'] != null">AND IFNULL(f0.amount,0) &gt;= #{q.feeMin['FEE0010']}</if>
+        <if test="q.feeMax['FEE0010'] != null">AND IFNULL(f0.amount,0) &lt;= #{q.feeMax['FEE0010']}</if>
+        <if test="q.feeMin['FEE0011'] != null">AND IFNULL(f1.amount,0) &gt;= #{q.feeMin['FEE0011']}</if>
+        <if test="q.feeMax['FEE0011'] != null">AND IFNULL(f1.amount,0) &lt;= #{q.feeMax['FEE0011']}</if>
+        <if test="q.feeMin['FEE0013'] != null">AND IFNULL(f2.amount,0) &gt;= #{q.feeMin['FEE0013']}</if>
+        <if test="q.feeMax['FEE0013'] != null">AND IFNULL(f2.amount,0) &lt;= #{q.feeMax['FEE0013']}</if>
+    </sql>
+
+    <!-- 费用事实按编码 1:1 拆分 JOIN（唯一键约束，不产生行放大） -->
     <sql id="tripFeeJoin">
         LEFT JOIN biz_waybill_fee f0
                ON f0.trip_id = t.id AND f0.row_type = 1 AND f0.fee_status = 1 AND f0.deleted = 0
@@ -635,45 +452,24 @@
               AND f2.fee_level = 2 AND f2.trip_dest_id = 0 AND f2.fee_code = 'FEE0013'
     </sql>
 
-    <sql id="tripItemJoin">
-        LEFT JOIN biz_verification_item i
-               ON i.source_type = 2 AND i.source_id = t.id AND i.deleted = 0
-              AND i.fee_code IN
-              <foreach collection="q.codes" item="code" open="(" separator="," close=")">#{code}</foreach>
-        LEFT JOIN biz_verification_bill b ON b.id = i.bill_id AND b.deleted = 0
-    </sql>
-
     <select id="selectTripPageIds" resultType="java.util.LinkedHashMap">
         SELECT
             t.id            AS id,
             t.depart_time   AS create_time,
-            <include refid="tripFeeAgg"/>
-            <include refid="tripAmountAgg"/> AS amount,
-            <include refid="tripAmountAgg"/> AS raw_amount,
-            <if test="q.needItems">
-                <include refid="verifiedExpr"/> AS verified,
-                <include refid="pendingExpr"/> AS pending,
-                <include refid="verifiedRawExpr"/> AS verified_raw,
-                <include refid="pendingRawExpr"/> AS pending_raw,
-                GREATEST(<include refid="tripAmountAgg"/> - <include refid="verifiedExpr"/> - <include refid="pendingExpr"/>, 0) AS remaining,
-                CASE
-                    WHEN <include refid="tripAmountAgg"/> = 0 THEN 1
-                    WHEN <include refid="pendingRawExpr"/> &gt; 0 THEN 3
-                    WHEN <include refid="verifiedRawExpr"/> &gt; 0 AND <include refid="verifiedRawExpr"/> &gt;= <include refid="tripAmountAgg"/> THEN 5
-                    WHEN <include refid="verifiedRawExpr"/> &gt; 0 THEN 4
-                    ELSE 2
-                END AS verify_status,
-            </if>
+            <include refid="tripFeeCols"/>
+            <include refid="tripAmountExpr"/> AS amount,
+            <include refid="tripVerifiedExpr"/> AS verified,
+            <include refid="tripPendingExpr"/> AS pending,
+            <include refid="tripRemainingExpr"/> AS remaining,
+            <include refid="tripVerifyStatusExpr"/> AS verify_status,
             1 AS _c
         FROM biz_trip t
         LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
         <include refid="tripFeeJoin"/>
-        <if test="q.needItems"><include refid="tripItemJoin"/></if>
         WHERE t.deleted = 0
         <include refid="tripSourceFilters"/>
-        GROUP BY t.id
-        HAVING <include refid="tripAmountAgg"/> &gt; 0
-        <include refid="tripHavingFilters"/>
+        AND <include refid="tripAmountExpr"/> &gt; 0
+        <include refid="tripValueFilters"/>
         ORDER BY ${q.orderBy}
         <if test="q.limit &gt; 0">LIMIT #{q.offset}, #{q.limit}</if>
     </select>
@@ -685,45 +481,21 @@
             NULL            AS related_no,
             t.trip_name     AS source_name,
             t.trip_status   AS status_code,
-            MAX(sd.dept_name) AS dept_name,
+            sd.dept_name    AS dept_name,
             t.depart_time   AS create_time,
-            <choose>
-                <when test="q.numbersOnly">
-                    <include refid="tripAmountAgg"/> AS amount,
-                    <include refid="verifiedExpr"/> AS verified,
-                    <include refid="pendingExpr"/> AS pending,
-                    GREATEST(<include refid="tripAmountAgg"/> - <include refid="verifiedExpr"/> - <include refid="pendingExpr"/>, 0) AS remaining,
-                    CASE
-                        WHEN <include refid="tripAmountAgg"/> = 0 THEN 1
-                        WHEN <include refid="pendingRawExpr"/> &gt; 0 THEN 3
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 AND <include refid="verifiedRawExpr"/> &gt;= <include refid="tripAmountAgg"/> THEN 5
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 THEN 4
-                        ELSE 2
-                    END AS verify_status,
-                </when>
-                <otherwise>
-                    <include refid="tripFeeAgg"/>
-                    <include refid="tripAmountAgg"/> AS amount,
-                    <include refid="tripAmountAgg"/> AS raw_amount,
-                    <include refid="verifiedExpr"/> AS verified,
-                    <include refid="pendingExpr"/> AS pending,
-                    <include refid="verifiedRawExpr"/> AS verified_raw,
-                    <include refid="pendingRawExpr"/> AS pending_raw,
-                    GREATEST(<include refid="tripAmountAgg"/> - <include refid="verifiedExpr"/> - <include refid="pendingExpr"/>, 0) AS remaining,
-                    CASE
-                        WHEN <include refid="tripAmountAgg"/> = 0 THEN 1
-                        WHEN <include refid="pendingRawExpr"/> &gt; 0 THEN 3
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 AND <include refid="verifiedRawExpr"/> &gt;= <include refid="tripAmountAgg"/> THEN 5
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 THEN 4
-                        ELSE 2
-                    END AS verify_status,
-                </otherwise>
-            </choose>
+            <include refid="tripFeeCols"/>
+            <include refid="tripAmountExpr"/> AS amount,
+            <include refid="tripAmountExpr"/> AS raw_amount,
+            <include refid="tripVerifiedExpr"/> AS verified,
+            <include refid="tripPendingExpr"/> AS pending,
+            <include refid="tripVerifiedExpr"/> AS verified_raw,
+            <include refid="tripPendingExpr"/> AS pending_raw,
+            <include refid="tripRemainingExpr"/> AS remaining,
+            <include refid="tripVerifyStatusExpr"/> AS verify_status,
             1
         FROM biz_trip t
         LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
         <include refid="tripFeeJoin"/>
-        <include refid="tripItemJoin"/>
         WHERE t.deleted = 0
         <if test="q.ids != null and q.ids.size() > 0">
             AND t.id IN
@@ -731,62 +503,50 @@
         </if>
         <if test="q.ids == null or q.ids.size() == 0">
             <include refid="tripSourceFilters"/>
-            GROUP BY t.id
-            HAVING <include refid="tripAmountAgg"/> &gt; 0
-            <include refid="tripHavingFilters"/>
+            AND <include refid="tripAmountExpr"/> &gt; 0
+            <include refid="tripValueFilters"/>
             ORDER BY ${q.orderBy}
             <if test="q.limit &gt; 0">LIMIT #{q.offset}, #{q.limit}</if>
-        </if>
-        <if test="q.ids != null and q.ids.size() > 0">
-            GROUP BY t.id
         </if>
     </select>
 
     <select id="countTrips" resultType="long">
-        SELECT COUNT(DISTINCT t.id)
+        SELECT COUNT(*)
         FROM biz_trip t
         LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
         <include refid="tripFeeJoin"/>
         WHERE t.deleted = 0
         <include refid="tripSourceFilters"/>
-        AND (IFNULL(f0.amount,0) &gt; 0 OR IFNULL(f1.amount,0) &gt; 0 OR IFNULL(f2.amount,0) &gt; 0)
+        AND <include refid="tripAmountExpr"/> &gt; 0
+        <include refid="tripValueFilters"/>
     </select>
 
     <select id="summaryTripAmount" resultType="java.util.LinkedHashMap">
-        SELECT IFNULL(SUM(IFNULL(f0.amount,0) + IFNULL(f1.amount,0) + IFNULL(f2.amount,0)),0) AS amount
+        SELECT IFNULL(SUM(<include refid="tripAmountExpr"/>),0) AS amount
         FROM biz_trip t
         LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
         <include refid="tripFeeJoin"/>
         WHERE t.deleted = 0
         <include refid="tripSourceFilters"/>
+        AND <include refid="tripAmountExpr"/> &gt; 0
+        <include refid="tripValueFilters"/>
     </select>
 
     <select id="summaryTripItems" resultType="java.util.LinkedHashMap">
         SELECT
-            IFNULL(<include refid="verifiedExpr"/>,0) AS verified,
-            IFNULL(<include refid="pendingExpr"/>,0) AS pending
+            IFNULL(SUM(<include refid="tripVerifiedExpr"/>),0) AS verified,
+            IFNULL(SUM(<include refid="tripPendingExpr"/>),0) AS pending,
+            IFNULL(SUM(<include refid="tripRemainingExpr"/>),0) AS remaining
         FROM biz_trip t
         LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
         <include refid="tripFeeJoin"/>
-        <include refid="tripItemJoin"/>
         WHERE t.deleted = 0
         <include refid="tripSourceFilters"/>
-        AND (IFNULL(f0.amount,0) &gt; 0 OR IFNULL(f1.amount,0) &gt; 0 OR IFNULL(f2.amount,0) &gt; 0)
+        AND <include refid="tripAmountExpr"/> &gt; 0
+        <include refid="tripValueFilters"/>
     </select>
 
     <!-- ==================== 子车次（落货费）Tab ==================== -->
-
-    <sql id="destFeeAgg">
-        IFNULL(MAX(f0.amount),0) AS fee_0,
-        IFNULL(MAX(f1.amount),0) AS fee_1,
-        IFNULL(MAX(f2.amount),0) AS fee_2,
-    </sql>
-
-    <sql id="destAmountAgg">
-        (IFNULL(MAX(f0.amount),0)
-            + IFNULL(MAX(f1.amount),0)
-            + IFNULL(MAX(f2.amount),0))
-    </sql>
 
     <sql id="destSourceFilters">
         <if test="q.sourceNo != null">
@@ -812,28 +572,60 @@
         </if>
     </sql>
 
-    <sql id="destHavingFilters">
-        <if test="q.verifyStatuses != null and q.verifyStatuses.size() > 0">
-            AND verify_status IN
-            <foreach collection="q.verifyStatuses" item="s" open="(" separator="," close=")">#{s}</foreach>
-        </if>
-        <if test="q.amountMin != null">AND amount &gt;= #{q.amountMin}</if>
-        <if test="q.amountMax != null">AND amount &lt;= #{q.amountMax}</if>
-        <if test="q.verifiedMin != null">AND verified &gt;= #{q.verifiedMin}</if>
-        <if test="q.verifiedMax != null">AND verified &lt;= #{q.verifiedMax}</if>
-        <if test="q.pendingMin != null">AND pending &gt;= #{q.pendingMin}</if>
-        <if test="q.pendingMax != null">AND pending &lt;= #{q.pendingMax}</if>
-        <if test="q.remainingMin != null">AND remaining &gt;= #{q.remainingMin}</if>
-        <if test="q.remainingMax != null">AND remaining &lt;= #{q.remainingMax}</if>
-        <if test="q.feeMin['FEE0012'] != null">AND fee_0 &gt;= #{q.feeMin['FEE0012']}</if>
-        <if test="q.feeMax['FEE0012'] != null">AND fee_0 &lt;= #{q.feeMax['FEE0012']}</if>
-        <if test="q.feeMin['FEE0019'] != null">AND fee_1 &gt;= #{q.feeMin['FEE0019']}</if>
-        <if test="q.feeMax['FEE0019'] != null">AND fee_1 &lt;= #{q.feeMax['FEE0019']}</if>
-        <if test="q.feeMin['FEE0020'] != null">AND fee_2 &gt;= #{q.feeMin['FEE0020']}</if>
-        <if test="q.feeMax['FEE0020'] != null">AND fee_2 &lt;= #{q.feeMax['FEE0020']}</if>
+    <sql id="destFeeCols">
+        IFNULL(f0.amount,0) AS fee_0,
+        IFNULL(f1.amount,0) AS fee_1,
+        IFNULL(f2.amount,0) AS fee_2,
     </sql>
 
-    <!-- 费用事实按编码 1:1 拆分 JOIN，避免与核销明细交叉放大 -->
+    <sql id="destAmountExpr">
+        (IFNULL(f0.amount,0) + IFNULL(f1.amount,0) + IFNULL(f2.amount,0))
+    </sql>
+
+    <sql id="destVerifiedExpr">
+        (IFNULL(d.verified_fee0012,0) + IFNULL(d.verified_fee0019,0) + IFNULL(d.verified_fee0020,0))
+    </sql>
+
+    <sql id="destPendingExpr">
+        (IFNULL(d.pending_fee0012,0) + IFNULL(d.pending_fee0019,0) + IFNULL(d.pending_fee0020,0))
+    </sql>
+
+    <sql id="destRemainingExpr">
+        GREATEST(<include refid="destAmountExpr"/> - <include refid="destVerifiedExpr"/> - <include refid="destPendingExpr"/>, 0)
+    </sql>
+
+    <sql id="destVerifyStatusExpr">
+        CASE
+            WHEN <include refid="destAmountExpr"/> = 0 THEN 1
+            WHEN <include refid="destPendingExpr"/> &gt; 0 THEN 3
+            WHEN <include refid="destVerifiedExpr"/> &gt; 0 AND <include refid="destVerifiedExpr"/> &gt;= <include refid="destAmountExpr"/> THEN 5
+            WHEN <include refid="destVerifiedExpr"/> &gt; 0 THEN 4
+            ELSE 2
+        END
+    </sql>
+
+    <sql id="destValueFilters">
+        <if test="q.verifyStatuses != null and q.verifyStatuses.size() > 0">
+            AND <include refid="destVerifyStatusExpr"/> IN
+            <foreach collection="q.verifyStatuses" item="s" open="(" separator="," close=")">#{s}</foreach>
+        </if>
+        <if test="q.amountMin != null">AND <include refid="destAmountExpr"/> &gt;= #{q.amountMin}</if>
+        <if test="q.amountMax != null">AND <include refid="destAmountExpr"/> &lt;= #{q.amountMax}</if>
+        <if test="q.verifiedMin != null">AND <include refid="destVerifiedExpr"/> &gt;= #{q.verifiedMin}</if>
+        <if test="q.verifiedMax != null">AND <include refid="destVerifiedExpr"/> &lt;= #{q.verifiedMax}</if>
+        <if test="q.pendingMin != null">AND <include refid="destPendingExpr"/> &gt;= #{q.pendingMin}</if>
+        <if test="q.pendingMax != null">AND <include refid="destPendingExpr"/> &lt;= #{q.pendingMax}</if>
+        <if test="q.remainingMin != null">AND <include refid="destRemainingExpr"/> &gt;= #{q.remainingMin}</if>
+        <if test="q.remainingMax != null">AND <include refid="destRemainingExpr"/> &lt;= #{q.remainingMax}</if>
+        <if test="q.feeMin['FEE0012'] != null">AND IFNULL(f0.amount,0) &gt;= #{q.feeMin['FEE0012']}</if>
+        <if test="q.feeMax['FEE0012'] != null">AND IFNULL(f0.amount,0) &lt;= #{q.feeMax['FEE0012']}</if>
+        <if test="q.feeMin['FEE0019'] != null">AND IFNULL(f1.amount,0) &gt;= #{q.feeMin['FEE0019']}</if>
+        <if test="q.feeMax['FEE0019'] != null">AND IFNULL(f1.amount,0) &lt;= #{q.feeMax['FEE0019']}</if>
+        <if test="q.feeMin['FEE0020'] != null">AND IFNULL(f2.amount,0) &gt;= #{q.feeMin['FEE0020']}</if>
+        <if test="q.feeMax['FEE0020'] != null">AND IFNULL(f2.amount,0) &lt;= #{q.feeMax['FEE0020']}</if>
+    </sql>
+
+    <!-- 费用事实按编码 1:1 拆分 JOIN（唯一键约束，不产生行放大） -->
     <sql id="destFeeJoin">
         LEFT JOIN biz_waybill_fee f0
                ON f0.trip_dest_id = d.id AND f0.row_type = 1 AND f0.fee_status = 1 AND f0.deleted = 0
@@ -846,46 +638,25 @@
               AND f2.fee_level = 3 AND f2.fee_code = 'FEE0020'
     </sql>
 
-    <sql id="destItemJoin">
-        LEFT JOIN biz_verification_item i
-               ON i.source_type = 3 AND i.source_id = d.id AND i.deleted = 0
-              AND i.fee_code IN
-              <foreach collection="q.codes" item="code" open="(" separator="," close=")">#{code}</foreach>
-        LEFT JOIN biz_verification_bill b ON b.id = i.bill_id AND b.deleted = 0
-    </sql>
-
     <select id="selectDestPageIds" resultType="java.util.LinkedHashMap">
         SELECT
             d.id            AS id,
             d.arrive_time   AS create_time,
-            <include refid="destFeeAgg"/>
-            <include refid="destAmountAgg"/> AS amount,
-            <include refid="destAmountAgg"/> AS raw_amount,
-            <if test="q.needItems">
-                <include refid="verifiedExpr"/> AS verified,
-                <include refid="pendingExpr"/> AS pending,
-                <include refid="verifiedRawExpr"/> AS verified_raw,
-                <include refid="pendingRawExpr"/> AS pending_raw,
-                GREATEST(<include refid="destAmountAgg"/> - <include refid="verifiedExpr"/> - <include refid="pendingExpr"/>, 0) AS remaining,
-                CASE
-                    WHEN <include refid="destAmountAgg"/> = 0 THEN 1
-                    WHEN <include refid="pendingRawExpr"/> &gt; 0 THEN 3
-                    WHEN <include refid="verifiedRawExpr"/> &gt; 0 AND <include refid="verifiedRawExpr"/> &gt;= <include refid="destAmountAgg"/> THEN 5
-                    WHEN <include refid="verifiedRawExpr"/> &gt; 0 THEN 4
-                    ELSE 2
-                END AS verify_status,
-            </if>
+            <include refid="destFeeCols"/>
+            <include refid="destAmountExpr"/> AS amount,
+            <include refid="destVerifiedExpr"/> AS verified,
+            <include refid="destPendingExpr"/> AS pending,
+            <include refid="destRemainingExpr"/> AS remaining,
+            <include refid="destVerifyStatusExpr"/> AS verify_status,
             1 AS _c
         FROM biz_trip_dest d
         JOIN biz_trip t ON t.id = d.trip_id AND t.deleted = 0
         LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
         <include refid="destFeeJoin"/>
-        <if test="q.needItems"><include refid="destItemJoin"/></if>
         WHERE d.deleted = 0
         <include refid="destSourceFilters"/>
-        GROUP BY d.id
-        HAVING <include refid="destAmountAgg"/> &gt; 0
-        <include refid="destHavingFilters"/>
+        AND <include refid="destAmountExpr"/> &gt; 0
+        <include refid="destValueFilters"/>
         ORDER BY ${q.orderBy}
         <if test="q.limit &gt; 0">LIMIT #{q.offset}, #{q.limit}</if>
     </select>
@@ -894,49 +665,25 @@
         SELECT
             d.id            AS id,
             d.sub_trip_no   AS source_no,
-            MAX(t.trip_no)  AS related_no,
+            t.trip_no       AS related_no,
             d.dest_dept_name AS source_name,
             d.sub_status    AS status_code,
-            MAX(sd.dept_name) AS dept_name,
+            sd.dept_name    AS dept_name,
             d.arrive_time   AS create_time,
-            <choose>
-                <when test="q.numbersOnly">
-                    <include refid="destAmountAgg"/> AS amount,
-                    <include refid="verifiedExpr"/> AS verified,
-                    <include refid="pendingExpr"/> AS pending,
-                    GREATEST(<include refid="destAmountAgg"/> - <include refid="verifiedExpr"/> - <include refid="pendingExpr"/>, 0) AS remaining,
-                    CASE
-                        WHEN <include refid="destAmountAgg"/> = 0 THEN 1
-                        WHEN <include refid="pendingRawExpr"/> &gt; 0 THEN 3
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 AND <include refid="verifiedRawExpr"/> &gt;= <include refid="destAmountAgg"/> THEN 5
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 THEN 4
-                        ELSE 2
-                    END AS verify_status,
-                </when>
-                <otherwise>
-                    <include refid="destFeeAgg"/>
-                    <include refid="destAmountAgg"/> AS amount,
-                    <include refid="destAmountAgg"/> AS raw_amount,
-                    <include refid="verifiedExpr"/> AS verified,
-                    <include refid="pendingExpr"/> AS pending,
-                    <include refid="verifiedRawExpr"/> AS verified_raw,
-                    <include refid="pendingRawExpr"/> AS pending_raw,
-                    GREATEST(<include refid="destAmountAgg"/> - <include refid="verifiedExpr"/> - <include refid="pendingExpr"/>, 0) AS remaining,
-                    CASE
-                        WHEN <include refid="destAmountAgg"/> = 0 THEN 1
-                        WHEN <include refid="pendingRawExpr"/> &gt; 0 THEN 3
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 AND <include refid="verifiedRawExpr"/> &gt;= <include refid="destAmountAgg"/> THEN 5
-                        WHEN <include refid="verifiedRawExpr"/> &gt; 0 THEN 4
-                        ELSE 2
-                    END AS verify_status,
-                </otherwise>
-            </choose>
+            <include refid="destFeeCols"/>
+            <include refid="destAmountExpr"/> AS amount,
+            <include refid="destAmountExpr"/> AS raw_amount,
+            <include refid="destVerifiedExpr"/> AS verified,
+            <include refid="destPendingExpr"/> AS pending,
+            <include refid="destVerifiedExpr"/> AS verified_raw,
+            <include refid="destPendingExpr"/> AS pending_raw,
+            <include refid="destRemainingExpr"/> AS remaining,
+            <include refid="destVerifyStatusExpr"/> AS verify_status,
             1
         FROM biz_trip_dest d
         JOIN biz_trip t ON t.id = d.trip_id AND t.deleted = 0
         LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
         <include refid="destFeeJoin"/>
-        <include refid="destItemJoin"/>
         WHERE d.deleted = 0
         <if test="q.ids != null and q.ids.size() > 0">
             AND d.id IN
@@ -944,50 +691,50 @@
         </if>
         <if test="q.ids == null or q.ids.size() == 0">
             <include refid="destSourceFilters"/>
-            GROUP BY d.id
-            HAVING <include refid="destAmountAgg"/> &gt; 0
-            <include refid="destHavingFilters"/>
+            AND <include refid="destAmountExpr"/> &gt; 0
+            <include refid="destValueFilters"/>
             ORDER BY ${q.orderBy}
             <if test="q.limit &gt; 0">LIMIT #{q.offset}, #{q.limit}</if>
-        </if>
-        <if test="q.ids != null and q.ids.size() > 0">
-            GROUP BY d.id
         </if>
     </select>
 
     <select id="countDests" resultType="long">
-        SELECT COUNT(DISTINCT d.id)
+        SELECT COUNT(*)
         FROM biz_trip_dest d
         JOIN biz_trip t ON t.id = d.trip_id AND t.deleted = 0
         LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
         <include refid="destFeeJoin"/>
         WHERE d.deleted = 0
         <include refid="destSourceFilters"/>
-        AND (IFNULL(f0.amount,0) &gt; 0 OR IFNULL(f1.amount,0) &gt; 0 OR IFNULL(f2.amount,0) &gt; 0)
+        AND <include refid="destAmountExpr"/> &gt; 0
+        <include refid="destValueFilters"/>
     </select>
 
     <select id="summaryDestAmount" resultType="java.util.LinkedHashMap">
-        SELECT IFNULL(SUM(IFNULL(f0.amount,0) + IFNULL(f1.amount,0) + IFNULL(f2.amount,0)),0) AS amount
+        SELECT IFNULL(SUM(<include refid="destAmountExpr"/>),0) AS amount
         FROM biz_trip_dest d
         JOIN biz_trip t ON t.id = d.trip_id AND t.deleted = 0
         LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
         <include refid="destFeeJoin"/>
         WHERE d.deleted = 0
         <include refid="destSourceFilters"/>
+        AND <include refid="destAmountExpr"/> &gt; 0
+        <include refid="destValueFilters"/>
     </select>
 
     <select id="summaryDestItems" resultType="java.util.LinkedHashMap">
         SELECT
-            IFNULL(<include refid="verifiedExpr"/>,0) AS verified,
-            IFNULL(<include refid="pendingExpr"/>,0) AS pending
+            IFNULL(SUM(<include refid="destVerifiedExpr"/>),0) AS verified,
+            IFNULL(SUM(<include refid="destPendingExpr"/>),0) AS pending,
+            IFNULL(SUM(<include refid="destRemainingExpr"/>),0) AS remaining
         FROM biz_trip_dest d
         JOIN biz_trip t ON t.id = d.trip_id AND t.deleted = 0
         LEFT JOIN sys_dept sd ON sd.id = t.dept_id AND sd.deleted = 0
         <include refid="destFeeJoin"/>
-        <include refid="destItemJoin"/>
         WHERE d.deleted = 0
         <include refid="destSourceFilters"/>
-        AND (IFNULL(f0.amount,0) &gt; 0 OR IFNULL(f1.amount,0) &gt; 0 OR IFNULL(f2.amount,0) &gt; 0)
+        AND <include refid="destAmountExpr"/> &gt; 0
+        <include refid="destValueFilters"/>
     </select>
 
     <!-- ==================== 运单核销信息（详情） ==================== -->
