@@ -191,9 +191,10 @@
                 </div>
               </template>
               <template #default="{ row }">
-                <span v-if="def.key === 'customerName'" class="name-link" :title="row.customerName" @click="openView(row)">
-                  {{ cellText(row.customerName) }}
+                <span v-if="def.key === 'customerCode'" class="code-link" :title="row.customerCode" @click="openView(row)">
+                  {{ cellText(row.customerCode) }}
                 </span>
+                <span v-else-if="def.key === 'customerName'">{{ cellText(row.customerName) }}</span>
                 <span v-else-if="def.key === 'customerNature'">{{ natureText(row.customerNature) }}</span>
                 <span v-else-if="def.key === 'customerType'">{{ typeText(row.customerType) }}</span>
                 <span v-else-if="def.key === 'memberLevel'">{{ memberText(row.memberLevel) }}</span>
@@ -224,10 +225,9 @@
               </template>
             </el-table-column>
 
-            <el-table-column label="操作" width="190" fixed="right">
+            <el-table-column label="操作" width="160" fixed="right">
               <template #default="{ row }">
                 <div class="row-actions">
-                  <el-button link type="primary" @click="openView(row)">查看</el-button>
                   <el-button v-if="canEdit" link type="primary" @click="openEdit(row)">编辑</el-button>
                   <el-button v-if="canToggle" link type="primary" @click="toggleStatus(row)">
                     {{ row.status === 1 ? '停用' : '启用' }}
@@ -348,15 +348,15 @@ const deptFilterOptions = reactive<ColumnOption[]>([])
 
 /** 列声明与系统列表一致：名称/电话、性质/类型、月结/签约各自独立成列 */
 const schema: ColumnDef[] = [
-  { key: 'customerCode', label: '客户编码', prop: 'customerCode', width: 124, filterType: 'text', filterMode: 'multi', locked: true },
-  { key: 'customerName', label: '客户名称', prop: 'customerName', minWidth: 200, filterType: 'text', filterMode: 'multi' },
-  { key: 'contactPhone', label: '客户电话', prop: 'contactPhone', width: 155, filterType: 'text', filterMode: 'multi' },
-  { key: 'customerNature', label: '性质', prop: 'customerNature', width: 72, align: 'center', filterType: 'select', filterOptions: NATURE_OPTIONS },
-  { key: 'customerType', label: '类型', prop: 'customerType', width: 84, align: 'center', filterType: 'select', filterOptions: CUSTOMER_TYPE_OPTIONS },
-  { key: 'monthlyAllowed', label: '月结', prop: 'monthlyAllowed', width: 76, align: 'center', filterType: 'select', filterOptions: MONTHLY_OPTIONS },
-  { key: 'signed', label: '签约', prop: 'signed', width: 76, align: 'center', filterType: 'select', filterOptions: SIGNED_OPTIONS },
-  { key: 'status', label: '状态', prop: 'status', width: 74, align: 'center', filterType: 'select', filterOptions: STATUS_OPTIONS, locked: true },
-  { key: 'deptName', label: '所属组织', prop: 'deptName', minWidth: 120, filterType: 'select', filterOptions: deptFilterOptions },
+  { key: 'customerCode', label: '客户编码', prop: 'customerCode', width: 170, filterType: 'text', filterMode: 'multi', locked: true },
+  { key: 'customerName', label: '客户名称', prop: 'customerName', minWidth: 190, filterType: 'text', filterMode: 'multi' },
+  { key: 'contactPhone', label: '客户电话', prop: 'contactPhone', width: 142, filterType: 'text', filterMode: 'multi' },
+  { key: 'customerNature', label: '性质', prop: 'customerNature', width: 74, align: 'center', filterType: 'select', filterOptions: NATURE_OPTIONS },
+  { key: 'customerType', label: '类型', prop: 'customerType', width: 82, align: 'center', filterType: 'select', filterOptions: CUSTOMER_TYPE_OPTIONS },
+  { key: 'monthlyAllowed', label: '月结', prop: 'monthlyAllowed', width: 72, align: 'center', filterType: 'select', filterOptions: MONTHLY_OPTIONS },
+  { key: 'signed', label: '签约', prop: 'signed', width: 72, align: 'center', filterType: 'select', filterOptions: SIGNED_OPTIONS },
+  { key: 'status', label: '状态', prop: 'status', width: 72, align: 'center', filterType: 'select', filterOptions: STATUS_OPTIONS, locked: true },
+  { key: 'deptName', label: '所属组织', prop: 'deptName', width: 130, filterType: 'select', filterOptions: deptFilterOptions },
   { key: 'creditLimit', label: '授信(元)', prop: 'creditLimit', width: 130, align: 'right', filterType: 'numberrange' },
   { key: 'creditUsed', label: '已用额度(元)', prop: 'creditUsed', width: 140, align: 'right', filterType: 'none', defaultHidden: true },
   { key: 'memberLevel', label: '会员', prop: 'memberLevel', width: 110, align: 'center', filterType: 'select', filterOptions: MEMBER_LEVEL_OPTIONS, defaultHidden: true },
@@ -1047,14 +1047,15 @@ onBeforeUnmount(() => {
   font-weight: var(--font-weight-medium);
 }
 
-.name-link {
+.code-link {
+  color: #2f6fd0;
   font-weight: 600;
-  color: #101828;
   cursor: pointer;
 }
 
-.name-link:hover {
-  color: #2f6fd0;
+.code-link:hover {
+  color: #175cd3;
+  text-decoration: underline;
 }
 
 .sub-text {

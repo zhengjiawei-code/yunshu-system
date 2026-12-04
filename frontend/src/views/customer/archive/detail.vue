@@ -74,16 +74,22 @@
           <div class="card">
             <div class="card-head">
               <div class="card-title"><span class="title-mark"></span><h4>主体信息</h4></div>
+              <div class="card-status">
+                <span class="card-status-label">客户状态</span>
+                <span class="status-pill" :class="detail?.status === 1 ? 'status-success' : 'status-danger'">
+                  <i></i>{{ detail?.status === 1 ? '启用' : '停用' }}
+                </span>
+              </div>
             </div>
             <div class="card-body">
               <div class="field-grid cols-3">
-                <div class="field span2">
-                  <div class="field-label">客户名称</div>
-                  <div class="read"><span class="field-strong">{{ detail?.customerName || '—' }}</span></div>
-                </div>
                 <div class="field">
                   <div class="field-label">客户编码</div>
                   <div class="read"><span class="mono code-text">{{ detail?.customerCode || '—' }}</span></div>
+                </div>
+                <div class="field">
+                  <div class="field-label">客户名称</div>
+                  <div class="read"><span class="field-strong">{{ detail?.customerName || '—' }}</span></div>
                 </div>
                 <div class="field">
                   <div class="field-label">客户性质</div>
@@ -97,7 +103,7 @@
                   <div class="field-label">会员等级</div>
                   <div class="read">{{ memberText(detail?.memberLevel) }}</div>
                 </div>
-                <div class="field span2">
+                <div class="field">
                   <div class="field-label">公司名称</div>
                   <div class="read">{{ detail?.companyName || '—' }}</div>
                 </div>
@@ -106,69 +112,42 @@
                   <div class="read">{{ detail?.deptName || '—' }}</div>
                 </div>
                 <div class="field">
-                  <div class="field-label">客户状态</div>
-                  <div class="read">
-                    <span class="status-pill" :class="detail?.status === 1 ? 'status-success' : 'status-danger'">
-                      <i></i>{{ detail?.status === 1 ? '启用' : '停用' }}
-                    </span>
-                  </div>
+                  <div class="field-label">客户联系人</div>
+                  <div class="read">{{ detail?.contactName || '—' }}</div>
+                </div>
+                <div class="field">
+                  <div class="field-label">客户电话</div>
+                  <div class="read"><span class="mono">{{ detail?.contactPhone || '—' }}</span></div>
+                </div>
+                <div class="field">
+                  <div class="field-label">客户邮箱</div>
+                  <div class="read">{{ detail?.email || '—' }}</div>
+                </div>
+                <div class="field">
+                  <div class="field-label">使用范围</div>
+                  <div class="read"><span class="field-strong">{{ scopeText(detail?.useScope) }}</span></div>
                 </div>
                 <div class="field">
                   <div class="field-label">创建时间</div>
                   <div class="read"><span class="mono subtle">{{ detail?.createTime ? formatDateTime(detail.createTime) : '—' }}</span></div>
                 </div>
+                <div class="field span3">
+                  <div class="field-label">客户地址</div>
+                  <div class="read">{{ detail?.address || '—' }}</div>
+                </div>
               </div>
+              <div v-if="detail?.useScope === 4" class="dept-label">已授权机构</div>
+              <div v-if="detail?.useScope === 4" class="chip-wrap">
+                <span v-for="id in detail?.useDeptIds || []" :key="id" class="dept-chip">
+                  {{ deptNameMap[id] || `机构 ${id}` }}
+                </span>
+                <span v-if="!detail?.useDeptIds?.length" class="empty-block">未选择指定机构</span>
+              </div>
+              <div class="inline-note">控制开单、运单查询与财务对账时可选的机构范围。</div>
             </div>
           </div>
 
-          <div class="split-row cols-7-5">
-            <div class="card">
-              <div class="card-head">
-                <div class="card-title"><span class="title-mark"></span><h4>联系方式</h4></div>
-              </div>
-              <div class="card-body">
-                <div class="field-grid cols-2">
-                  <div class="field">
-                    <div class="field-label">客户联系人</div>
-                    <div class="read">{{ detail?.contactName || '—' }}</div>
-                  </div>
-                  <div class="field">
-                    <div class="field-label">客户电话</div>
-                    <div class="read"><span class="mono">{{ detail?.contactPhone || '—' }}</span></div>
-                  </div>
-                  <div class="field">
-                    <div class="field-label">客户邮箱</div>
-                    <div class="read">{{ detail?.email || '—' }}</div>
-                  </div>
-                  <div class="field span2">
-                    <div class="field-label">客户地址</div>
-                    <div class="read">{{ detail?.address || '—' }}</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="card">
-              <div class="card-head">
-                <div class="card-title"><span class="title-mark"></span><h4>使用范围</h4></div>
-              </div>
-              <div class="card-body">
-                <div class="field">
-                  <div class="field-label">可见范围</div>
-                  <div class="read"><span class="field-strong">{{ scopeText(detail?.useScope) }}</span></div>
-                </div>
-                <div v-if="detail?.useScope === 4" class="dept-label">已授权机构</div>
-                <div v-if="detail?.useScope === 4" class="chip-wrap">
-                  <span v-for="id in detail?.useDeptIds || []" :key="id" class="dept-chip">
-                    {{ deptNameMap[id] || `机构 ${id}` }}
-                  </span>
-                  <span v-if="!detail?.useDeptIds?.length" class="empty-block">未选择指定机构</span>
-                </div>
-                <div class="inline-note">控制开单、运单查询与财务对账时可选的机构范围。</div>
-              </div>
-            </div>
-          </div>
-
+          <div class="split-row cols-1-1 people-row">
           <div class="card">
             <div class="card-head">
               <div class="card-title">
@@ -228,6 +207,7 @@
               <div class="inline-note pad-x">同一客户在同一线路上只允许绑定一个启用业务员；不选线路表示不限线路。</div>
             </div>
           </div>
+          </div>
 
           <div class="card">
             <div class="card-head">
@@ -256,7 +236,7 @@
               <div class="card-title"><span class="title-mark"></span><h4>合同签约</h4></div>
             </div>
             <div class="card-body">
-              <div class="field-grid cols-4">
+              <div class="field-grid cols-3">
                 <div class="field">
                   <div class="field-label">签约状态</div>
                   <div class="read">
