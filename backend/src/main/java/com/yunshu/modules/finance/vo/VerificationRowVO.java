@@ -23,6 +23,9 @@ public class VerificationRowVO {
     /** 客户 / 车次名称 / 目的网点 */
     private String sourceName;
 
+    /** 发货人：仅运单来源有值，车次/子车次为 null */
+    private String senderName;
+
     private Integer statusCode;
 
     private String deptName;

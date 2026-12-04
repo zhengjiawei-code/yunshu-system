@@ -388,6 +388,7 @@ public class VerificationQueryService {
         vo.setSourceNo(str(row.get("source_no")));
         vo.setRelatedNo(str(row.get("related_no")));
         vo.setSourceName(str(row.get("source_name")));
+        vo.setSenderName(str(row.get("sender_name")));
         vo.setStatusCode(intValue(row.get("status_code")));
         vo.setDeptName(str(row.get("dept_name")));
         vo.setCreateTime(dateTime(row.get("create_time")));

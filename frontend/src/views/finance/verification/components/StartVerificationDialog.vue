@@ -1,134 +1,241 @@
 <template>
-  <el-dialog
-    :model-value="modelValue"
-    title="发起核销"
-    width="1080px"
-    top="6vh"
-    destroy-on-close
-    @update:model-value="emit('update:modelValue', $event)"
-    @open="init"
-  >
-    <div class="start-dialog">
-      <div class="dialog-tip">
-        <span class="tip-label">{{ tab.label }}</span>
-        <span>一张账单承载多张单据；单批最多 100 张。未勾选的费用项保持未核，勾选后可修改本次核销金额。</span>
-      </div>
-
-      <div class="dialog-table">
-        <el-table :data="forms" border size="small" max-height="380" row-key="row.id">
-          <el-table-column label="单据号" width="180" fixed="left">
-            <template #default="{ row }">
-              <div class="doc-cell">
-                <span>{{ row.row.relatedNo ? `${row.row.relatedNo} / ${row.row.sourceNo}` : row.row.sourceNo }}</span>
-                <small>{{ row.row.sourceName || '—' }}</small>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column label="状态" width="100">
-            <template #default="{ row }">{{ docStatusText(tab.entity, row.row.statusCode) }}</template>
-          </el-table-column>
-          <el-table-column
-            v-for="column in tab.columns"
-            :key="column.code"
-            width="150"
-            align="right"
-          >
-            <template #header>
-              <div class="fee-head">
-                <span>{{ column.name }}</span>
-                <small v-if="column.sign === 2" class="minus">减项</small>
-              </div>
-            </template>
-            <template #default="{ row }">
-              <div class="fee-cell">
-                <el-checkbox v-model="cellOf(row, column.code).checked" :disabled="cellOf(row, column.code).feeAmount <= 0" />
-                <el-input-number
-                  v-model="cellOf(row, column.code).actual"
-                  :min="0"
-                  :max="99999999"
-                  :precision="2"
-                  :step="1"
-                  :controls="false"
-                  :disabled="!cellOf(row, column.code).checked"
-                  size="small"
-                  class="fee-input"
-                />
-              </div>
-              <small class="fee-source">费用 {{ formatMoney(cellOf(row, column.code).feeAmount) }}</small>
-            </template>
-          </el-table-column>
-          <el-table-column label="行净额" width="120" align="right" fixed="right">
-            <template #default="{ row }">
-              <span :class="{ 'negative': rowNet(row) < 0 }">{{ formatMoney(rowNet(row)) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="可核" width="110" align="right" fixed="right">
-            <template #default="{ row }">{{ formatMoney(row.row.remaining) }}</template>
-          </el-table-column>
-        </el-table>
-      </div>
-
-      <div class="dialog-summary">
-        <span>已选单据 <strong>{{ forms.length }}</strong> 张</span>
-        <span>勾选费用项 <strong>{{ checkedCount }}</strong> 项</span>
-        <span :class="{ 'negative': netAmount < 0 }">账单净额 <strong>{{ formatMoney(netAmount) }}</strong></span>
-      </div>
-
-      <el-form :model="header" label-width="86px" class="dialog-form">
-        <div class="form-grid">
-          <el-form-item label="对手方" required>
-            <el-input v-model="header.counterpartyName" maxlength="128" placeholder="请输入对手方名称" />
-          </el-form-item>
-          <el-form-item label="联系电话">
-            <el-input v-model="header.counterpartyPhone" maxlength="20" placeholder="选填" />
-          </el-form-item>
-          <el-form-item label="对手方角色">
-            <el-select v-model="header.counterpartyRole" placeholder="请选择">
-              <el-option label="付款人" :value="1" />
-              <el-option label="收款人" :value="2" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="经办人">
-            <el-input v-model="header.agentName" maxlength="64" placeholder="选填" />
-          </el-form-item>
-          <el-form-item label="收支方式" :required="netAmount > 0">
-            <el-select
-              v-model="header.payChannelId"
-              clearable
-              filterable
-              :placeholder="netAmount > 0 ? '净额大于 0 时必填' : '净额为 0 可不填'"
-              :disabled="netAmount <= 0"
-              style="width: 100%"
-            >
-              <el-option
-                v-for="channel in channels"
-                :key="channel.id"
-                :label="channelLabel(channel)"
-                :value="channel.id"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="摘要" required class="span-2">
-            <el-input v-model="header.summary" maxlength="200" show-word-limit placeholder="请输入摘要（必填，≤200 字）" />
-          </el-form-item>
+  <teleport to="body">
+    <div v-if="modelValue" class="vf-modal-mask" @mousedown.self="close">
+      <div
+        ref="dialogRef"
+        class="vf-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="vf-start-title"
+      >
+        <div class="vf-modal-head">
+          <div>
+            <h3 id="vf-start-title">发起核销</h3>
+            <p>
+              {{ tab.label }} · 共 {{ rows.length }} 张单据 · 已选
+              <span class="vf-strong">{{ checkedCount }}</span> 条费用明细 · 账单类型：{{
+                BILL_TYPE_TEXT[tab.billType] || '—'
+              }}
+            </p>
+          </div>
+          <button type="button" class="vf-modal-close" aria-label="关闭" @click="close">×</button>
         </div>
-      </el-form>
-    </div>
 
-    <template #footer>
-      <el-button @click="emit('update:modelValue', false)">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit">提交核销</el-button>
-    </template>
-  </el-dialog>
+        <div class="vf-modal-body">
+          <div class="vf-section-head">
+            <h4>基本信息</h4>
+            <span>带 <em>*</em> 为必填项</span>
+          </div>
+
+          <div class="vf-form-grid">
+            <div class="vf-form-field" :class="{ invalid: !!fieldErrors.counterparty }">
+              <label>{{ roleLabel }}<span class="req">*</span></label>
+              <input
+                ref="counterpartyRef"
+                v-model="form.counterpartyName"
+                class="vf-input"
+                maxlength="128"
+                :placeholder="`请输入${roleLabel}名称`"
+                @input="clearFieldError('counterparty')"
+              />
+              <span v-if="fieldErrors.counterparty" class="vf-form-error">{{ fieldErrors.counterparty }}</span>
+            </div>
+            <div class="vf-form-field">
+              <label>联系电话</label>
+              <input v-model="form.counterpartyPhone" class="vf-input" maxlength="20" placeholder="选填" />
+            </div>
+            <div class="vf-form-field">
+              <label>经办人</label>
+              <input v-model="form.agentName" class="vf-input" maxlength="64" placeholder="选填" />
+            </div>
+            <div class="vf-form-field span-2" :class="{ invalid: !!fieldErrors.summary }">
+              <label>摘要<span class="req">*</span></label>
+              <input
+                ref="summaryRef"
+                v-model="form.summary"
+                class="vf-input"
+                maxlength="200"
+                placeholder="例如：12月2日现付运费核销"
+                @input="clearFieldError('summary')"
+              />
+              <span v-if="fieldErrors.summary" class="vf-form-error">{{ fieldErrors.summary }}</span>
+            </div>
+            <div class="vf-form-field" :class="{ invalid: !!fieldErrors.payChannel }">
+              <label>收支方式<span v-if="total > 0" class="req">*</span></label>
+              <select
+                ref="channelRef"
+                v-model="form.payChannelId"
+                class="vf-select"
+                :disabled="!channels.length"
+                @change="clearFieldError('payChannel')"
+              >
+                <option :value="null">请选择收支方式</option>
+                <option v-for="channel in channels" :key="channel.id" :value="channel.id">
+                  {{ channelLabel(channel) }}
+                </option>
+              </select>
+              <span v-if="fieldErrors.payChannel" class="vf-form-error">{{ fieldErrors.payChannel }}</span>
+            </div>
+          </div>
+
+          <div class="vf-account-card" :class="{ 'is-empty': !selectedChannel }">
+            <span class="vf-account-label">收付账户</span>
+            <template v-if="selectedChannel">
+              <strong>{{ selectedChannel.channelName }}</strong>
+              <span>· {{ PAY_CHANNEL_TYPE_TEXT[selectedChannel.channelType] || '—' }}</span>
+              <span v-if="selectedChannel.accountName">· 户名 {{ selectedChannel.accountName }}</span>
+              <span v-if="selectedChannel.bankName">· {{ selectedChannel.bankName }}</span>
+              <span v-if="selectedChannel.accountNo">· {{ selectedChannel.accountNo }}</span>
+            </template>
+            <span v-else>当前机构暂无匹配的收支方式，请先到「收支方式」新增或启用。</span>
+          </div>
+
+          <div class="vf-detail-section">
+            <div class="vf-detail-title">
+              <h4>核销明细（一行一单，勾选费用项）</h4>
+              <span>每张单据一行；每个费用项独立勾选，未勾选费用项保持未核状态</span>
+            </div>
+
+            <div class="vf-items-wrap">
+              <table class="vf-items-table">
+                <thead>
+                  <tr>
+                    <template v-if="tab.entity === 'waybill'">
+                      <th class="vf-col-waybill-no">运单号</th>
+                      <th class="vf-col-sender">发货人</th>
+                      <th class="vf-col-customer">客户名称</th>
+                    </template>
+                    <template v-else-if="tab.entity === 'trip'">
+                      <th class="vf-col-trip-no">车次编号</th>
+                      <th class="vf-col-trip-name">车次名称</th>
+                    </template>
+                    <th v-else class="vf-col-dest">单据 / 网点</th>
+                    <th v-for="column in tab.columns" :key="column.code" class="vf-fee-head">
+                      {{ column.name }}<span v-if="column.sign === 2" class="vf-minus">减项</span>
+                    </th>
+                    <th class="num vf-col-total">本单小计</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="group in groups" :key="group.key">
+                    <template v-if="tab.entity === 'waybill'">
+                      <td class="vf-col-waybill-no vf-col-no">{{ group.row.sourceNo || '—' }}</td>
+                      <td class="vf-col-sender">{{ group.row.senderName || '—' }}</td>
+                      <td class="vf-col-customer">
+                        <span class="vf-ellipsis" :title="group.row.sourceName || '—'">
+                          {{ group.row.sourceName || '—' }}
+                        </span>
+                      </td>
+                    </template>
+                    <template v-else-if="tab.entity === 'trip'">
+                      <td class="vf-col-trip-no vf-col-no">{{ group.row.sourceNo || '—' }}</td>
+                      <td class="vf-col-trip-name">
+                        <span class="vf-ellipsis" :title="group.row.sourceName || '—'">
+                          {{ group.row.sourceName || '—' }}
+                        </span>
+                      </td>
+                    </template>
+                    <td v-else class="vf-col-dest">
+                      <div class="vf-col-no">
+                        {{ group.row.relatedNo ? `${group.row.relatedNo} / ${group.row.sourceNo}` : group.row.sourceNo }}
+                      </div>
+                      <div class="vf-col-sub">{{ group.row.sourceName || '—' }}</div>
+                    </td>
+                    <td
+                      v-for="cell in group.cells"
+                      :key="cell.code"
+                      class="vf-fee-cell"
+                      :class="{ 'is-empty': !cell.exists, 'is-picked': cell.checked }"
+                    >
+                      <template v-if="cell.exists">
+                        <div class="vf-fee-pick">
+                          <input
+                            v-model="cell.checked"
+                            type="checkbox"
+                            class="vf-check"
+                            :title="cell.name"
+                            @change="onCellToggle(group, cell)"
+                          />
+                          <div class="vf-amount-wrap" :class="{ 'is-invalid': !!cell.error }">
+                            <span class="vf-currency">¥</span>
+                            <input
+                              v-model.number="cell.actual"
+                              class="vf-amount"
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              :disabled="!cell.checked"
+                              :title="`${cell.name}：可核 ${money(cell.maxAmount)}`"
+                              @input="onAmountInput(group, cell, $event)"
+                              @blur="onAmountBlur(group, cell)"
+                            />
+                          </div>
+                        </div>
+                        <div class="vf-fee-cap">{{ cell.capLabel }} {{ money(cell.maxAmount) }}</div>
+                        <div v-if="cell.error" class="vf-cell-error">{{ cell.error }}</div>
+                        <div v-else-if="cell.hint" class="vf-cell-hint">{{ cell.hint }}</div>
+                      </template>
+                      <span v-else class="vf-muted">—</span>
+                    </td>
+                    <td class="num">
+                      <span class="vf-row-total" :class="{ negative: rowTotal(group) < 0 }">
+                        {{ money(rowTotal(group)) }}
+                      </span>
+                      <div class="vf-row-cap">可核 {{ money(group.row.remaining) }}</div>
+                      <div v-if="group.error" class="vf-row-error">{{ group.error }}</div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div v-if="rows.length > 1" class="vf-batch-note">
+              <strong>批量核销：</strong>一张账单承载 {{ rows.length }} 张单据、{{ checkedCount }} 条明细；
+              同一账单只能使用一个收支方式，跨机构不可混选；未勾选费用项不生成账单明细、不占用费用余额。
+            </div>
+
+            <div v-if="error" class="vf-notice danger vf-mt12">{{ error }}</div>
+          </div>
+        </div>
+
+        <div class="vf-modal-foot">
+          <div>
+            <div class="vf-total-box">
+              <span>本次核销合计</span>
+              <strong :class="{ negative: total < 0 }">{{ money(total) }}</strong>
+            </div>
+            <div class="vf-foot-hint">未勾选费用项保持未核；负净额禁止提交；净额为 0 时按无需收付处理。</div>
+          </div>
+          <div class="vf-foot-actions">
+            <button type="button" class="vf-btn vf-btn-default" @click="close">取消</button>
+            <button
+              type="button"
+              class="vf-btn vf-btn-primary"
+              :disabled="submitting || total < 0 || hasBlockingError"
+              @click="submit"
+            >
+              {{ submitting ? '提交中…' : '确认发起核销' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </teleport>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { getPayChannelOptions, startVerification } from '@/api/finance'
 import type { PayChannel, StartVerificationItem, VerificationRow } from '@/types/finance'
-import { docStatusText, type VerifyTabDef } from '@/utils/financeDict'
+import {
+  BILL_TYPE_TEXT,
+  PAY_CHANNEL_TYPE_TEXT,
+  docStatusText,
+  type VerifyTabDef
+} from '@/utils/financeDict'
 import { formatMoney } from '@/utils/operationDict'
+import { useUserStore } from '@/stores/user'
 
 defineOptions({ name: 'StartVerificationDialog' })
 
@@ -143,55 +250,168 @@ const emit = defineEmits<{
   done: []
 }>()
 
-interface Cell {
+interface FeeCell {
   code: string
   name: string
   sign: number
+  exists: boolean
   feeAmount: number
+  maxAmount: number
+  capLabel: string
   checked: boolean
   actual: number
+  error: string
+  hint: string
 }
 
-interface RowForm {
+interface RowGroup {
+  key: string
   row: VerificationRow
-  cells: Cell[]
+  cells: FeeCell[]
+  error: string
 }
 
-const forms = ref<RowForm[]>([])
+const userStore = useUserStore()
+
+const groups = ref<RowGroup[]>([])
 const channels = ref<PayChannel[]>([])
 const submitting = ref(false)
-const header = reactive({
+const closing = ref(false)
+const error = ref('')
+const idemKey = ref('')
+const dialogRef = ref<HTMLElement>()
+const counterpartyRef = ref<HTMLInputElement>()
+const summaryRef = ref<HTMLInputElement>()
+const channelRef = ref<HTMLSelectElement>()
+
+const form = reactive({
   counterpartyName: '',
   counterpartyPhone: '',
-  counterpartyRole: 1 as number | null,
   agentName: '',
   summary: '',
   payChannelId: null as number | null
 })
 
-function init() {
-  forms.value = props.rows.map((row) => ({
-    row,
-    cells: props.tab.columns.map((column) => {
+const fieldErrors = reactive({
+  counterparty: '',
+  summary: '',
+  payChannel: ''
+})
+
+const roleLabel = computed(() => (props.tab.direction === 2 ? '收款人' : '付款人'))
+
+const selectedChannel = computed(
+  () => channels.value.find((channel) => channel.id === form.payChannelId) || null
+)
+
+const checkedCount = computed(() =>
+  groups.value.reduce(
+    (sum, group) => sum + group.cells.filter((cell) => cell.exists && cell.checked).length,
+    0
+  )
+)
+
+const total = computed(() => groups.value.reduce((sum, group) => sum + rowTotal(group), 0))
+
+/** 打开时的表单/明细快照：关闭前据此判断是否有未保存修改 */
+const baseline = ref('')
+
+function snapshot() {
+  return JSON.stringify({
+    form: { ...form },
+    cells: groups.value.map((group) => group.cells.map((cell) => [cell.code, cell.checked, cell.actual]))
+  })
+}
+
+const isDirty = computed(() => !!baseline.value && snapshot() !== baseline.value)
+
+const hasBlockingError = computed(() =>
+  groups.value.some(
+    (group) => !!group.error || group.cells.some((cell) => cell.checked && !!cell.error)
+  )
+)
+
+function money(value?: number | string | null) {
+  return formatMoney(value)
+}
+
+function rowTotal(group: RowGroup): number {
+  return group.cells.reduce((sum, cell) => {
+    if (!cell.checked) return sum
+    return sum + (Number(cell.actual) || 0) * cell.sign
+  }, 0)
+}
+
+function rowKey(row: VerificationRow) {
+  return `${row.sourceType}:${row.id}`
+}
+
+function channelLabel(channel: PayChannel) {
+  const type = PAY_CHANNEL_TYPE_TEXT[channel.channelType]
+  return type ? `${channel.channelName}（${type}）` : channel.channelName
+}
+
+function buildGroups() {
+  // 已核销中/已核过的单据不默认勾选，避免重复核销
+  const touched = (row: VerificationRow) =>
+    Number(row.verified) !== 0 || Number(row.pending) !== 0
+  groups.value = props.rows.map((row) => {
+    const cells: FeeCell[] = props.tab.columns.map((column) => {
       const fee = row.fees.find((item) => item.code === column.code)
-      const amount = fee ? Number(fee.amount) : 0
+      const feeAmount = fee ? Number(fee.amount) || 0 : 0
       return {
         code: column.code,
         name: column.name,
-        sign: column.sign === 2 ? 2 : 1,
-        feeAmount: amount,
-        checked: amount > 0,
-        actual: amount > 0 ? amount : 0
+        sign: column.sign === 2 ? -1 : 1,
+        exists: feeAmount > 0,
+        feeAmount,
+        maxAmount: feeAmount,
+        capLabel: '费用',
+        checked: false,
+        actual: 0,
+        error: '',
+        hint: ''
       }
     })
-  }))
-  header.counterpartyName = ''
-  header.counterpartyPhone = ''
-  header.counterpartyRole = props.tab.direction === 2 ? 2 : 1
-  header.agentName = ''
-  header.summary = ''
-  header.payChannelId = null
+    // 后端只返回行级未核余额；当该行仅一个费用项时，行余额即费用项可核余额。
+    const existing = cells.filter((cell) => cell.exists)
+    const perRowSingle = existing.length === 1
+    existing.forEach((cell) => {
+      cell.capLabel = perRowSingle ? '可核' : '费用'
+      cell.maxAmount = perRowSingle
+        ? Math.min(cell.feeAmount, Math.max(0, Number(row.remaining) || 0))
+        : cell.feeAmount
+      // 可核金额大于 0 的费用项默认勾选，并带出可核金额；取消勾选时金额归零
+      cell.checked = !touched(row) && cell.maxAmount > 0
+      cell.actual = cell.checked ? cell.maxAmount : 0
+    })
+    return {
+      key: rowKey(row),
+      row,
+      cells,
+      error: ''
+    }
+  })
+  groups.value.forEach((group) => validateGroup(group))
+}
+
+function init() {
+  idemKey.value = `vf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  baseline.value = ''
+  buildGroups()
+  form.counterpartyName = ''
+  form.counterpartyPhone = ''
+  form.agentName = userStore.displayName || ''
+  form.summary = ''
+  form.payChannelId = null
+  fieldErrors.counterparty = ''
+  fieldErrors.summary = ''
+  fieldErrors.payChannel = ''
+  error.value = ''
   loadChannels()
+  nextTick(() => {
+    counterpartyRef.value?.focus()
+  })
 }
 
 async function loadChannels() {
@@ -200,53 +420,124 @@ async function loadChannels() {
   } catch {
     channels.value = []
   }
+  // 不预选收支方式，保持空值 + 占位文案，由用户主动选择
+  baseline.value = snapshot()
 }
 
-function channelLabel(channel: PayChannel): string {
-  const account = channel.accountName || channel.accountNo
-  return account ? `${channel.channelName}（${account}）` : channel.channelName
+function validateCell(cell: FeeCell): boolean {
+  if (!cell.checked) {
+    cell.error = ''
+    return true
+  }
+  const value = Number(cell.actual) || 0
+  if (value <= 0) {
+    cell.error = '请输入核销金额'
+    return false
+  }
+  if (value > cell.maxAmount + 0.0001) {
+    cell.error = `不能超过${cell.capLabel}金额 ${money(cell.maxAmount)}`
+    return false
+  }
+  cell.error = ''
+  return true
 }
 
-function cellOf(form: RowForm, code: string): Cell {
-  return form.cells.find((cell) => cell.code === code) || {
-    code, name: '', sign: 1, feeAmount: 0, checked: false, actual: 0
+function validateGroup(group: RowGroup) {
+  let cellValid = true
+  group.cells.forEach((cell) => {
+    if (cell.checked && !validateCell(cell)) cellValid = false
+  })
+  if (!cellValid) {
+    group.error = ''
+    return
+  }
+  if (rowTotal(group) > Number(group.row.remaining) + 0.0001) {
+    group.error = `本单合计超出可核金额 ${money(group.row.remaining)}`
+  } else {
+    group.error = ''
   }
 }
 
-function rowNet(form: RowForm): number {
-  return form.cells.reduce((sum, cell) => {
-    if (!cell.checked || !cell.actual) return sum
-    return sum + (cell.sign === 2 ? -Number(cell.actual) : Number(cell.actual))
-  }, 0)
+function clearFieldError(key: 'counterparty' | 'summary' | 'payChannel') {
+  fieldErrors[key] = ''
+  error.value = ''
 }
 
-const netAmount = computed(() => forms.value.reduce((sum, form) => sum + rowNet(form), 0))
+function onCellToggle(group: RowGroup, cell: FeeCell) {
+  error.value = ''
+  if (cell.checked) {
+    if (Number(cell.actual) <= 0) cell.actual = cell.maxAmount
+  } else {
+    cell.actual = 0
+  }
+  cell.error = ''
+  cell.hint = ''
+  validateGroup(group)
+}
 
-const checkedCount = computed(() =>
-  forms.value.reduce(
-    (sum, form) => sum + form.cells.filter((cell) => cell.checked && cell.actual > 0).length,
-    0
-  )
-)
+function onAmountInput(group: RowGroup, cell: FeeCell, event: Event) {
+  error.value = ''
+  const raw = (event.target as HTMLInputElement).value
+  const value = raw === '' ? 0 : Number(raw)
+  cell.actual = Number.isFinite(value) ? Math.max(0, value) : 0
+  cell.hint = ''
+  validateCell(cell)
+  validateGroup(group)
+}
+
+function onAmountBlur(group: RowGroup, cell: FeeCell) {
+  if (cell.checked && Number(cell.actual) > cell.maxAmount + 0.0001) {
+    cell.actual = Number(cell.maxAmount.toFixed(2))
+    cell.error = ''
+    cell.hint = `已按${cell.capLabel}上限 ${money(cell.maxAmount)} 调整`
+    window.setTimeout(() => {
+      cell.hint = ''
+    }, 2400)
+  }
+  validateGroup(group)
+}
+
+function focusFirstInvalid() {
+  nextTick(() => {
+    if (fieldErrors.counterparty) {
+      counterpartyRef.value?.focus()
+      return
+    }
+    if (fieldErrors.summary) {
+      summaryRef.value?.focus()
+      return
+    }
+    if (fieldErrors.payChannel) {
+      channelRef.value?.focus()
+      return
+    }
+    const input = document.querySelector<HTMLInputElement>(
+      '.vf-items-table .vf-amount-wrap.is-invalid input'
+    )
+    input?.focus()
+  })
+}
 
 function buildItems(): StartVerificationItem[] {
   const items: StartVerificationItem[] = []
-  forms.value.forEach((form) => {
-    form.cells.forEach((cell) => {
-      if (!cell.checked || !cell.actual || cell.actual <= 0) return
+  groups.value.forEach((group) => {
+    group.cells.forEach((cell) => {
+      if (!cell.exists || !cell.checked) return
+      const actual = Number(cell.actual) || 0
+      if (actual <= 0) return
       items.push({
-        sourceType: form.row.sourceType,
-        sourceId: form.row.id,
-        sourceNo: form.row.sourceNo,
-        tripDestId: form.row.sourceType === 3 ? form.row.id : null,
+        sourceType: group.row.sourceType,
+        sourceId: group.row.id,
+        sourceNo: group.row.sourceNo,
+        tripDestId: group.row.sourceType === 3 ? group.row.id : null,
         destDeptId: null,
-        destDeptName: form.row.sourceType === 3 ? form.row.sourceName : null,
-        customerName: form.row.sourceName,
-        sourceStatus: form.row.statusCode,
-        sourceStatusName: docStatusText(props.tab.entity, form.row.statusCode),
+        destDeptName: group.row.sourceType === 3 ? group.row.sourceName : null,
+        customerName: group.row.sourceName,
+        sourceStatus: group.row.statusCode,
+        sourceStatusName: docStatusText(props.tab.entity, group.row.statusCode),
         feeCode: cell.code,
         feeAmount: cell.feeAmount,
-        actualAmount: Number(cell.actual),
+        actualAmount: actual,
         sign: cell.sign
       })
     })
@@ -254,160 +545,125 @@ function buildItems(): StartVerificationItem[] {
   return items
 }
 
-function uuid(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`
-}
-
 async function submit() {
-  if (!forms.value.length) {
-    ElMessage.warning('请至少选择一张单据')
-    return
-  }
+  error.value = ''
   if (!checkedCount.value) {
-    ElMessage.warning('请至少勾选一个费用项并填写核销金额')
+    error.value = '请至少勾选一个费用项并填写核销金额；全部不勾选无法生成账单。'
     return
   }
-  if (netAmount.value < 0) {
-    ElMessage.error('核销净额为负，禁止提交')
+
+  let cellError = ''
+  groups.value.forEach((group) => {
+    group.cells.forEach((cell) => {
+      if (cell.checked && !validateCell(cell) && !cellError) {
+        cellError = `单据 ${group.row.sourceNo} 的「${cell.name}」${cell.error}。`
+      }
+    })
+    validateGroup(group)
+    if (group.error && !cellError) cellError = `单据 ${group.row.sourceNo}：${group.error}。`
+  })
+  if (cellError) {
+    error.value = cellError
+    focusFirstInvalid()
     return
   }
-  if (netAmount.value > 0 && !header.payChannelId) {
-    ElMessage.warning('净额大于 0 时必须选择收支方式')
+
+  if (total.value < 0) {
+    error.value = '核销明细净额不能为负，请调整返款/欠返金额。'
     return
   }
-  if (!header.counterpartyName.trim()) {
-    ElMessage.warning('请填写对手方名称')
+
+  fieldErrors.payChannel = total.value > 0 && !form.payChannelId ? '净额大于 0 时必须选择收支方式' : ''
+  fieldErrors.counterparty = form.counterpartyName.trim() ? '' : `请填写${roleLabel.value}名称`
+  fieldErrors.summary = form.summary.trim() ? '' : '请填写摘要'
+  if (fieldErrors.payChannel || fieldErrors.counterparty || fieldErrors.summary) {
+    error.value = fieldErrors.payChannel || fieldErrors.counterparty || fieldErrors.summary
+    focusFirstInvalid()
     return
   }
-  if (!header.summary.trim()) {
-    ElMessage.warning('请填写摘要')
-    return
-  }
-  const over = forms.value.find((form) => rowNet(form) > Number(form.row.remaining) + 0.0001)
-  if (over) {
-    ElMessage.error(`单据 ${over.row.sourceNo} 的本次净额超过可核金额 ${formatMoney(over.row.remaining)}，请调整`)
-    return
-  }
+
   submitting.value = true
   try {
     await startVerification(
       {
         tab: props.tab.key,
-        summary: header.summary.trim(),
-        payChannelId: header.payChannelId,
-        counterpartyName: header.counterpartyName.trim(),
-        counterpartyPhone: header.counterpartyPhone || null,
-        counterpartyRole: header.counterpartyRole,
-        agentName: header.agentName || null,
+        summary: form.summary.trim(),
+        payChannelId: form.payChannelId,
+        counterpartyName: form.counterpartyName.trim(),
+        counterpartyPhone: form.counterpartyPhone || null,
+        counterpartyRole: props.tab.direction === 2 ? 2 : 1,
+        agentName: form.agentName || null,
         items: buildItems()
       },
-      uuid()
+      idemKey.value
     )
     ElMessage.success('核销已发起，账单进入待审核')
     emit('update:modelValue', false)
     emit('done')
+  } catch (err) {
+    error.value = err instanceof Error && err.message ? err.message : '发起核销失败，请稍后重试。'
   } finally {
     submitting.value = false
   }
 }
+
+async function close() {
+  // 关闭中（含确认框打开）不重复触发，避免 Esc 连按弹出多个确认框
+  if (submitting.value || closing.value) return
+  closing.value = true
+  try {
+    if (isDirty.value) {
+      try {
+        await ElMessageBox.confirm(
+          '关闭后本次填写的表单与核销金额不会保留，确定关闭吗？',
+          '未保存提示',
+          {
+            confirmButtonText: '仍然关闭',
+            cancelButtonText: '继续编辑',
+            type: 'warning',
+            customClass: 'vf-unsaved-box',
+            // 抽屉 z-index 为 3000，确认框需要盖在其上
+            modalClass: 'vf-unsaved-modal'
+          }
+        )
+      } catch {
+        return
+      }
+    }
+    emit('update:modelValue', false)
+  } finally {
+    closing.value = false
+  }
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.stopPropagation()
+    close()
+  }
+}
+
+function bindShortcuts() {
+  document.addEventListener('keydown', onKeydown)
+  document.body.style.overflow = 'hidden'
+}
+
+function unbindShortcuts() {
+  document.removeEventListener('keydown', onKeydown)
+  document.body.style.overflow = ''
+}
+
+watch(
+  () => props.modelValue,
+  (visible) => {
+    if (visible) {
+      init()
+      bindShortcuts()
+    } else {
+      unbindShortcuts()
+    }
+  }
+)
+
+onBeforeUnmount(unbindShortcuts)
 </script>
-
-<style scoped>
-.start-dialog {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dialog-tip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: var(--color-fill-light, #f5f7fa);
-  font-size: var(--font-size-extra-small);
-  color: var(--color-text-secondary);
-}
-
-.tip-label {
-  padding: 0 6px;
-  border-radius: 4px;
-  background: var(--color-primary-light-9, #eef3ff);
-  color: var(--color-primary, #2f6bff);
-}
-
-.dialog-table {
-  max-height: 380px;
-  overflow: hidden;
-}
-
-.doc-cell {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.3;
-}
-
-.doc-cell small,
-.fee-source {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-extra-small);
-}
-
-.fee-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  justify-content: flex-end;
-}
-
-.minus {
-  color: var(--color-danger, #f56c6c);
-}
-
-.fee-cell {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  justify-content: flex-end;
-}
-
-.fee-input {
-  width: 96px;
-}
-
-.fee-input :deep(.el-input__wrapper) {
-  padding-left: 4px;
-  padding-right: 4px;
-}
-
-.dialog-summary {
-  display: flex;
-  gap: 24px;
-  justify-content: flex-end;
-  padding: 6px 4px;
-  font-size: var(--font-size-small);
-}
-
-.negative {
-  color: var(--color-danger, #f56c6c);
-  font-weight: 600;
-}
-
-.dialog-form {
-  margin-top: 4px;
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 16px;
-}
-
-.span-2 {
-  grid-column: span 2;
-}
-</style>

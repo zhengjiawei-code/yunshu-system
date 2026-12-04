@@ -1,142 +1,128 @@
 <template>
-  <div class="verification-panel">
-    <div class="panel-bar">
-      <div class="panel-left">
-        <span class="panel-hint">{{ hint }}</span>
-        <span v-if="selectedRows.length" class="panel-selected">
-          已选 <strong>{{ selectedRows.length }}</strong> 单 · 可核 {{ formatMoney(selectedRemaining) }}
+  <standard-list-page
+    title="核销管理"
+    description="按费用明细发起核销，审核后进入账单中心结算；核销只改变核销进度，不修改运单/车次费用金额。"
+    :info="noticeInfo"
+    :tabs="tabs"
+    :active-tab="activeTab"
+    :metrics="metrics"
+    :schema="schema"
+    :states="states"
+    :column-loading="columnLoading"
+    :column-saving="columnSaving"
+    :data="rows"
+    row-key="id"
+    :loading="loading"
+    :total="total"
+    :page="page"
+    :page-size="pageSize"
+    :updated-at="updatedAt"
+    empty-text="没有符合条件的记录"
+    :persist-key="persistKey"
+    show-summary
+    :summary-method="summaryMethod"
+    :show-export="canExport"
+    :exporting="exporting"
+    :refreshing="loading"
+    action-width="100"
+    show-selection
+    :selectable="isSelectable"
+    reserve-selection
+    @selection-change="onSelectionChange"
+    @tab-change="$emit('tab-change', $event)"
+    @update:page="onPageChange"
+    @update:page-size="onPageSizeChange"
+    @sort-change="onSortChange"
+    @filter-change="onFilterChange"
+    @refresh="loadPage"
+    @export="handleExport"
+    @column-save="handleColumnSave"
+    @column-reset="handleColumnReset"
+    @update:states="onStatesUpdate"
+  >
+    <template #primaryAction>
+      <span v-if="selectedRows.length" class="standard-list__selected">
+        已选 <strong>{{ selectedRows.length }}</strong> 单 / 可核 {{ formatMoney(selectedRemaining) }}
+      </span>
+      <el-button
+        v-if="canStart"
+        type="primary"
+        :disabled="!selectedRows.length"
+        @click="openSelected"
+      >
+        发起核销
+      </el-button>
+    </template>
+
+    <template #metrics-extra>当前机构：{{ orgName }}</template>
+
+    <template #cell-sourceNo="{ row }">
+      <div class="list-cell-stack">
+        <span class="list-cell-main">
+          {{ row.relatedNo ? `${row.relatedNo} / ${row.sourceNo}` : row.sourceNo }}
         </span>
       </div>
-      <div class="panel-right">
-        <el-button
-          v-if="canStart"
-          type="primary"
-          :disabled="!selectedRows.length"
-          @click="emit('start', selectedRows)"
-        >
-          发起核销{{ selectedRows.length ? `（${selectedRows.length}）` : '' }}
-        </el-button>
-        <el-button class="tool-reset" @click="resetFilters">重置</el-button>
-        <el-button v-if="canExport" :icon="Download" :loading="exporting" @click="handleExport">导出</el-button>
-        <column-setting-trigger
-          :schema="schema"
-          :states="states"
-          :loading="columnLoading"
-          :saving="columnSaving"
-          @update:states="onStatesUpdate"
-          @save="handleColumnSave"
-          @reset="handleColumnReset"
-        />
-        <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="pageSize"
-          class="table-pager"
-          size="small"
-          background
-          :total="total"
-          :page-sizes="[20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
-          @current-change="loadPage"
-          @size-change="handleSizeChange"
-        />
-      </div>
-    </div>
+    </template>
+    <template #cell-sourceName="{ row }">{{ row.sourceName || '—' }}</template>
+    <template #cell-statusCode="{ row }">{{ docStatusText(tab.entity, row.statusCode) }}</template>
+    <template #cell-createTime="{ row }">{{ formatDateTime(row.createTime) }}</template>
+    <template #cell-deptName="{ row }">{{ row.deptName || '—' }}</template>
+    <template #cell-verifyStatus="{ row }">
+      <status-tag
+        :type="verifyTagType(row.verifyStatus)"
+        :text="VERIFY_STATUS_TEXT[row.verifyStatus] || '—'"
+        dot
+      />
+    </template>
+    <template #cell-amount="{ row }">
+      <span class="list-amount list-amount--strong">{{ money(row.amount) }}</span>
+    </template>
+    <template #cell-remaining="{ row }">
+      <span class="list-amount" :class="{ 'is-muted': !Number(row.remaining) }">{{ money(row.remaining) }}</span>
+    </template>
+    <template #cell-pending="{ row }">
+      <span class="list-amount">{{ money(row.pending) }}</span>
+    </template>
+    <template #cell-verified="{ row }">
+      <span class="list-amount">{{ money(row.verified) }}</span>
+    </template>
+    <template #cell="{ row, column }">
+      <template v-if="isFeeKey(column.key)">
+        <span v-if="feeValue(row, column.key) !== null" class="list-amount">{{ feeValue(row, column.key) }}</span>
+        <span v-else class="list-amount is-muted">—</span>
+      </template>
+      <template v-else>{{ plainValue(row, column.key) }}</template>
+    </template>
 
-    <div class="table-wrap">
-      <smart-table
-        ref="tableRef"
-        v-loading="loading"
-        :data="rows"
-        row-key="id"
-        height="100%"
-        border
-        scrollbar-always-on
-        show-overflow-tooltip
-        show-summary
-        :summary-method="summaryMethod"
-        :persist-key="`finance:verification:${tab.key}`"
-        :column-order="columnOrder"
-        :column-hidden="hiddenKeys"
-        :column-sortable="sortableMap"
-        class="verification-table"
-        empty-text="暂无匹配的核销单据"
-        @sort-change="handleSortChange"
-        @selection-change="onSelectionChange"
+    <template #operation="{ row }">
+      <el-button
+        v-if="canStart"
+        size="small"
+        type="primary"
+        plain
+        class="list-action-btn"
+        :disabled="!row.selectable"
+        @click="startRow(row)"
       >
-        <el-table-column type="selection" width="46" fixed="left" reserve-selection :selectable="isSelectable" />
-        <el-table-column type="index" label="序号" width="60" align="center" fixed="left" :index="indexMethod" />
-
-        <el-table-column
-          v-for="def in visibleColumns"
-          :key="def.key"
-          :prop="def.key"
-          :label="def.label"
-          :width="def.width"
-          :min-width="def.width ? undefined : 120"
-          :align="def.align"
-          :fixed="def.key === 'sourceNo' ? 'left' : undefined"
-        >
-          <template #header>
-            <div class="col-head">
-              <span class="col-head__label">{{ def.label }}</span>
-              <column-filter
-                v-if="col(def.key).filterType !== 'none'"
-                v-model="filters[def.key]"
-                :type="col(def.key).filterType"
-                :filter-mode="col(def.key).filterMode"
-                :select-multiple="col(def.key).selectMultiple ?? false"
-                :text-mode="textModes[def.key]"
-                :options="col(def.key).filterOptions"
-                @update:mode="(mode: TextMatchMode) => (textModes[def.key] = mode)"
-                @change="onFilterChange(def)"
-              />
-            </div>
-          </template>
-          <template #default="{ row }">
-            <span v-if="def.key === 'sourceNo' && row.relatedNo">{{ row.relatedNo }} / {{ row.sourceNo }}</span>
-            <span v-else-if="def.key === 'statusCode'">{{ docStatusText(tab.entity, row.statusCode) }}</span>
-            <span v-else-if="def.key === 'verifyStatus'" :class="['verify-badge', verifyClass(row.verifyStatus)]">
-              {{ VERIFY_STATUS_TEXT[row.verifyStatus] || '—' }}
-            </span>
-            <span v-else-if="def.key === 'amount'">{{ formatMoney(row.amount) }}</span>
-            <span v-else-if="def.key === 'remaining'">{{ formatMoney(row.remaining) }}</span>
-            <span v-else-if="def.key === 'pending'">{{ formatMoney(row.pending) }}</span>
-            <span v-else-if="def.key === 'verified'">{{ formatMoney(row.verified) }}</span>
-            <span v-else-if="isFeeKey(def.key)">{{ feeValue(row, def.key) }}</span>
-            <span v-else>{{ plainValue(row, def.key) }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="操作" width="86" fixed="right">
-          <template #default="{ row }">
-            <el-button
-              v-if="canStart"
-              link
-              type="primary"
-              :disabled="!row.selectable"
-              @click="emit('start', [row])"
-            >
-              核销
-            </el-button>
-          </template>
-        </el-table-column>
-      </smart-table>
-    </div>
-  </div>
+        核销
+      </el-button>
+    </template>
+  </standard-list-page>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Download } from '@element-plus/icons-vue'
-import SmartTable from '@/components/base/SmartTable.vue'
-import ColumnFilter from '@/components/base/ColumnFilter.vue'
-import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
-import type { ColumnDef, ColumnItemState, ColumnOption } from '@/composables/useColumnConfig'
-import { useColumnConfig } from '@/composables/useColumnConfig'
-import type { TextMatchMode } from '@/utils/textFilter'
+import StandardListPage from '@/components/base/StandardListPage.vue'
+import StatusTag from '@/components/base/StatusTag.vue'
+import {
+  useColumnConfig,
+  type ColumnDef,
+  type ColumnItemState,
+  type ColumnOption
+} from '@/composables/useColumnConfig'
 import { exportVerification, getVerificationPage } from '@/api/finance'
-import type { VerificationRow } from '@/types/finance'
 import { getDeptOptions } from '@/api/system/dept'
+import type { VerificationRow } from '@/types/finance'
 import {
   VERIFY_STATUS_OPTIONS,
   VERIFY_STATUS_TEXT,
@@ -149,80 +135,179 @@ import { useUserStore } from '@/stores/user'
 
 defineOptions({ name: 'VerificationTable' })
 
-const props = defineProps<{ tab: VerifyTabDef }>()
-const emit = defineEmits<{ start: [rows: VerificationRow[]] }>()
+interface ListTab {
+  label: string
+  value: string
+  count?: number
+  group?: string
+}
+
+interface ListMetric {
+  label: string
+  value: string | number
+  tone?: 'default' | 'primary' | 'success' | 'warning' | 'danger'
+  text?: boolean
+}
+
+const props = defineProps<{
+  tab: VerifyTabDef
+  tabs: ListTab[]
+  activeTab: string
+}>()
+
+const emit = defineEmits<{
+  'tab-change': [value: string]
+  start: [rows: VerificationRow[]]
+}>()
 
 const userStore = useUserStore()
 const canStart = computed(() => userStore.hasPerm('finance:verification:start'))
 const canExport = computed(() => userStore.hasPerm('finance:verification:export'))
+const orgName = computed(() => userStore.currentOrgName || '—')
 
-const tableRef = ref<InstanceType<typeof SmartTable>>()
 const loading = ref(false)
 const exporting = ref(false)
 const rows = ref<VerificationRow[]>([])
-const selectedRows = ref<VerificationRow[]>([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
 const summary = ref<Record<string, number>>({})
-const sortState = reactive<{ sortBy?: string; sortOrder?: 'asc' | 'desc' }>({})
-const filters = reactive<Record<string, any>>({})
-const textModes = reactive<Record<string, TextMatchMode>>({})
+const selectableCount = ref(0)
+const updatedAt = ref('')
+const filters = ref<Record<string, any>>({})
+const sortBy = ref('')
+const sortOrder = ref<'asc' | 'desc' | ''>('')
 
-const tab = computed(() => props.tab)
+const noLabel = computed(() =>
+  props.tab.entity === 'waybill' ? '运单号' : props.tab.entity === 'trip' ? '车次号' : '车次 / 子车次'
+)
+const nameLabel = computed(() =>
+  props.tab.entity === 'waybill' ? '客户' : props.tab.entity === 'trip' ? '车次名称' : '目的网点'
+)
+const statusLabel = computed(() => (props.tab.entity === 'waybill' ? '单据状态' : '状态'))
 
-const noLabel = computed(() => (tab.value.entity === 'waybill' ? '运单号' : tab.value.entity === 'trip' ? '车次号' : '车次 / 子车次'))
-const nameLabel = computed(() => (tab.value.entity === 'waybill' ? '客户' : tab.value.entity === 'trip' ? '车次名称' : '目的网点'))
-const timeLabel = computed(() => (tab.value.entity === 'waybill' ? '开单时间' : tab.value.entity === 'trip' ? '发车时间' : '到站时间'))
+const metrics = computed<ListMetric[]>(() => [
+  { label: '可核行数', value: selectableCount.value, tone: 'primary' },
+  { label: '核销金额合计', value: money(summary.value.amount) },
+  { label: '未核金额合计', value: money(summary.value.remaining), tone: 'warning' },
+  { label: '核销中金额合计', value: money(summary.value.pending), tone: 'success' }
+])
 
-const hint = computed(() => {
-  if (tab.value.key === 'TRANSPORT') return '按车次核销：现付运输费、回付运输费、现付油卡费均为车次级费用，到站运输费在落货费 Tab 按子车次核销。'
-  if (tab.value.key === 'LANDING') return '按子车次核销：到站运输费、到站卸车费、到站其他费落到具体目的网点，同一车次不同子车次可分别核销。'
-  if (tab.value.key === 'ALL') return '净额口径：核销金额 = 现付 + 到付 + 回付 + 月结 − 现返 − 欠返；净额为负禁止提交。'
-  return '收入按支付方式拆分：同一运单多笔付时四个 Tab 分别核销，与返款 Tab 共用同一费用余额。'
+const selectedRows = ref<VerificationRow[]>([])
+const selectedRemaining = computed(() =>
+  selectedRows.value.reduce((sum, row) => sum + (Number(row.remaining) || 0), 0)
+)
+
+function isSelectable(row: VerificationRow) {
+  return Boolean(row.selectable)
+}
+
+function onSelectionChange(rows: VerificationRow[]) {
+  selectedRows.value = rows
+}
+
+const noticeTitle = computed(() => {
+  if (props.tab.key === 'TRANSPORT') return '按车次核销'
+  if (props.tab.key === 'LANDING') return '按子车次核销'
+  if (props.tab.key === 'ALL') return '净额口径'
+  return '收入按支付方式拆分'
 })
+const noticeBody = computed(() => {
+  if (props.tab.key === 'TRANSPORT') {
+    return '现付运输费、回付运输费、现付油卡费均为车次级费用；到站运输费已移到落货费 Tab，按子车次核销。'
+  }
+  if (props.tab.key === 'LANDING') {
+    return '到站运输费、到站卸车费、到站其他费落到具体目的网点；同一车次不同子车次可分别核销。'
+  }
+  if (props.tab.key === 'ALL') {
+    return '核销金额 = 现付 + 到付 + 回付 + 月结 − 现返 − 欠返；返款明细按减项计入账单，净额为负时禁止提交。'
+  }
+  return '同一运单多笔付时，现付/到付/回付/月结可分别核销；与返款 Tab 共用同一费用余额。'
+})
+const noticeInfo = computed(() => `${noticeTitle.value}：${noticeBody.value}`)
 
+const persistKey = computed(() => `finance:verification:${props.tab.key}`)
 const schema = reactive<ColumnDef[]>(buildSchema())
 
 function buildSchema(): ColumnDef[] {
-  const current = props.tab
+  const entity = props.tab.entity
   const list: ColumnDef[] = []
-  list.push({ key: 'sourceNo', label: noLabel.value, width: 190, filterType: 'text', locked: true })
-  list.push({ key: 'sourceName', label: nameLabel.value, width: 170, filterType: 'text' })
-  list.push({ key: 'statusCode', label: '单据状态', width: 110, filterType: 'select', filterOptions: statusOptions() })
-  if (current.entity !== 'waybill') {
-    list.push({ key: 'deptName', label: '归属机构', width: 130, filterType: 'select', filterOptions: [] })
+  if (entity === 'waybill') {
+    list.push({ key: 'sourceNo', prop: 'sourceNo', label: noLabel.value, minWidth: 178, filterType: 'text', locked: true })
+    list.push({ key: 'sourceName', prop: 'sourceName', label: nameLabel.value, minWidth: 120, filterType: 'text' })
+    list.push({
+      key: 'statusCode',
+      prop: 'statusCode',
+      label: statusLabel.value,
+      width: 110,
+      filterType: 'select',
+      filterOptions: statusOptions()
+    })
+    list.push({ key: 'createTime', prop: 'createTime', label: '到车时间', width: 190, filterType: 'daterange' })
+  } else {
+    list.push({ key: 'sourceNo', prop: 'sourceNo', label: noLabel.value, minWidth: 170, filterType: 'text', locked: true })
+    list.push({ key: 'sourceName', prop: 'sourceName', label: nameLabel.value, minWidth: 130, filterType: 'text' })
+    list.push({
+      key: 'statusCode',
+      prop: 'statusCode',
+      label: statusLabel.value,
+      width: 110,
+      filterType: 'select',
+      filterOptions: statusOptions()
+    })
+    list.push({
+      key: 'deptName',
+      prop: 'deptName',
+      label: '归属机构',
+      minWidth: 130,
+      filterType: 'select',
+      filterOptions: []
+    })
   }
-  list.push({ key: 'createTime', label: timeLabel.value, width: 170, filterType: 'daterange' })
-  list.push({ key: 'verifyStatus', label: '核销状态', width: 100, filterType: 'select', filterOptions: VERIFY_STATUS_OPTIONS, sortable: false })
-  list.push({ key: 'amount', label: '核销金额', width: 120, filterType: 'numberrange', align: 'right' })
-  list.push({ key: 'remaining', label: '未核金额', width: 120, filterType: 'numberrange', align: 'right' })
-  list.push({ key: 'pending', label: '核销中金额', width: 120, filterType: 'numberrange', align: 'right' })
-  list.push({ key: 'verified', label: '已核金额', width: 120, filterType: 'numberrange', align: 'right' })
-  current.columns.forEach((column) => {
+  list.push({
+    key: 'verifyStatus',
+    prop: 'verifyStatus',
+    label: '核销状态',
+    width: 110,
+    filterType: 'select',
+    filterOptions: VERIFY_STATUS_OPTIONS,
+    locked: true
+  })
+  list.push({ key: 'amount', prop: 'amount', label: '核销金额', width: 110, align: 'right', filterType: 'numberrange' })
+  list.push({ key: 'remaining', prop: 'remaining', label: '未核金额', width: 110, align: 'right', filterType: 'numberrange' })
+  list.push({ key: 'pending', prop: 'pending', label: '核销中金额', width: 120, align: 'right', filterType: 'numberrange' })
+  list.push({ key: 'verified', prop: 'verified', label: '已核金额', width: 110, align: 'right', filterType: 'numberrange' })
+  props.tab.columns.forEach((column) => {
     list.push({
       key: `fee_${column.code}`,
+      prop: `fee_${column.code}`,
       label: column.name,
-      width: 120,
-      filterType: 'numberrange',
-      align: 'right'
+      width: 100,
+      align: 'right',
+      filterType: 'numberrange'
     })
   })
   return list
 }
 
 function statusOptions(): ColumnOption[] {
-  const current = props.tab
-  if (current.entity === 'trip') {
+  if (props.tab.entity === 'trip') {
     return ['车次计划', '装车配载', '车辆在途', '车辆部分到站', '车辆到站', '完成卸车', '已关闭'].map((label, index) => ({
-      label, value: [10, 20, 30, 40, 50, 60, 90][index]
+      label,
+      value: [10, 20, 30, 40, 50, 60, 90][index]
     }))
   }
-  if (current.entity === 'dest') {
-    return ['待发车', '在途', '已到站', '完成卸车'].map((label, index) => ({ label, value: [10, 20, 30, 40][index] }))
+  if (props.tab.entity === 'dest') {
+    return ['待发车', '在途', '已到站', '完成卸车'].map((label, index) => ({
+      label,
+      value: [10, 20, 30, 40][index]
+    }))
   }
   return ['待揽收', '已揽收', '已拆单', '已装车', '运输中', '已到达', '部分到达', '已签收', '异常', '已作废'].map(
-    (label, index) => ({ label, value: [10, 20, 25, 30, 40, 50, 55, 60, 70, 90][index] })
+    (label, index) => ({
+      label,
+      value: [10, 20, 25, 30, 40, 50, 55, 60, 70, 90][index]
+    })
   )
 }
 
@@ -231,24 +316,24 @@ const {
   loading: columnLoading,
   saving: columnSaving,
   col,
-  isVisible,
-  columnOrder,
-  hiddenKeys,
-  sortableMap,
   load: loadColumnConfig,
   save: saveColumnConfig,
   reset: resetColumnConfig
 } = useColumnConfig(`finance:verification:${props.tab.key}`, schema)
 
-const visibleColumns = computed(() => schema.filter((item) => item.key !== 'operation' && isVisible(item.key)))
-const selectedRemaining = computed(() => selectedRows.value.reduce((sum, row) => sum + Math.max(0, row.remaining), 0))
-
-function isSelectable(row: VerificationRow): boolean {
-  return !!row.selectable
+function money(value?: number | string | null) {
+  return formatMoney(value)
 }
 
-function isFeeKey(key: string): boolean {
+function isFeeKey(key: string) {
   return key.startsWith('fee_')
+}
+
+function feeValue(row: VerificationRow, key: string): string | null {
+  const code = key.slice(4)
+  const fee = row.fees.find((item) => item.code === code)
+  if (!fee || !Number(fee.amount)) return null
+  return formatMoney(fee.amount)
 }
 
 function plainValue(row: VerificationRow, key: string): string {
@@ -256,66 +341,82 @@ function plainValue(row: VerificationRow, key: string): string {
   return value === undefined || value === null || value === '' ? '—' : String(value)
 }
 
-function feeValue(row: VerificationRow, key: string): string {
-  const code = key.substring(4)
-  const fee = row.fees.find((item) => item.code === code)
-  return fee ? formatMoney(fee.amount) : '—'
+function formatDateTime(value?: string | Date | null): string {
+  if (!value) return '—'
+  if (value instanceof Date) return nowText(value)
+  return String(value).replace('T', ' ').slice(0, 16)
 }
 
-function verifyClass(status: number): string {
-  if (status === 5) return 'is-success'
-  if (status === 3) return 'is-info'
-  if (status === 4) return 'is-warning'
-  return 'is-muted'
+function nowText(date = new Date()) {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 
-function initFilters() {
-  schema.forEach((item) => {
-    if (item.key === 'operation') return
-    if (item.filterType === 'numberrange' || item.filterType === 'daterange') filters[item.key] = []
-    else if (item.filterType === 'select' && item.selectMultiple) filters[item.key] = []
-    else filters[item.key] = undefined
-  })
+function verifyTagType(status: number): 'primary' | 'success' | 'info' | 'warning' | 'danger' {
+  if (status === 5) return 'success'
+  if (status === 4) return 'warning'
+  if (status === 3) return 'primary'
+  return 'info'
 }
 
-function buildParams(): Record<string, unknown> {
-  const params: Record<string, unknown> = { tab: props.tab.key, page: page.value, pageSize: pageSize.value }
-  if (sortState.sortBy) {
-    params.sortBy = sortState.sortBy
-    params.sortOrder = sortState.sortOrder
+function serializeFilter(key: string, value: any): string | null {
+  const type = col(key).filterType
+  if (type === 'numberrange') {
+    const list = Array.isArray(value) ? value : []
+    const min = list[0] === undefined || list[0] === null || list[0] === '' ? '' : String(list[0]).trim()
+    const max = list[1] === undefined || list[1] === null || list[1] === '' ? '' : String(list[1]).trim()
+    if (!min && !max) return null
+    return `${min}~${max}`
   }
-  schema.forEach((item) => {
-    if (item.key === 'operation' || !isVisible(item.key)) return
-    const value = filters[item.key]
-    if (item.filterType === 'numberrange' || item.filterType === 'daterange') {
-      const [min, max] = Array.isArray(value) ? value : []
-      if ((min !== undefined && min !== null && min !== '') || (max !== undefined && max !== null && max !== '')) {
-        params[`f_${item.key}`] = `${min ?? ''}~${max ?? ''}`
-      }
-      return
-    }
-    if (Array.isArray(value)) {
-      if (value.length) params[`f_${item.key}`] = value.join(',')
-      return
-    }
-    if (value !== undefined && value !== null && String(value).trim() !== '') {
-      params[`f_${item.key}`] = String(value).trim()
-    }
+  if (type === 'daterange') {
+    const list = Array.isArray(value) ? value : []
+    const from = list[0] || ''
+    const to = list[1] || ''
+    if (!from && !to) return null
+    return `${from}~${to}`
+  }
+  if (type === 'multiselect') {
+    const list = Array.isArray(value) ? value : []
+    return list.length ? list.join(',') : null
+  }
+  if (value === undefined || value === null) return null
+  const text = String(value).trim()
+  return text || null
+}
+
+function filterParams(): Record<string, string> {
+  const params: Record<string, string> = {}
+  Object.entries(filters.value).forEach(([key, value]) => {
+    const serialized = serializeFilter(key, value)
+    if (serialized) params[key] = serialized
   })
   return params
 }
 
-function indexMethod(index: number): number {
-  return (page.value - 1) * pageSize.value + index + 1
+function buildParams(includePage: boolean): Record<string, unknown> {
+  const params: Record<string, unknown> = { tab: props.tab.key }
+  if (sortBy.value) {
+    params.sortBy = sortBy.value
+    params.sortOrder = sortOrder.value
+  }
+  Object.entries(filterParams()).forEach(([key, value]) => {
+    params[`f_${key}`] = value
+  })
+  if (includePage) {
+    params.page = page.value
+    params.pageSize = pageSize.value
+  }
+  return params
 }
 
 async function loadPage() {
   loading.value = true
   try {
-    const result = await getVerificationPage(buildParams())
+    const result = await getVerificationPage(buildParams(true))
     rows.value = result.records || []
     total.value = result.total || 0
     summary.value = result.summary || {}
+    updatedAt.value = nowText()
   } catch {
     rows.value = []
     total.value = 0
@@ -323,77 +424,87 @@ async function loadPage() {
   } finally {
     loading.value = false
   }
+  await loadSelectableCount()
 }
 
-function handleSizeChange() {
-  page.value = 1
-  loadPage()
-}
-
-function handleSortChange({ prop, order }: { prop?: string; order?: 'ascending' | 'descending' | null }) {
-  if (!order || !prop) {
-    sortState.sortBy = undefined
-    sortState.sortOrder = undefined
+async function loadSelectableCount() {
+  const params = buildParams(false)
+  const remaining = params.f_remaining
+  if (remaining === undefined || remaining === null || remaining === '') {
+    params.f_remaining = '0.0001~'
   } else {
-    sortState.sortBy = prop
-    sortState.sortOrder = order === 'ascending' ? 'asc' : 'desc'
+    const [min, max] = String(remaining).split('~')
+    const nextMin = min && Number(min) > 0.0001 ? min : '0.0001'
+    params.f_remaining = `${nextMin}~${max || ''}`
   }
-  page.value = 1
-  loadPage()
-}
-
-let textTimer: ReturnType<typeof setTimeout> | undefined
-
-function onFilterChange(def: ColumnDef) {
-  if (def.filterType === 'text') {
-    if (textTimer) clearTimeout(textTimer)
-    textTimer = setTimeout(() => {
-      page.value = 1
-      loadPage()
-    }, 300)
-    return
+  params.page = 1
+  params.pageSize = 1
+  try {
+    const result = await getVerificationPage(params)
+    selectableCount.value = Number(result.total) || 0
+  } catch {
+    selectableCount.value = rows.value.filter((row) => row.selectable).length
   }
+}
+
+function onFilterChange(next: Record<string, any>) {
+  filters.value = next
   page.value = 1
   loadPage()
 }
 
-function resetFilters() {
-  initFilters()
-  Object.keys(textModes).forEach((key) => delete textModes[key])
+function onPageChange(next: number) {
+  page.value = next
+  loadPage()
+}
+
+function onPageSizeChange(next: number) {
+  pageSize.value = next
   page.value = 1
   loadPage()
 }
 
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
-  return columns.map((column, index) => {
-    if (index === 0) return `合计（共 ${total.value} 条）`
-    const def = schema.find((item) => item.label === column.label)
-    if (!def) return '—'
-    const map: Record<string, string> = {
-      amount: 'amount', remaining: 'remaining', pending: 'pending', verified: 'verified'
-    }
-    const key = map[def.key]
-    if (!key) return '—'
-    const value = summary.value[key]
-    return value === undefined || value === null ? '—' : formatMoney(value)
+function onSortChange(payload: { prop?: string; order?: string | null }) {
+  sortBy.value = payload.prop || ''
+  sortOrder.value = payload.order === 'ascending' ? 'asc' : payload.order === 'descending' ? 'desc' : ''
+  page.value = 1
+  loadPage()
+}
+
+function summaryMethod({ columns }: { columns: any[]; data: any[] }) {
+  const dataColumns = columns.filter((column) => column.property)
+  const firstProperty = dataColumns[0]?.property
+  return columns.map((column) => {
+    const property = column.property
+    if (!property) return ''
+    if (property === firstProperty) return '合计'
+    if (property === 'amount') return money(summary.value.amount)
+    if (property === 'remaining') return money(summary.value.remaining)
+    if (property === 'pending') return money(summary.value.pending)
+    return '—'
   })
 }
 
-function onSelectionChange(selection: VerificationRow[]) {
-  selectedRows.value = selection
+function openSelected() {
+  if (!canStart.value || !selectedRows.value.length) return
+  emit('start', [...selectedRows.value])
+}
+
+function startRow(row: VerificationRow) {
+  if (!canStart.value || !row.selectable) return
+  emit('start', [row])
 }
 
 async function handleExport() {
   exporting.value = true
   try {
-    const blob = await exportVerification(buildParams())
+    const blob = await exportVerification(buildParams(false))
     downloadCsv(blob, `核销管理_${props.tab.label}.csv`)
   } finally {
     exporting.value = false
   }
 }
 
-/* ------------------------------ 列配置 ------------------------------ */
 function onStatesUpdate(next: ColumnItemState[]) {
   states.value = next
 }
@@ -404,8 +515,6 @@ async function handleColumnSave() {
 
 async function handleColumnReset() {
   await resetColumnConfig()
-  tableRef.value?.resetColumnWidths()
-  page.value = 1
   loadPage()
 }
 
@@ -418,7 +527,9 @@ async function loadDeptOptions() {
     const walk = (nodes: Array<{ deptName?: string; children?: unknown[] }>) => {
       nodes.forEach((node) => {
         if (node.deptName) list.push({ label: node.deptName, value: node.deptName })
-        if (Array.isArray(node.children)) walk(node.children as Array<{ deptName?: string; children?: unknown[] }>)
+        if (Array.isArray(node.children)) {
+          walk(node.children as Array<{ deptName?: string; children?: unknown[] }>)
+        }
       })
     }
     walk(tree as unknown as Array<{ deptName?: string; children?: unknown[] }>)
@@ -428,89 +539,12 @@ async function loadDeptOptions() {
   }
 }
 
+defineExpose({ refresh: loadPage })
+
 onMounted(async () => {
-  initFilters()
   await loadDeptOptions()
   await loadColumnConfig()
   await loadPage()
 })
-
-defineExpose({ loadPage })
 </script>
 
-<style scoped>
-.verification-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-
-.panel-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 0 10px;
-  flex-wrap: wrap;
-}
-
-.panel-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.panel-hint {
-  font-size: var(--font-size-extra-small);
-  color: var(--color-text-secondary);
-}
-
-.panel-selected {
-  font-size: var(--font-size-extra-small);
-  color: var(--color-primary);
-}
-
-.panel-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.table-wrap {
-  flex: 1;
-  min-height: 0;
-}
-
-.verification-table {
-  height: 100%;
-}
-
-.col-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  width: 100%;
-}
-
-.col-head__label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.verify-badge {
-  display: inline-block;
-  padding: 0 6px;
-  border-radius: 10px;
-  font-size: var(--font-size-extra-small);
-  line-height: 18px;
-}
-
-.verify-badge.is-success { background: var(--color-success-light-9, #e8f7ee); color: var(--color-success, #18a058); }
-.verify-badge.is-info { background: var(--color-info-light-9, #eef3ff); color: var(--color-info, #2f6bff); }
-.verify-badge.is-warning { background: var(--color-warning-light-9, #fff7e6); color: var(--color-warning, #d98f00); }
-.verify-badge.is-muted { background: var(--color-fill-light, #f2f3f5); color: var(--color-text-secondary, #666); }
-</style>

@@ -20,6 +20,8 @@ export interface VerificationRow {
   sourceNo: string
   relatedNo?: string | null
   sourceName?: string | null
+  /** 发货人：仅运单来源返回 */
+  senderName?: string | null
   statusCode?: number | null
   deptName?: string | null
   createTime?: string | null
