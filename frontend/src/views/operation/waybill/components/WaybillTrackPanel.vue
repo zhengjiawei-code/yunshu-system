@@ -5,7 +5,7 @@
         <span class="scope-icon">i</span>
         <div class="scope-text">
           <b>跟踪范围：开单揽收 → 客户签收。</b>
-          开单即揽收；同名节点只出现一次，拆单后在节点内按子单依次分段。
+          开单即揽收；同一节点按车次分段，最新车次显示母单剩余。
         </div>
         <span class="scope-chip">开单揽收起</span>
       </div>
@@ -24,79 +24,57 @@
       </div>
 
       <div class="track-card">
-        <div class="card-head">
-          <h3>运输轨迹</h3>
-          <span class="card-sub">同名节点合并 · 拆单后节点内按子单分段</span>
-        </div>
-
-        <div class="timeline" v-if="viewNodes.length">
+        <div class="node-list" v-if="viewNodes.length">
           <div
             v-for="(node, index) in viewNodes"
             :key="node.code + '-' + node.time + '-' + index"
-            class="tl-row"
-            :class="{
-              'is-first': index === 0 && !node.voided,
-              'is-void': node.voided
-            }"
+            class="tl-node"
+            :class="{ 'is-void': node.voided }"
           >
-            <div class="tl-time">
-              <span class="tl-date">{{ timeParts(node.time).date }}</span>
-              <span class="tl-clock">{{ timeParts(node.time).clock }}</span>
+            <div class="node-head">
+              <span class="node-name">{{ node.name }}</span>
+              <span class="node-tag sys">系统</span>
+              <span v-if="node.trips.length > 1" class="node-tag count">{{ node.trips.length }}车次</span>
+              <span v-if="node.voided" class="node-tag void">已作废</span>
             </div>
-            <div class="tl-axis"><span class="tl-dot"></span></div>
-            <div class="tl-body">
-              <div class="tl-head">
-                <span class="tl-name">{{ node.name }}</span>
-                <span class="tl-tag sys">系统</span>
-                <span v-if="hasSplit && node.segments.length" class="tl-tag leg">{{ node.segments.length }} 段</span>
-                <span v-if="index === 0 && !node.voided" class="tl-tag latest">最新</span>
-                <span v-if="node.voided" class="tl-tag void">已作废</span>
-                <span class="tl-op">操作人 <b>{{ node.operatorName || '历史数据未记录' }}</b></span>
-              </div>
 
-              <template v-if="hasSplit">
-                <div class="mother-line">
-                  <span class="mother-label">母单总量</span>
-                  <span class="mother-value">
-                    {{ data.metrics.totalQuantity }} 件 / {{ weightText(data.metrics.totalWeight) }} / {{ volumeText(data.metrics.totalVolume) }}
-                  </span>
+            <div v-if="node.trips.length > 1" class="trip-list">
+              <div v-for="(trip, tripIndex) in node.trips" :key="tripIndex" class="trip">
+                <div class="trip-head">
+                  <span class="trip-label">第{{ cnNumber(tripIndex + 1) }}车次</span>
+                  <span class="trip-meta">操作时间 <b>{{ fullTime(trip.time) }}</b></span>
+                  <span class="trip-meta">操作人 <b>{{ trip.operatorName || '—' }}</b></span>
+                  <span v-if="tripIndex === node.trips.length - 1" class="node-tag latest">最新</span>
+                  <span class="trip-terminal">操作终端 PC</span>
                 </div>
-
-                <div class="seg-list">
-                  <div v-for="(segment, segIndex) in node.segments" :key="segIndex" class="seg">
-                    <div class="seg-head">
-                      <span class="seg-label">第{{ cnNumber(segIndex + 1) }}段</span>
-                      <span class="child-no">{{ segment.childNo }}</span>
-                      <span class="seg-qty">{{ segment.qtyText }}</span>
-                      <span v-if="segIndex === node.segments.length - 1" class="seg-latest">本段最新</span>
-                    </div>
-                    <div v-if="segment.fields.length" class="track-kv-list">
-                      <span v-for="field in segment.fields" :key="field.label" class="track-kv">
-                        <span class="track-kv-label">{{ field.label }}</span>
-                        <span class="track-kv-value" :class="{ mono: field.mono }">{{ field.value }}</span>
-                      </span>
-                    </div>
-                    <div class="seg-remain">
-                      <span class="remain-label">母单剩余</span>
-                      <span class="remain-value">{{ remainingText(node, segIndex) }}</span>
-                    </div>
-                  </div>
-                </div>
-              </template>
-
-              <template v-else>
-                <div v-if="node.segments[0]?.fields.length" class="track-kv-list">
-                  <span v-for="field in node.segments[0].fields" :key="field.label" class="track-kv">
+                <div class="track-kv-list">
+                  <span v-for="field in trip.fields" :key="field.label" class="track-kv">
                     <span class="track-kv-label">{{ field.label }}</span>
                     <span class="track-kv-value" :class="{ mono: field.mono }">{{ field.value }}</span>
                   </span>
                 </div>
-              </template>
-
-              <div v-if="node.voided" class="void-info">
-                作废原因：{{ node.voidReason || '—' }}
+                <div v-if="tripIndex === node.trips.length - 1" class="trip-remain">
+                  <span class="remain-label">母单剩余</span>
+                  <span class="remain-value">{{ remainingText(node) }}</span>
+                </div>
               </div>
             </div>
+
+            <div v-else class="trip">
+              <div class="trip-head">
+                <span class="trip-meta">操作时间 <b>{{ fullTime(node.trips[0]?.time) }}</b></span>
+                <span class="trip-meta">操作人 <b>{{ node.trips[0]?.operatorName || '—' }}</b></span>
+                <span class="trip-terminal">操作终端 PC</span>
+              </div>
+              <div class="track-kv-list">
+                <span v-for="field in node.trips[0]?.fields || []" :key="field.label" class="track-kv">
+                  <span class="track-kv-label">{{ field.label }}</span>
+                  <span class="track-kv-value" :class="{ mono: field.mono }">{{ field.value }}</span>
+                </span>
+              </div>
+            </div>
+
+            <div v-if="node.voided" class="void-info">作废原因：{{ node.voidReason || '—' }}</div>
           </div>
         </div>
 
@@ -104,8 +82,6 @@
           <b>当前没有可展示的节点</b>
           <p>打开上方「显示已作废节点」可以查看历史作废记录。</p>
         </div>
-
-        <div v-if="pendingNote" class="pending-note">{{ pendingNote }}</div>
       </div>
     </template>
 
@@ -120,45 +96,46 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { getWaybillTrack } from '@/api/operation'
-import type { WaybillTrack, WaybillTrackField, WaybillTrackNode, WaybillTrackWaybill } from '@/types/operation'
+import type { WaybillTrack, WaybillTrackField, WaybillTrackNode } from '@/types/operation'
 
 const props = defineProps<{ waybillId: number }>()
 
-interface ViewSegment {
-  childNo: string
+interface TripView {
   time?: string | null
+  operatorName?: string | null
   fields: WaybillTrackField[]
-  qty: number | null | undefined
-  weight: number | null | undefined
-  volume: number | null | undefined
-  qtyText: string
+  qty: number | null
+  weight: number | null
+  volume: number | null
+  key: string
 }
 
-interface ViewNode {
+interface NodeView {
   code: string
   name: string
   time?: string | null
-  operatorName?: string | null
   voided: boolean
   voidReason?: string | null
-  segments: ViewSegment[]
+  trips: TripView[]
 }
+
+const TRIP_CODES = ['LOAD', 'DEPART', 'ARRIVE', 'UNLOAD']
+
+const QTY_LABEL: Record<string, string> = {
+  LOAD: '配载件数',
+  DEPART: '发车件数',
+  ARRIVE: '到站件数',
+  UNLOAD: '卸车件数'
+}
+
+const WEIGHT_CODES = ['LOAD', 'UNLOAD']
+
+const CN = ['一', '二', '三', '四', '五', '六']
 
 const loading = ref(false)
 const data = ref<WaybillTrack | null>(null)
 const showVoid = ref(true)
 const errorMessage = ref('')
-
-const CN = ['一', '二', '三', '四', '五', '六']
-
-const mother = computed(() => data.value?.waybills.find(item => item.isChild === 0) || null)
-
-const children = computed(() => {
-  const list = (data.value?.waybills || []).filter(item => item.isChild === 1)
-  return list.sort((a, b) => (a.childSeq || 0) - (b.childSeq || 0))
-})
-
-const hasSplit = computed(() => children.value.length > 0)
 
 const allNodes = computed(() => data.value?.waybills.flatMap(wb => wb.nodes) || [])
 
@@ -170,107 +147,159 @@ const tripCount = computed(() => {
   const trips = new Set<string>()
   for (const wb of data.value?.waybills || []) {
     for (const node of wb.nodes) {
-      if (node.code === 'LOAD') {
-        for (const segment of node.segments) {
-          const field = segment.fields.find(item => item.label === '车次')
-          if (field && field.value !== '—') trips.add(field.value)
-        }
+      if (!TRIP_CODES.includes(node.code)) continue
+      for (const segment of node.segments) {
+        const tripNo = segment.fields.find(item => item.label === '车次')?.value
+        if (tripNo && tripNo !== '—') trips.add(tripNo)
       }
     }
   }
   return trips.size
 })
 
-const viewNodes = computed<ViewNode[]>(() => {
+const viewNodes = computed<NodeView[]>(() => {
   if (!data.value) return []
-  const source = hasSplit.value ? buildSplitNodes() : buildPlainNodes()
-  return source.filter(node => showVoid.value || !node.voided)
-})
-
-const pendingNote = computed(() => {
-  if (!data.value || hasSplit.value || !mother.value) return ''
-  const metrics = data.value.metrics
-  if (metrics.unallocatedQuantity > 0 && !hasTransport(mother.value)) {
-    return `母单剩余 ${metrics.unallocatedQuantity} 件 / ${weightText(metrics.unallocatedWeight)} / ${volumeText(metrics.unallocatedVolume)} 仍在 ${mother.value.currentHubName || '始发网点'}，尚未装车配载。`
-  }
-  return ''
-})
-
-function hasTransport(wb: WaybillTrackWaybill) {
-  return wb.nodes.some(node => node.code !== 'FILE')
-}
-
-function buildPlainNodes(): ViewNode[] {
-  const wb = mother.value
-  if (!wb) return []
-  return wb.nodes.map(node => ({
-    code: node.code,
-    name: node.name,
-    time: node.time,
-    operatorName: node.operatorName,
-    voided: Boolean(node.voided),
-    voidReason: node.voidReason,
-    segments: [{
-      childNo: wb.waybillNo,
-      time: node.segments[0]?.time,
-      fields: node.segments[0]?.fields || [],
-      qty: wb.quantity,
-      weight: wb.weight,
-      volume: wb.volume,
-      qtyText: `${wb.quantity} 件 / ${weightText(wb.weight)} / ${volumeText(wb.volume)}`
-    }]
-  }))
-}
-
-function buildSplitNodes(): ViewNode[] {
-  const codeMap = new Map<string, { child: WaybillTrackWaybill; node: WaybillTrackNode }[]>()
-  for (const child of children.value) {
-    for (const node of child.nodes) {
-      const list = codeMap.get(node.code) || []
-      list.push({ child, node })
-      codeMap.set(node.code, list)
+  const groups = new Map<string, { node: WaybillTrackNode; isChild: boolean }[]>()
+  for (const unit of data.value.waybills) {
+    for (const node of unit.nodes) {
+      const list = groups.get(node.code) || []
+      list.push({ node, isChild: unit.isChild === 1 })
+      groups.set(node.code, list)
     }
   }
-  const result: ViewNode[] = []
-  for (const [code, entries] of codeMap) {
-    entries.sort((a, b) => {
-      const timeCompare = normalize(a.node.time).localeCompare(normalize(b.node.time))
-      if (timeCompare !== 0) return timeCompare
-      return (a.child.childSeq || 0) - (b.child.childSeq || 0)
-    })
-    const latest = entries[entries.length - 1]
-    const segments: ViewSegment[] = entries.map(entry => {
-      const seg = latestSegment(entry.node)
-      return {
-        childNo: entry.child.waybillNo,
-        time: entry.node.time,
-        fields: seg?.fields || [],
-        qty: entry.child.quantity,
-        weight: entry.child.weight,
-        volume: entry.child.volume,
-        qtyText: `${entry.child.quantity} 件 / ${weightText(entry.child.weight)} / ${volumeText(entry.child.volume)}`
-      }
-    })
+
+  const result: NodeView[] = []
+  for (const [code, entries] of groups) {
+    const trips = TRIP_CODES.includes(code) ? buildTrips(code, entries) : buildSingleTrips(code, entries)
+    if (!trips.length) continue
+    const latestNode = entries.reduce((acc, item) =>
+      normalize(item.node.time) > normalize(acc.node.time) ? item : acc, entries[0]).node
     result.push({
       code,
-      name: latest.node.name,
-      time: latest.node.time,
-      operatorName: latest.node.operatorName,
-      voided: entries.every(entry => entry.node.voided),
-      voidReason: entries.find(entry => entry.node.voidReason)?.node.voidReason,
-      segments
+      name: resolveNodeName(code, latestNode),
+      time: latestNode.time,
+      voided: entries.every(item => item.node.voided),
+      voidReason: entries.find(item => item.node.voidReason)?.node.voidReason,
+      trips
     })
   }
   result.sort((a, b) => normalize(b.time).localeCompare(normalize(a.time)))
-  return result
+  return result.filter(node => showVoid.value || !node.voided)
+})
+
+function buildTrips(code: string, entries: { node: WaybillTrackNode; isChild: boolean }[]): TripView[] {
+  const map = new Map<string, TripView>()
+  for (const entry of entries) {
+    for (const segment of entry.node.segments) {
+      const key = segmentKey(segment.fields)
+      if (map.has(key)) continue
+      map.set(key, {
+        time: segment.time,
+        operatorName: segment.operatorName,
+        fields: buildTripFields(code, segment.fields),
+        qty: fieldNumber(segment.fields, QTY_LABEL[code] || '件数'),
+        weight: WEIGHT_CODES.includes(code) ? fieldNumber(segment.fields, '重量') : null,
+        volume: WEIGHT_CODES.includes(code) ? fieldNumber(segment.fields, '体积') : null,
+        key
+      })
+    }
+  }
+  return [...map.values()].sort((a, b) => normalize(a.time).localeCompare(normalize(b.time)))
 }
 
-function latestSegment(node: WaybillTrackNode) {
-  if (!node.segments.length) return null
-  return node.segments[node.segments.length - 1]
+function buildSingleTrips(code: string, entries: { node: WaybillTrackNode; isChild: boolean }[]): TripView[] {
+  const preferred = entries.find(item => !item.isChild) || entries[0]
+  const segment = preferred.node.segments[preferred.node.segments.length - 1]
+  if (!segment) return []
+  return [{
+    time: preferred.node.time,
+    operatorName: preferred.node.operatorName,
+    fields: segment.fields,
+    qty: null,
+    weight: null,
+    volume: null,
+    key: code
+  }]
 }
 
-function remainingText(node: ViewNode, segIndex: number) {
+function segmentKey(fields: WaybillTrackField[]) {
+  const tripNo = fields.find(item => item.label === '车次')?.value || ''
+  const subTripNo = fields.find(item => item.label === '子车次')?.value || ''
+  return `${tripNo}|${subTripNo}`
+}
+
+function buildTripFields(code: string, fields: WaybillTrackField[]): WaybillTrackField[] {
+  const get = (label: string) => fields.find(item => item.label === label)?.value ?? '—'
+  const route = get('线路')
+  const [fromHub, toHub] = splitRoute(route)
+  if (code === 'LOAD') {
+    return [
+      kv('配载网点', fromHub),
+      kv('车次号', get('车次'), true),
+      kv('配载件数', get('配载件数')),
+      kv('配载重量', get('重量')),
+      kv('配载体积', get('体积'))
+    ]
+  }
+  if (code === 'DEPART') {
+    return [
+      kv('发车网点', fromHub),
+      kv('车次号', get('车次'), true),
+      kv('发车件数', get('发车件数')),
+      kv('车牌号', get('车牌'), true),
+      kv('司机', get('司机')),
+      kv('下一目的地', toHub)
+    ]
+  }
+  if (code === 'ARRIVE') {
+    return [
+      kv('到站网点', get('到站网点')),
+      kv('车次号', get('车次'), true),
+      kv('到站件数', get('到站件数'))
+    ]
+  }
+  if (code === 'UNLOAD') {
+    return [
+      kv('卸车网点', get('卸车网点')),
+      kv('车次号', get('车次'), true),
+      kv('卸车件数', get('卸车件数')),
+      kv('卸车重量', get('重量')),
+      kv('卸车体积', get('体积'))
+    ]
+  }
+  return fields
+}
+
+function resolveNodeName(code: string, node: WaybillTrackNode) {
+  const segment = node.segments[node.segments.length - 1]
+  if (!segment) return node.name
+  const get = (label: string) => segment.fields.find(item => item.label === label)?.value || ''
+  let hub = ''
+  if (code === 'ARRIVE') hub = get('到站网点')
+  else if (code === 'LOAD' || code === 'DEPART') hub = splitRoute(get('线路'))[0]
+  if (!hub || hub === '—') return node.name
+  const prefix = hub.includes('分拨') ? '分拨' : '网点'
+  if (code === 'LOAD') return `${prefix}装车`
+  if (code === 'DEPART') return `${prefix}发车`
+  if (code === 'ARRIVE') return hub.includes('分拨') ? '分拨到车' : '车辆到站'
+  return node.name
+}
+
+function splitRoute(route?: string | null): [string, string] {
+  if (!route || route === '—') return ['—', '—']
+  const parts = String(route).split('→')
+  if (parts.length < 2) return [String(route).trim(), '—']
+  return [parts[0].trim(), parts[1].trim()]
+}
+
+function fieldNumber(fields: WaybillTrackField[], label: string): number | null {
+  const field = fields.find(item => item.label === label)
+  if (!field) return null
+  const parsed = Number.parseFloat(String(field.value).replace(/[^\d.-]/g, ''))
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function remainingText(node: NodeView) {
   if (!data.value) return ''
   const metrics = data.value.metrics
   let qty = 0
@@ -279,20 +308,23 @@ function remainingText(node: ViewNode, segIndex: number) {
   let hasQty = true
   let hasWeight = true
   let hasVolume = true
-  for (let i = 0; i <= segIndex; i++) {
-    const segment = node.segments[i]
-    if (segment.qty === null || segment.qty === undefined) hasQty = false
-    else qty += Number(segment.qty)
-    if (segment.weight === null || segment.weight === undefined) hasWeight = false
-    else weight += Number(segment.weight)
-    if (segment.volume === null || segment.volume === undefined) hasVolume = false
-    else volume += Number(segment.volume)
+  for (const trip of node.trips) {
+    if (trip.qty === null) hasQty = false
+    else qty += trip.qty
+    if (trip.weight === null) hasWeight = false
+    else weight += trip.weight
+    if (trip.volume === null) hasVolume = false
+    else volume += trip.volume
   }
   const parts: string[] = []
-  if (hasQty) parts.push(`${Math.max(0, Math.round(Number(metrics.totalQuantity || 0) - qty))} 件`)
-  if (hasWeight) parts.push(weightText(Math.max(0, Number(metrics.totalWeight || 0) - weight)))
-  if (hasVolume) parts.push(volumeText(Math.max(0, Number(metrics.totalVolume || 0) - volume)))
-  return parts.join(' / ')
+  if (hasQty) parts.push(`${Math.max(0, Math.round(Number(metrics.totalQuantity || 0) - qty))}件`)
+  if (hasWeight) parts.push(`${trimNumber(Math.max(0, Number(metrics.totalWeight || 0) - weight))}kg`)
+  if (hasVolume) parts.push(`${trimNumber(Math.max(0, Number(metrics.totalVolume || 0) - volume))}m³`)
+  return parts.join(' ')
+}
+
+function kv(label: string, value?: string | null, mono = false): WaybillTrackField {
+  return { label, value: value && value !== '' ? value : '—', mono }
 }
 
 async function load() {
@@ -317,22 +349,9 @@ function normalize(value?: string | null) {
   return value ? String(value).replace('T', ' ') : ''
 }
 
-function timeParts(value?: string | null) {
+function fullTime(value?: string | null) {
   const text = normalize(value)
-  return {
-    date: text ? text.slice(5, 10) : '—',
-    clock: text ? text.slice(11, 16) : ''
-  }
-}
-
-function weightText(value?: number | null) {
-  if (value === null || value === undefined) return '— kg'
-  return `${trimNumber(value)} kg`
-}
-
-function volumeText(value?: number | null) {
-  if (value === null || value === undefined) return '— m³'
-  return `${trimNumber(value)} m³`
+  return text ? text.slice(0, 19) : '—'
 }
 
 function trimNumber(value: number) {
@@ -406,118 +425,58 @@ onMounted(load)
 
 .track-card {
   background: var(--color-bg-card);
-  border: 1px solid var(--color-border-light);
   border-radius: var(--border-radius-base);
-  margin-bottom: 12px;
-  overflow: hidden;
+  padding: 4px 18px 10px;
 }
 
-.card-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--color-border-lighter);
-  flex-wrap: wrap;
-}
+.node-list { display: flex; flex-direction: column; }
 
-.card-head h3 { margin: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
-.card-sub { font-size: var(--font-size-extra-small); color: var(--color-text-secondary); }
+.tl-node { padding: 10px 0 9px; border-bottom: 1px solid var(--color-border-lighter); }
+.tl-node:last-child { border-bottom: 0; }
+.tl-node.is-void { opacity: 0.75; }
 
-.timeline { padding: 4px 16px 2px; }
+.node-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.node-name { font-size: 14px; font-weight: var(--font-weight-semibold); }
+.tl-node.is-void .node-name { color: var(--color-text-secondary); text-decoration: line-through; }
+.node-tag { padding: 1px 5px; border-radius: 3px; font-size: 9.5px; line-height: 15px; }
+.node-tag.sys { background: var(--color-info-light-3); color: var(--color-info-text); }
+.node-tag.count { background: var(--color-success-light-3); color: var(--color-success-text); }
+.node-tag.latest { background: var(--color-success-light-3); color: var(--color-success-text); }
+.node-tag.void { background: var(--color-danger-light-3); color: var(--color-danger-text); }
+.node-terminal { margin-left: auto; font-size: 10.5px; color: var(--color-text-secondary); }
 
-.tl-row {
-  display: grid;
-  grid-template-columns: 84px 22px minmax(0, 1fr);
-  align-items: stretch;
-  border-bottom: 1px solid var(--color-border-lighter);
-}
-.tl-row:last-child { border-bottom: 0; }
-.tl-row.is-void .tl-body { background: var(--color-bg-subtle); }
-
-.tl-time { padding: 9px 3px 0 0; text-align: right; font-family: var(--font-family-number); }
-.tl-date { display: block; font-size: 9.5px; color: var(--color-text-placeholder); }
-.tl-clock { display: block; margin-top: 1px; font-size: 11.5px; }
-
-.tl-axis { position: relative; display: flex; justify-content: center; }
-.tl-axis::before { content: ''; position: absolute; top: 0; bottom: 0; width: 1px; background: var(--color-border-base); }
-.tl-row:first-child .tl-axis::before { top: 17px; }
-.tl-row:last-child .tl-axis::before { bottom: calc(100% - 17px); }
-.tl-dot {
-  position: relative;
-  z-index: 1;
-  width: 9px;
-  height: 9px;
-  margin-top: 14px;
-  border-radius: 50%;
-  background: var(--color-primary);
-  box-shadow: 0 0 0 3px var(--color-primary-light-5);
-}
-.tl-row.is-void .tl-dot { background: var(--color-text-disabled); box-shadow: none; }
-
-.tl-body { min-width: 0; padding: 7px 8px 9px 10px; }
-
-.tl-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.tl-name { font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
-.tl-row.is-first .tl-name { color: var(--color-primary-dark-2); }
-.tl-row.is-void .tl-name { color: var(--color-text-secondary); text-decoration: line-through; }
-.tl-tag { padding: 1px 5px; border-radius: 3px; font-size: 9.5px; line-height: 1.5; }
-.tl-tag.sys { background: var(--color-info-light-3); color: var(--color-info-text); }
-.tl-tag.leg { background: var(--color-primary-light-5); color: var(--color-primary-dark-2); }
-.tl-tag.latest { background: var(--color-success-light-3); color: var(--color-success-text); }
-.tl-tag.void { background: var(--color-danger-light-3); color: var(--color-danger-text); }
-.tl-op { margin-left: auto; font-size: 10.5px; color: var(--color-text-secondary); white-space: nowrap; }
-.tl-op b { color: var(--color-text-primary); font-weight: var(--font-weight-medium); }
-
-.mother-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 5px;
-  font-size: 11px;
-  line-height: 18px;
+.trip-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.trip { margin-top: 4px; }
+.trip-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.trip-label {
+  padding: 1px 7px;
+  border-radius: 2px;
+  background: var(--color-border-lighter);
   color: var(--color-text-secondary);
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
 }
-.mother-label { padding: 0 5px; border-radius: 2px; background: var(--color-primary-light-5); color: var(--color-primary-dark-2); font-size: 9.5px; }
-.mother-value { font-family: var(--font-family-number); color: var(--color-text-primary); }
-
-.seg-list { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
-.seg { padding: 1px 0 1px 9px; border-left: 2px solid var(--color-primary-light-3); }
-.seg + .seg { margin-top: 1px; padding-top: 6px; border-top: 1px dashed var(--color-border-lighter); }
-.seg-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.seg-label { padding: 1px 5px; border-radius: 2px; background: var(--color-primary-light-5); color: var(--color-primary-dark-2); font-size: 9px; font-weight: var(--font-weight-semibold); }
-.child-no { font-family: var(--font-family-number); font-size: 10.5px; color: var(--color-text-primary); }
-.seg-qty { font-family: var(--font-family-number); font-size: 10.5px; color: var(--color-text-secondary); }
-.seg-latest { padding: 1px 4px; border-radius: 2px; background: var(--color-success-light-3); color: var(--color-success-text); font-size: 8.5px; }
+.trip-meta { font-size: 11px; color: var(--color-text-secondary); }
+.trip-meta b { color: var(--color-text-primary); font-weight: var(--font-weight-medium); font-family: var(--font-family-number); }
+.trip-terminal { margin-left: auto; font-size: 10.5px; color: var(--color-text-placeholder); }
 
 .track-kv-list {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
-  gap: 3px 20px;
+  gap: 3px 22px;
   margin-top: 4px;
 }
-.track-kv { display: inline-flex; align-items: baseline; gap: 5px; font-size: 11px; line-height: 18px; white-space: nowrap; }
+.track-kv { display: inline-flex; align-items: baseline; gap: 5px; font-size: 11.5px; line-height: 20px; white-space: nowrap; }
 .track-kv-label { color: var(--color-text-secondary); }
 .track-kv-value { color: var(--color-text-primary); }
 .track-kv-value.mono { font-family: var(--font-family-number); }
 
-.seg-remain { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 10.5px; line-height: 18px; }
+.trip-remain { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; padding: 2px 6px; border-radius: 2px; background: var(--color-warning-light-5); font-size: 10.5px; line-height: 18px; }
 .remain-label { color: var(--color-warning-text); }
 .remain-value { color: var(--color-warning-text); font-family: var(--font-family-number); }
 
 .void-info { margin-top: 5px; font-size: 10.5px; color: var(--color-danger-text); }
-
-.pending-note {
-  margin: 0 14px 12px;
-  padding: 9px 12px;
-  border: 1px dashed var(--color-border-base);
-  border-radius: var(--border-radius-base);
-  background: var(--color-bg-subtle);
-  font-size: 10.5px;
-  line-height: 1.8;
-  color: var(--color-text-secondary);
-}
 
 .track-empty { padding: 36px 20px; text-align: center; color: var(--color-text-secondary); }
 .track-empty b { display: block; margin-bottom: 5px; font-size: var(--font-size-base); color: var(--color-text-primary); }
