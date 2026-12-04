@@ -90,43 +90,20 @@
                   <el-form-item label="客户状态">
                     <el-switch v-model="form.status" :active-value="1" :inactive-value="0" active-text="启用" inactive-text="停用" />
                   </el-form-item>
-                </div>
-              </div>
-            </div>
-
-            <div class="split-row cols-7-5">
-              <div class="card">
-                <div class="card-head">
-                  <div class="card-title"><span class="title-mark"></span><h4>联系方式</h4></div>
-                </div>
-                <div class="card-body">
-                  <div class="form-grid">
-                    <el-form-item label="客户联系人" prop="contactName">
-                      <el-input
-                        v-model="form.contactName"
-                        maxlength="50"
-                        :placeholder="form.customerNature === 1 ? '默认同客户名称' : '企业客户必填'"
-                      />
-                    </el-form-item>
-                    <el-form-item label="客户电话" prop="contactPhone">
-                      <el-input v-model="form.contactPhone" maxlength="20" placeholder="全系统唯一，同名客户靠它区分" />
-                    </el-form-item>
-                    <el-form-item label="客户邮箱">
-                      <el-input v-model="form.email" maxlength="100" />
-                    </el-form-item>
-                    <el-form-item label="客户地址" class="span2">
-                      <el-input v-model="form.address" maxlength="200" />
-                    </el-form-item>
-                  </div>
-                </div>
-              </div>
-
-              <div class="card">
-                <div class="card-head">
-                  <div class="card-title"><span class="title-mark"></span><h4>使用范围</h4></div>
-                </div>
-                <div class="card-body">
-                  <el-form-item label="可见范围" prop="useScope" label-width="72px">
+                  <el-form-item label="客户联系人" prop="contactName">
+                    <el-input
+                      v-model="form.contactName"
+                      maxlength="50"
+                      :placeholder="form.customerNature === 1 ? '默认同客户名称' : '企业客户必填'"
+                    />
+                  </el-form-item>
+                  <el-form-item label="客户电话" prop="contactPhone">
+                    <el-input v-model="form.contactPhone" maxlength="20" placeholder="全系统唯一，同名客户靠它区分" />
+                  </el-form-item>
+                  <el-form-item label="客户邮箱">
+                    <el-input v-model="form.email" maxlength="100" />
+                  </el-form-item>
+                  <el-form-item label="使用范围" prop="useScope">
                     <el-select v-model="form.useScope" class="full">
                       <el-option label="全部" :value="1" />
                       <el-option label="本机构" :value="2" />
@@ -134,16 +111,19 @@
                       <el-option label="指定机构" :value="4" />
                     </el-select>
                   </el-form-item>
-                  <el-form-item v-if="form.useScope === 4" label="指定机构" prop="useDeptIds" label-width="72px">
+                  <el-form-item label="客户地址" class="span3">
+                    <el-input v-model="form.address" maxlength="200" />
+                  </el-form-item>
+                  <el-form-item v-if="form.useScope === 4" label="指定机构" prop="useDeptIds" class="span3">
                     <el-select v-model="form.useDeptIds" multiple filterable class="full" placeholder="请选择可用机构">
                       <el-option v-for="item in deptOptions" :key="item.id" :label="item.label" :value="item.id" />
                     </el-select>
                   </el-form-item>
-                  <div class="form-hint">控制开单、运单查询与财务对账时可选的机构范围。</div>
                 </div>
               </div>
             </div>
 
+            <div class="split-row cols-1-1 people-row">
             <div class="card">
               <div class="card-head">
                 <div class="card-title">
@@ -224,6 +204,7 @@
                 </el-table>
                 <div class="form-hint">同一客户同一线路只允许一个启用业务员；不选线路表示不受线路限制。</div>
               </div>
+            </div>
             </div>
 
             <div class="card">
