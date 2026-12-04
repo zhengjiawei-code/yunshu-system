@@ -53,6 +53,24 @@ export const constantRoutes: RouteRecordRaw[] = [
         name: 'TransportUnload',
         component: () => import('@/views/transport/loading/unload/index.vue'),
         meta: { title: '到站卸车', parents: ['运输管理'], hideInTags: true }
+      },
+      {
+        path: 'customer/archive/create',
+        name: 'CustomerArchiveCreate',
+        component: () => import('@/views/customer/archive/form.vue'),
+        meta: { title: '新增客户', parents: ['客户管理'] }
+      },
+      {
+        path: 'customer/archive/:id/edit',
+        name: 'CustomerArchiveEdit',
+        component: () => import('@/views/customer/archive/form.vue'),
+        meta: { title: '编辑客户', parents: ['客户管理'] }
+      },
+      {
+        path: 'customer/archive/:id',
+        name: 'CustomerArchiveDetail',
+        component: () => import('@/views/customer/archive/detail.vue'),
+        meta: { title: '客户详情', parents: ['客户管理'] }
       }
     ]
   },
