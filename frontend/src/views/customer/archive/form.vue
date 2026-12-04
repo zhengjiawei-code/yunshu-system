@@ -49,6 +49,16 @@
             <div class="card">
               <div class="card-head">
                 <div class="card-title"><span class="title-mark"></span><h4>主体信息</h4></div>
+                <div class="card-status">
+                  <span class="card-status-label">客户状态</span>
+                  <el-switch
+                    v-model="form.status"
+                    :active-value="1"
+                    :inactive-value="0"
+                    active-text="启用"
+                    inactive-text="停用"
+                  />
+                </div>
               </div>
               <div class="card-body">
                 <div class="form-grid">
@@ -86,9 +96,6 @@
                     <el-select v-model="form.deptId" class="full" placeholder="默认当前机构">
                       <el-option v-for="item in deptOptions" :key="item.id" :label="item.label" :value="item.id" />
                     </el-select>
-                  </el-form-item>
-                  <el-form-item label="客户状态">
-                    <el-switch v-model="form.status" :active-value="1" :inactive-value="0" active-text="启用" inactive-text="停用" />
                   </el-form-item>
                   <el-form-item label="客户联系人" prop="contactName">
                     <el-input
