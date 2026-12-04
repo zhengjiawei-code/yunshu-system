@@ -38,24 +38,23 @@
             <div class="tl-head">
               <b class="tl-name">{{ node.name }}</b>
               <span class="tag-gray">系统</span>
-              <span v-if="node.trips.length > 1" class="tag-blue">{{ node.trips.length }} 段</span>
+              <span v-if="node.isTripNode" class="tag-blue">{{ node.trips.length }} 车次</span>
               <span v-if="node.voided" class="tag-red">已作废</span>
-              <span class="tl-operator">操作人 {{ node.operatorName || '—' }}</span>
             </div>
 
             <div v-for="(trip, tripIndex) in node.trips" :key="tripIndex" class="tl-seg">
               <div class="tl-seg-head">
-                <span v-if="node.trips.length > 1" class="tag-seg">第{{ cnNumber(tripIndex + 1) }}段</span>
-                <span v-if="node.trips.length === 1" class="tl-seg-time">操作时间 {{ fullTime(trip.time) }}</span>
-                <span v-else class="tl-seg-time">{{ fullTime(trip.time) }}</span>
-                <span v-if="node.trips.length > 1" class="tl-seg-op">操作人 {{ trip.operatorName || '—' }}</span>
+                <span v-if="node.trips.length > 1" class="tag-seg">{{ cnNumber(tripIndex + 1) }}车次</span>
+                <span class="tl-seg-time">操作时间 {{ fullTime(trip.time) }}</span>
+                <span class="tl-seg-op">操作人 {{ trip.operatorName || '—' }}</span>
                 <span v-if="node.trips.length > 1 && isLatestTrip(node, tripIndex)" class="tag-green">最新</span>
                 <span v-if="node.trips.length > 1 && isLatestTrip(node, tripIndex) && trip.incomplete" class="tag-yellow">未更新</span>
+                <span class="tl-terminal">操作终端 {{ terminalLabel }}</span>
               </div>
               <div class="tl-fields">
                 <span v-for="field in trip.fields" :key="field.label" class="tl-field">
                   <span class="tl-field-label">{{ field.label }}</span>
-                  <span class="tl-field-value" :class="{ mono: field.mono }">{{ field.value }}</span>
+                  <span class="tl-field-value" :class="{ mono: field.mono, link: field.label === '车次号' }">{{ field.value }}</span>
                 </span>
               </div>
               <div v-if="isLatestTrip(node, tripIndex) && node.trips.length > 1" class="tl-remain">
@@ -108,6 +107,7 @@ interface NodeView {
   operatorName?: string | null
   voided: boolean
   voidReason?: string | null
+  isTripNode: boolean
   trips: TripView[]
 }
 
@@ -123,6 +123,9 @@ const QTY_LABEL: Record<string, string> = {
 const WEIGHT_CODES = ['LOAD', 'UNLOAD']
 
 const CN = ['一', '二', '三', '四', '五', '六']
+
+// 接口与数据库均无终端类型字段（terminal/source/client 类），暂以占位符展示
+const terminalLabel = '—'
 
 const loading = ref(false)
 const data = ref<WaybillTrack | null>(null)
@@ -173,6 +176,7 @@ const viewNodes = computed<NodeView[]>(() => {
       operatorName: latestNode.operatorName,
       voided: entries.every(item => item.node.voided),
       voidReason: entries.find(item => item.node.voidReason)?.node.voidReason,
+      isTripNode: TRIP_CODES.includes(code),
       trips
     })
   }
@@ -226,45 +230,40 @@ function segmentKey(fields: WaybillTrackField[]) {
 
 function buildTripFields(code: string, fields: WaybillTrackField[]): WaybillTrackField[] {
   const get = (label: string) => fields.find(item => item.label === label)?.value ?? '—'
-  const route = get('线路')
-  const [fromHub] = splitRoute(route)
-  const hub = fromHub !== '—' ? fromHub : get('到站网点')
+  const [fromHub, toHub] = splitRoute(get('线路'))
   if (code === 'LOAD') {
     return [
-      kv('车次', get('车次'), true),
-      kv('子车次', get('子车次'), true),
-      kv('网点', hub),
-      kv('件数', get('配载件数')),
-      kv('重量', get('重量')),
-      kv('体积', get('体积'))
+      kv('配载网点', fromHub),
+      kv('车次号', get('车次'), true),
+      kv('配载件数', get('配载件数')),
+      kv('配载重量', get('重量')),
+      kv('配载体积', get('体积'))
     ]
   }
   if (code === 'DEPART') {
     return [
-      kv('车次', get('车次'), true),
-      kv('子车次', get('子车次'), true),
-      kv('车牌', get('车牌'), true),
+      kv('发车网点', fromHub),
+      kv('车次号', get('车次'), true),
+      kv('发车件数', get('发车件数')),
+      kv('车牌号', get('车牌'), true),
       kv('司机', get('司机')),
-      kv('线路', get('线路')),
-      kv('件数', get('发车件数'))
+      kv('下一目的地', toHub)
     ]
   }
   if (code === 'ARRIVE') {
     return [
-      kv('车次', get('车次'), true),
-      kv('子车次', get('子车次'), true),
       kv('到站网点', get('到站网点')),
+      kv('车次号', get('车次'), true),
       kv('到站件数', get('到站件数'))
     ]
   }
   if (code === 'UNLOAD') {
     return [
-      kv('车次', get('车次'), true),
-      kv('子车次', get('子车次'), true),
-      kv('网点', get('卸车网点')),
-      kv('件数', get('卸车件数')),
-      kv('重量', get('重量')),
-      kv('体积', get('体积'))
+      kv('卸车网点', get('卸车网点')),
+      kv('车次号', get('车次'), true),
+      kv('卸车件数', get('卸车件数')),
+      kv('卸车重量', get('重量')),
+      kv('卸车体积', get('体积'))
     ]
   }
   return semanticFields(code, fields)
@@ -275,7 +274,6 @@ function semanticFields(code: string, fields: WaybillTrackField[]): WaybillTrack
     const get = (label: string) => fields.find(item => item.label === label)?.value ?? '—'
     return [
       kv('开单网点', get('开单网点')),
-      kv('开单员', get('开单员')),
       kv('件数', get('件数')),
       kv('重量', get('重量')),
       kv('体积', get('体积'))
@@ -331,9 +329,9 @@ function remainingText(node: NodeView) {
     else volume += trip.volume
   }
   const parts: string[] = []
-  if (hasQty) parts.push(`${Math.max(0, Math.round(Number(metrics.totalQuantity || 0) - qty))} 件`)
-  if (hasWeight) parts.push(`${trimNumber(Math.max(0, Number(metrics.totalWeight || 0) - weight))} kg`)
-  if (hasVolume) parts.push(`${trimNumber(Math.max(0, Number(metrics.totalVolume || 0) - volume))} m³`)
+  if (hasQty) parts.push(`${Math.max(0, Math.round(Number(metrics.totalQuantity || 0) - qty))}件`)
+  if (hasWeight) parts.push(`${trimNumber(Math.max(0, Number(metrics.totalWeight || 0) - weight))}kg`)
+  if (hasVolume) parts.push(`${trimNumber(Math.max(0, Number(metrics.totalVolume || 0) - volume))}m³`)
   return parts.join(' ')
 }
 
@@ -347,7 +345,14 @@ function dotClass(node: NodeView, index: number) {
 }
 
 function kv(label: string, value?: string | null, mono = false): WaybillTrackField {
-  return { label, value: value && value !== '' ? value : '—', mono }
+  return { label, value: formatValue(value), mono }
+}
+
+function formatValue(value?: string | null) {
+  if (!value) return '—'
+  const matched = String(value).trim().match(/^([\d.]+)\s*(件|kg|m³)$/)
+  if (!matched) return String(value)
+  return `${trimNumber(Number(matched[1]))}${matched[2]}`
 }
 
 async function load() {
@@ -502,7 +507,7 @@ onMounted(load)
 
 .tl-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tl-name { font-size: 13px; font-weight: var(--font-weight-semibold); color: var(--color-text-primary); }
-.tl-operator { margin-left: auto; font-size: 11px; color: var(--color-text-secondary); }
+.tl-terminal { margin-left: auto; font-size: 10.5px; color: var(--color-text-secondary); }
 
 .tag-gray { background: var(--color-fill-light); color: var(--color-text-secondary); }
 .tag-blue { background: var(--color-primary-light-7); color: var(--color-primary); }
@@ -518,13 +523,14 @@ onMounted(load)
 }
 
 .tl-seg { margin-top: 7px; }
-.tl-seg + .tl-seg { margin-top: 8px; }
+.tl-seg + .tl-seg { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--color-border-base); }
 
 .tl-seg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tag-seg {
-  padding: 0 5px;
+  padding: 0 6px;
   border-radius: 2px;
-  background: var(--color-primary-light-7);
+  border: 1px solid var(--color-primary-light-3);
+  background: var(--color-bg-card);
   color: var(--color-primary);
   font-size: 9.5px;
   line-height: 15px;
@@ -543,6 +549,7 @@ onMounted(load)
 .tl-field-label { color: var(--color-text-secondary); }
 .tl-field-value { color: var(--color-text-primary); }
 .tl-field-value.mono { font-family: var(--font-family-number); }
+.tl-field-value.link { color: var(--color-primary); font-family: var(--font-family-number); }
 
 .tl-remain {
   display: inline-flex;
