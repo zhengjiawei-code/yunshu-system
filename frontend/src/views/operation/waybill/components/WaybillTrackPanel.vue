@@ -5,7 +5,7 @@
         <span class="scope-icon">i</span>
         <div class="scope-text">
           <b>跟踪范围：开单揽收 → 客户签收。</b>
-          开单即揽收；同一节点按车次分段，最新车次显示母单剩余。
+          开单即揽收；同一节点按车次分段，最新分段显示母单剩余。
         </div>
         <span class="scope-chip">开单揽收起</span>
       </div>
@@ -23,62 +23,52 @@
         </div>
       </div>
 
-      <div class="track-card">
-        <div class="node-list" v-if="viewNodes.length">
-          <div
-            v-for="(node, index) in viewNodes"
-            :key="node.code + '-' + node.time + '-' + index"
-            class="tl-node"
-            :class="{ 'is-void': node.voided }"
-          >
-            <div class="node-head">
-              <span class="node-name">{{ node.name }}</span>
-              <span class="node-tag sys">系统</span>
-              <span v-if="node.trips.length > 1" class="node-tag count">{{ node.trips.length }}车次</span>
-              <span v-if="node.voided" class="node-tag void">已作废</span>
+      <div class="timeline">
+        <div
+          v-for="(node, index) in viewNodes"
+          :key="node.code + '-' + node.time + '-' + index"
+          class="tl-node"
+          :class="{ 'is-void': node.voided }"
+        >
+          <div class="tl-time">
+            <i class="tl-dot" :class="dotClass(node, index)"></i>
+          </div>
+
+          <div class="tl-card">
+            <div class="tl-head">
+              <b class="tl-name">{{ node.name }}</b>
+              <span class="tag-gray">系统</span>
+              <span v-if="node.trips.length > 1" class="tag-blue">{{ node.trips.length }} 段</span>
+              <span v-if="node.voided" class="tag-red">已作废</span>
+              <span class="tl-operator">操作人 {{ node.operatorName || '—' }}</span>
             </div>
 
-            <div v-if="node.trips.length > 1" class="trip-list">
-              <div v-for="(trip, tripIndex) in node.trips" :key="tripIndex" class="trip">
-                <div class="trip-head">
-                  <span class="trip-label">第{{ cnNumber(tripIndex + 1) }}车次</span>
-                  <span class="trip-meta">操作时间 <b>{{ fullTime(trip.time) }}</b></span>
-                  <span class="trip-meta">操作人 <b>{{ trip.operatorName || '—' }}</b></span>
-                  <span v-if="tripIndex === node.trips.length - 1" class="node-tag latest">最新</span>
-                  <span class="trip-terminal">操作终端 PC</span>
-                </div>
-                <div class="track-kv-list">
-                  <span v-for="field in trip.fields" :key="field.label" class="track-kv">
-                    <span class="track-kv-label">{{ field.label }}</span>
-                    <span class="track-kv-value" :class="{ mono: field.mono }">{{ field.value }}</span>
-                  </span>
-                </div>
-                <div v-if="tripIndex === node.trips.length - 1" class="trip-remain">
-                  <span class="remain-label">母单剩余</span>
-                  <span class="remain-value">{{ remainingText(node) }}</span>
-                </div>
+            <div v-for="(trip, tripIndex) in node.trips" :key="tripIndex" class="tl-seg">
+              <div class="tl-seg-head">
+                <span v-if="node.trips.length > 1" class="tag-seg">第{{ cnNumber(tripIndex + 1) }}段</span>
+                <span v-if="node.trips.length === 1" class="tl-seg-time">操作时间 {{ fullTime(trip.time) }}</span>
+                <span v-else class="tl-seg-time">{{ fullTime(trip.time) }}</span>
+                <span v-if="node.trips.length > 1" class="tl-seg-op">操作人 {{ trip.operatorName || '—' }}</span>
+                <span v-if="node.trips.length > 1 && isLatestTrip(node, tripIndex)" class="tag-green">最新</span>
+                <span v-if="node.trips.length > 1 && isLatestTrip(node, tripIndex) && trip.incomplete" class="tag-yellow">未更新</span>
               </div>
-            </div>
-
-            <div v-else class="trip">
-              <div class="trip-head">
-                <span class="trip-meta">操作时间 <b>{{ fullTime(node.trips[0]?.time) }}</b></span>
-                <span class="trip-meta">操作人 <b>{{ node.trips[0]?.operatorName || '—' }}</b></span>
-                <span class="trip-terminal">操作终端 PC</span>
-              </div>
-              <div class="track-kv-list">
-                <span v-for="field in node.trips[0]?.fields || []" :key="field.label" class="track-kv">
-                  <span class="track-kv-label">{{ field.label }}</span>
-                  <span class="track-kv-value" :class="{ mono: field.mono }">{{ field.value }}</span>
+              <div class="tl-fields">
+                <span v-for="field in trip.fields" :key="field.label" class="tl-field">
+                  <span class="tl-field-label">{{ field.label }}</span>
+                  <span class="tl-field-value" :class="{ mono: field.mono }">{{ field.value }}</span>
                 </span>
               </div>
+              <div v-if="isLatestTrip(node, tripIndex) && node.trips.length > 1" class="tl-remain">
+                <span class="tl-remain-label">母单剩余</span>
+                <span class="tl-remain-value">{{ remainingText(node) }}</span>
+              </div>
             </div>
 
-            <div v-if="node.voided" class="void-info">作废原因：{{ node.voidReason || '—' }}</div>
+            <div v-if="node.voided" class="tl-void">作废原因：{{ node.voidReason || '—' }}</div>
           </div>
         </div>
 
-        <div v-else class="track-empty">
+        <div v-if="!viewNodes.length" class="track-empty">
           <b>当前没有可展示的节点</b>
           <p>打开上方「显示已作废节点」可以查看历史作废记录。</p>
         </div>
@@ -107,6 +97,7 @@ interface TripView {
   qty: number | null
   weight: number | null
   volume: number | null
+  incomplete: boolean
   key: string
 }
 
@@ -114,6 +105,7 @@ interface NodeView {
   code: string
   name: string
   time?: string | null
+  operatorName?: string | null
   voided: boolean
   voidReason?: string | null
   trips: TripView[]
@@ -178,6 +170,7 @@ const viewNodes = computed<NodeView[]>(() => {
       code,
       name: resolveNodeName(code, latestNode),
       time: latestNode.time,
+      operatorName: latestNode.operatorName,
       voided: entries.every(item => item.node.voided),
       voidReason: entries.find(item => item.node.voidReason)?.node.voidReason,
       trips
@@ -193,13 +186,15 @@ function buildTrips(code: string, entries: { node: WaybillTrackNode; isChild: bo
     for (const segment of entry.node.segments) {
       const key = segmentKey(segment.fields)
       if (map.has(key)) continue
+      const fields = buildTripFields(code, segment.fields)
       map.set(key, {
         time: segment.time,
         operatorName: segment.operatorName,
-        fields: buildTripFields(code, segment.fields),
+        fields,
         qty: fieldNumber(segment.fields, QTY_LABEL[code] || '件数'),
         weight: WEIGHT_CODES.includes(code) ? fieldNumber(segment.fields, '重量') : null,
         volume: WEIGHT_CODES.includes(code) ? fieldNumber(segment.fields, '体积') : null,
+        incomplete: fields.some(item => !item.value || item.value === '—'),
         key
       })
     }
@@ -214,10 +209,11 @@ function buildSingleTrips(code: string, entries: { node: WaybillTrackNode; isChi
   return [{
     time: preferred.node.time,
     operatorName: preferred.node.operatorName,
-    fields: segment.fields,
+    fields: semanticFields(code, segment.fields),
     qty: null,
     weight: null,
     volume: null,
+    incomplete: false,
     key: code
   }]
 }
@@ -231,40 +227,58 @@ function segmentKey(fields: WaybillTrackField[]) {
 function buildTripFields(code: string, fields: WaybillTrackField[]): WaybillTrackField[] {
   const get = (label: string) => fields.find(item => item.label === label)?.value ?? '—'
   const route = get('线路')
-  const [fromHub, toHub] = splitRoute(route)
+  const [fromHub] = splitRoute(route)
+  const hub = fromHub !== '—' ? fromHub : get('到站网点')
   if (code === 'LOAD') {
     return [
-      kv('配载网点', fromHub),
-      kv('车次号', get('车次'), true),
-      kv('配载件数', get('配载件数')),
-      kv('配载重量', get('重量')),
-      kv('配载体积', get('体积'))
+      kv('车次', get('车次'), true),
+      kv('子车次', get('子车次'), true),
+      kv('网点', hub),
+      kv('件数', get('配载件数')),
+      kv('重量', get('重量')),
+      kv('体积', get('体积'))
     ]
   }
   if (code === 'DEPART') {
     return [
-      kv('发车网点', fromHub),
-      kv('车次号', get('车次'), true),
-      kv('发车件数', get('发车件数')),
-      kv('车牌号', get('车牌'), true),
+      kv('车次', get('车次'), true),
+      kv('子车次', get('子车次'), true),
+      kv('车牌', get('车牌'), true),
       kv('司机', get('司机')),
-      kv('下一目的地', toHub)
+      kv('线路', get('线路')),
+      kv('件数', get('发车件数'))
     ]
   }
   if (code === 'ARRIVE') {
     return [
+      kv('车次', get('车次'), true),
+      kv('子车次', get('子车次'), true),
       kv('到站网点', get('到站网点')),
-      kv('车次号', get('车次'), true),
       kv('到站件数', get('到站件数'))
     ]
   }
   if (code === 'UNLOAD') {
     return [
-      kv('卸车网点', get('卸车网点')),
-      kv('车次号', get('车次'), true),
-      kv('卸车件数', get('卸车件数')),
-      kv('卸车重量', get('重量')),
-      kv('卸车体积', get('体积'))
+      kv('车次', get('车次'), true),
+      kv('子车次', get('子车次'), true),
+      kv('网点', get('卸车网点')),
+      kv('件数', get('卸车件数')),
+      kv('重量', get('重量')),
+      kv('体积', get('体积'))
+    ]
+  }
+  return semanticFields(code, fields)
+}
+
+function semanticFields(code: string, fields: WaybillTrackField[]): WaybillTrackField[] {
+  if (code === 'FILE') {
+    const get = (label: string) => fields.find(item => item.label === label)?.value ?? '—'
+    return [
+      kv('开单网点', get('开单网点')),
+      kv('开单员', get('开单员')),
+      kv('件数', get('件数')),
+      kv('重量', get('重量')),
+      kv('体积', get('体积'))
     ]
   }
   return fields
@@ -317,10 +331,19 @@ function remainingText(node: NodeView) {
     else volume += trip.volume
   }
   const parts: string[] = []
-  if (hasQty) parts.push(`${Math.max(0, Math.round(Number(metrics.totalQuantity || 0) - qty))}件`)
-  if (hasWeight) parts.push(`${trimNumber(Math.max(0, Number(metrics.totalWeight || 0) - weight))}kg`)
-  if (hasVolume) parts.push(`${trimNumber(Math.max(0, Number(metrics.totalVolume || 0) - volume))}m³`)
+  if (hasQty) parts.push(`${Math.max(0, Math.round(Number(metrics.totalQuantity || 0) - qty))} 件`)
+  if (hasWeight) parts.push(`${trimNumber(Math.max(0, Number(metrics.totalWeight || 0) - weight))} kg`)
+  if (hasVolume) parts.push(`${trimNumber(Math.max(0, Number(metrics.totalVolume || 0) - volume))} m³`)
   return parts.join(' ')
+}
+
+function isLatestTrip(node: NodeView, index: number) {
+  return index === node.trips.length - 1
+}
+
+function dotClass(node: NodeView, index: number) {
+  if (node.voided) return 'dot-void'
+  return index === 0 ? 'dot-active' : 'dot-done'
 }
 
 function kv(label: string, value?: string | null, mono = false): WaybillTrackField {
@@ -413,7 +436,7 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 14px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   flex-wrap: wrap;
 }
 
@@ -423,60 +446,119 @@ onMounted(load)
 .stat-sep { width: 1px; height: 12px; background: var(--color-border-base); }
 .toolbar-right { margin-left: auto; }
 
-.track-card {
-  background: var(--color-bg-card);
+.timeline { display: flex; flex-direction: column; }
+
+.tl-node {
+  display: flex;
+  gap: 12px;
+  position: relative;
+  padding-bottom: 12px;
+}
+
+.tl-time {
+  width: 16px;
+  flex: none;
+  position: relative;
+}
+
+.tl-dot {
+  position: absolute;
+  left: 8px;
+  margin-left: -3.5px;
+  top: 13px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-light-7);
+}
+
+.dot-done { background: var(--color-primary); }
+.dot-active { background: var(--color-primary); }
+.dot-void { background: var(--color-text-placeholder); box-shadow: none; }
+
+.tl-time::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 22px;
+  bottom: -16px;
+  width: 1px;
+  background: var(--color-border-base);
+}
+
+.tl-node:last-child .tl-time::after { display: none; }
+
+.tl-card {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--color-border-lighter);
   border-radius: var(--border-radius-base);
-  padding: 4px 18px 10px;
+  padding: 9px 12px 10px;
+  background: var(--color-bg-card);
 }
+.tl-node.is-void .tl-card { background: var(--color-bg-page); }
+.tl-node.is-void .tl-name { color: var(--color-text-secondary); text-decoration: line-through; }
 
-.node-list { display: flex; flex-direction: column; }
+.tl-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tl-name { font-size: 13px; font-weight: var(--font-weight-semibold); color: var(--color-text-primary); }
+.tl-operator { margin-left: auto; font-size: 11px; color: var(--color-text-secondary); }
 
-.tl-node { padding: 10px 0 9px; border-bottom: 1px solid var(--color-border-lighter); }
-.tl-node:last-child { border-bottom: 0; }
-.tl-node.is-void { opacity: 0.75; }
-
-.node-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.node-name { font-size: 14px; font-weight: var(--font-weight-semibold); }
-.tl-node.is-void .node-name { color: var(--color-text-secondary); text-decoration: line-through; }
-.node-tag { padding: 1px 5px; border-radius: 3px; font-size: 9.5px; line-height: 15px; }
-.node-tag.sys { background: var(--color-info-light-3); color: var(--color-info-text); }
-.node-tag.count { background: var(--color-success-light-3); color: var(--color-success-text); }
-.node-tag.latest { background: var(--color-success-light-3); color: var(--color-success-text); }
-.node-tag.void { background: var(--color-danger-light-3); color: var(--color-danger-text); }
-.node-terminal { margin-left: auto; font-size: 10.5px; color: var(--color-text-secondary); }
-
-.trip-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-.trip { margin-top: 4px; }
-.trip-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.trip-label {
-  padding: 1px 7px;
+.tag-gray { background: var(--color-fill-light); color: var(--color-text-secondary); }
+.tag-blue { background: var(--color-primary-light-7); color: var(--color-primary); }
+.tag-red { background: var(--color-danger-light-3); color: var(--color-danger-text); }
+.tag-green { background: var(--color-success-light-3); color: var(--color-success-text); }
+.tag-yellow { background: var(--color-warning-light-5); color: var(--color-warning-text); }
+.tag-gray, .tag-blue, .tag-red, .tag-green, .tag-yellow {
+  padding: 0 5px;
   border-radius: 2px;
-  background: var(--color-border-lighter);
-  color: var(--color-text-secondary);
-  font-size: 10px;
-  font-weight: var(--font-weight-semibold);
+  font-size: 9.5px;
+  line-height: 15px;
+  font-weight: var(--font-weight-regular);
 }
-.trip-meta { font-size: 11px; color: var(--color-text-secondary); }
-.trip-meta b { color: var(--color-text-primary); font-weight: var(--font-weight-medium); font-family: var(--font-family-number); }
-.trip-terminal { margin-left: auto; font-size: 10.5px; color: var(--color-text-placeholder); }
 
-.track-kv-list {
+.tl-seg { margin-top: 7px; }
+.tl-seg + .tl-seg { margin-top: 8px; }
+
+.tl-seg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tag-seg {
+  padding: 0 5px;
+  border-radius: 2px;
+  background: var(--color-primary-light-7);
+  color: var(--color-primary);
+  font-size: 9.5px;
+  line-height: 15px;
+}
+.tl-seg-time, .tl-seg-op { font-size: 10.5px; color: var(--color-text-secondary); }
+.tl-seg-time { font-family: var(--font-family-number); }
+
+.tl-fields {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
-  gap: 3px 22px;
+  gap: 3px 20px;
   margin-top: 4px;
 }
-.track-kv { display: inline-flex; align-items: baseline; gap: 5px; font-size: 11.5px; line-height: 20px; white-space: nowrap; }
-.track-kv-label { color: var(--color-text-secondary); }
-.track-kv-value { color: var(--color-text-primary); }
-.track-kv-value.mono { font-family: var(--font-family-number); }
+.tl-field { display: inline-flex; align-items: baseline; gap: 5px; font-size: 11px; line-height: 19px; white-space: nowrap; }
+.tl-field-label { color: var(--color-text-secondary); }
+.tl-field-value { color: var(--color-text-primary); }
+.tl-field-value.mono { font-family: var(--font-family-number); }
 
-.trip-remain { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; padding: 2px 6px; border-radius: 2px; background: var(--color-warning-light-5); font-size: 10.5px; line-height: 18px; }
-.remain-label { color: var(--color-warning-text); }
-.remain-value { color: var(--color-warning-text); font-family: var(--font-family-number); }
+.tl-remain {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  padding: 3px 8px;
+  border-radius: 2px;
+  background: var(--color-fill-light);
+  font-size: 10.5px;
+  line-height: 17px;
+}
+.tl-remain-label { color: var(--color-text-secondary); }
+.tl-remain-value { color: var(--color-text-primary); font-family: var(--font-family-number); }
 
-.void-info { margin-top: 5px; font-size: 10.5px; color: var(--color-danger-text); }
+.tl-void { margin-top: 6px; font-size: 10.5px; color: var(--color-danger-text); }
 
 .track-empty { padding: 36px 20px; text-align: center; color: var(--color-text-secondary); }
 .track-empty b { display: block; margin-bottom: 5px; font-size: var(--font-size-base); color: var(--color-text-primary); }
