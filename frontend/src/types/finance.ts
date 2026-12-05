@@ -187,6 +187,10 @@ export interface PayChannel {
   status: number
   remark?: string | null
   createTime?: string | null
+  /** 使用范围：1全部机构 2本机构 3本机构及下级 4指定机构 */
+  scopeType?: number | null
+  scopeDeptIds?: number[]
+  scopeDeptNames?: string[]
 }
 
 /** 运单详情 · 核销信息：一行 = 一个费用项 */
@@ -232,4 +236,7 @@ export interface PayChannelPayload {
   bankName?: string | null
   accountNo?: string | null
   remark?: string | null
+  /** 使用范围四档，默认 3=本机构及下级 */
+  scopeType?: number | null
+  scopeDeptIds?: number[]
 }

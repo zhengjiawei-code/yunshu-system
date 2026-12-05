@@ -65,7 +65,7 @@
           :prop="def.key"
           :label="def.label"
           :width="def.width"
-          :min-width="def.width ? undefined : 120"
+          :min-width="def.width ? undefined : (def.minWidth || 120)"
           :align="def.align"
           :fixed="def.key === 'channelName' ? 'left' : undefined"
         >
@@ -89,6 +89,11 @@
             <span v-if="def.key === 'channelType'">{{ PAY_CHANNEL_TYPE_TEXT[row.channelType] || '—' }}</span>
             <span v-else-if="def.key === 'usageType'">{{ PAY_USAGE_TEXT[row.usageType] || '—' }}</span>
             <span v-else-if="def.key === 'deptId'">{{ deptNameMap[row.deptId] || '—' }}</span>
+            <span v-else-if="def.key === 'scopeType'">
+              {{ row.scopeType === null || row.scopeType === undefined
+                ? '全部机构（存量）'
+                : deptScopeText(row.scopeType, row.scopeDeptNames) }}
+            </span>
             <span v-else-if="def.key === 'status'" :class="['status-badge', row.status === 1 ? 'is-success' : 'is-muted']">
               {{ row.status === 1 ? '启用' : '停用' }}
             </span>
@@ -125,6 +130,7 @@ import { getPayChannelPage, togglePayChannel, exportPayChannels } from '@/api/fi
 import { getDeptOptions } from '@/api/system/dept'
 import type { PayChannel } from '@/types/finance'
 import { PAY_CHANNEL_TYPE_TEXT, PAY_USAGE_TEXT, downloadCsv, optionsOf } from '@/utils/financeDict'
+import { deptScopeText } from '@/utils/deptScope'
 import { useUserStore } from '@/stores/user'
 import PayChannelDialog from './components/PayChannelDialog.vue'
 
@@ -163,6 +169,7 @@ function buildSchema(): ColumnDef[] {
     { key: 'bankName', label: '开户银行', width: 150, filterType: 'text' },
     { key: 'accountNo', label: '账号 / 收款码', width: 180, filterType: 'text' },
     { key: 'deptId', label: '归属机构', width: 140, filterType: 'select', filterOptions: [] },
+    { key: 'scopeType', label: '使用范围', minWidth: 180, filterType: 'none' },
     { key: 'status', label: '状态', width: 90, filterType: 'select', filterOptions: [
       { label: '启用', value: 1 }, { label: '停用', value: 0 }
     ] },

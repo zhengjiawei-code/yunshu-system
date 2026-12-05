@@ -28,6 +28,10 @@
           <el-radio :value="3">收付款</el-radio>
         </el-radio-group>
       </el-form-item>
+      <el-form-item label="使用范围" required>
+        <dept-scope-select v-model="form.scopeType" v-model:dept-ids="form.scopeDeptIds" />
+        <div class="scope-pending">范围配置待范围表确认后持久化（当前为前端骨架）</div>
+      </el-form-item>
       <el-form-item label="账户名称">
         <el-input v-model="form.accountName" maxlength="128" placeholder="户名" />
       </el-form-item>
@@ -55,6 +59,12 @@ import { ElMessage } from 'element-plus'
 import { createPayChannel, updatePayChannel } from '@/api/finance'
 import type { PayChannel, PayChannelPayload } from '@/types/finance'
 import { PAY_CHANNEL_TYPE_TEXT } from '@/utils/financeDict'
+import {
+  DEFAULT_DEPT_SCOPE,
+  DEPT_SCOPE_ALL,
+  DEPT_SCOPE_SPECIFIED
+} from '@/utils/deptScope'
+import DeptScopeSelect from '@/components/base/DeptScopeSelect.vue'
 
 defineOptions({ name: 'PayChannelDialog' })
 
@@ -77,7 +87,9 @@ const form = reactive<PayChannelPayload & { id?: number }>({
   accountName: '',
   bankName: '',
   accountNo: '',
-  remark: ''
+  remark: '',
+  scopeType: DEFAULT_DEPT_SCOPE,
+  scopeDeptIds: []
 })
 
 function init() {
@@ -90,6 +102,9 @@ function init() {
   form.bankName = channel?.bankName ?? ''
   form.accountNo = channel?.accountNo ?? ''
   form.remark = channel?.remark ?? ''
+  // 存量记录没有范围配置时按「全部机构」回显，避免历史行为变坏；新建默认「本机构及下级」
+  form.scopeType = channel?.scopeType ?? (channel?.id ? DEPT_SCOPE_ALL : DEFAULT_DEPT_SCOPE)
+  form.scopeDeptIds = channel?.scopeDeptIds ? [...channel.scopeDeptIds] : []
 }
 
 async function submit() {
@@ -109,6 +124,10 @@ async function submit() {
     ElMessage.warning('银行卡必须填写开户银行与账号')
     return
   }
+  if (form.scopeType === DEPT_SCOPE_SPECIFIED && !form.scopeDeptIds?.length) {
+    ElMessage.warning('使用范围为「指定机构」时，请至少选择一个机构')
+    return
+  }
   const payload: PayChannelPayload = {
     channelType: form.channelType,
     channelName: form.channelName.trim(),
@@ -116,7 +135,9 @@ async function submit() {
     accountName: form.accountName || null,
     bankName: form.bankName || null,
     accountNo: form.accountNo || null,
-    remark: form.remark || null
+    remark: form.remark || null,
+    scopeType: form.scopeType ?? DEFAULT_DEPT_SCOPE,
+    scopeDeptIds: form.scopeType === DEPT_SCOPE_SPECIFIED ? form.scopeDeptIds : []
   }
   submitting.value = true
   try {
@@ -134,3 +155,12 @@ async function submit() {
   }
 }
 </script>
+
+<style scoped>
+.scope-pending {
+  margin-top: 4px;
+  color: var(--color-text-secondary, #8a94a6);
+  font-size: 12px;
+  line-height: 1.5;
+}
+</style>
