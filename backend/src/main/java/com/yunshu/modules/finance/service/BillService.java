@@ -333,9 +333,8 @@ public class BillService {
                 }
                 String text = value.trim();
                 switch (key) {
-                    case "billNo" -> {
-                        wrapper.and(w -> w.like("bill_no", text).or().like("summary", text));
-                    }
+                    case "billNo" -> wrapper.like("bill_no", text);
+                    case "summary" -> wrapper.like("summary", text);
                     case "billType" -> applyIn(wrapper, "bill_type", text);
                     case "businessType" -> applyIn(wrapper, "business_type", text);
                     case "payDirection" -> applyIn(wrapper, "pay_direction", text);
@@ -401,6 +400,7 @@ public class BillService {
     private void applySort(QueryWrapper<BizVerificationBill> wrapper, String sortBy, String sortOrder) {
         String column = switch (sortBy == null ? "" : sortBy) {
             case "billNo" -> "bill_no";
+            case "summary" -> "summary";
             case "billType" -> "bill_type";
             case "businessType" -> "business_type";
             case "payDirection" -> "pay_direction";

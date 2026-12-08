@@ -47,6 +47,8 @@
         :column-order="columnOrder"
         :column-hidden="hiddenKeys"
         :column-sortable="sortableMap"
+        :column-flex="flexColumns"
+        :column-max-width="maxWidthColumns"
         class="bill-table"
         empty-text="暂无账单"
         @sort-change="handleSortChange"
@@ -58,7 +60,7 @@
           :prop="def.key"
           :label="def.label"
           :width="def.width"
-          :min-width="def.width ? undefined : 120"
+          :min-width="def.width ? undefined : (def.minWidth || 120)"
           :align="def.align"
           :fixed="def.key === 'billNo' ? 'left' : undefined"
         >
@@ -79,12 +81,7 @@
             </div>
           </template>
           <template #default="{ row }">
-            <template v-if="def.key === 'billNo'">
-              <div class="bill-no-cell">
-                <span class="bill-no">{{ row.billNo }}</span>
-                <small>{{ row.summary || '—' }}</small>
-              </div>
-            </template>
+            <span v-if="def.key === 'billNo'" class="bill-no">{{ row.billNo }}</span>
             <span v-else-if="def.key === 'billType'">{{ BILL_TYPE_TEXT[row.billType] || '—' }}</span>
             <span v-else-if="def.key === 'businessType'">{{ BUSINESS_TEXT[row.businessType] || '—' }}</span>
             <span v-else-if="def.key === 'payDirection'">{{ DIRECTION_TEXT[row.payDirection] || '—' }}</span>
@@ -187,7 +184,8 @@ const schema = reactive<ColumnDef[]>(buildSchema())
 
 function buildSchema(): ColumnDef[] {
   return [
-    { key: 'billNo', label: '账单号 / 摘要', width: 220, filterType: 'text' },
+    { key: 'billNo', label: '账单号', minWidth: 200, maxWidth: 280, flex: 1, filterType: 'text' },
+    { key: 'summary', label: '摘要', minWidth: 220, maxWidth: 320, flex: 2, filterType: 'text' },
     { key: 'billType', label: '账单类型', width: 120, filterType: 'select', filterOptions: optionsOf(BILL_TYPE_TEXT) },
     { key: 'businessType', label: '业务类型', width: 110, filterType: 'select', filterOptions: optionsOf(BUSINESS_TEXT) },
     { key: 'payDirection', label: '收付方向', width: 100, filterType: 'select', filterOptions: optionsOf(DIRECTION_TEXT) },
@@ -214,9 +212,17 @@ const {
   load: loadColumnConfig,
   save: saveColumnConfig,
   reset: resetColumnConfig
-} = useColumnConfig(`finance:bill:${props.tab}`, schema)
+} = useColumnConfig(`finance:bill:${props.tab}`, schema, {
+  moveAfter: { summary: 'billNo' }
+})
 
 const visibleColumns = computed(() => schema.filter((item) => isVisible(item.key)))
+const flexColumns = Object.fromEntries(
+  schema.filter((item) => item.flex).map((item) => [item.key, item.flex as number])
+)
+const maxWidthColumns = Object.fromEntries(
+  schema.filter((item) => item.maxWidth).map((item) => [item.key, item.maxWidth as number])
+)
 
 function initFilters() {
   schema.forEach((item) => {
@@ -426,20 +432,9 @@ defineExpose({ loadPage })
   white-space: nowrap;
 }
 
-.bill-no-cell {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.3;
-}
-
 .bill-no {
   font-weight: 600;
   color: var(--color-text-primary, #303133);
-}
-
-.bill-no-cell small {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-extra-small);
 }
 
 .money {
