@@ -139,9 +139,12 @@ export interface BillItem {
   tripDestId?: number | null
   destDeptId?: number | null
   destDeptName?: string | null
+  deptId?: number | null
   customerName?: string | null
   sourceStatus?: number | null
   sourceStatusName?: string | null
+  sourceRelateNo?: string | null
+  sourceDestName?: string | null
   feeCode: string
   feeName: string
   feeCategory: number
