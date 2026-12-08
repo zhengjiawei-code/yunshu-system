@@ -1,23 +1,36 @@
 package com.yunshu.modules.finance.service;
 
 import com.baomidou.dynamic.datasource.annotation.DS;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yunshu.common.datascope.DataScopeContext;
+import com.yunshu.common.deptscope.DeptScopeService;
+import com.yunshu.common.deptscope.DeptScopeType;
 import com.yunshu.common.exception.BizException;
 import com.yunshu.modules.finance.dto.PayChannelListQuery;
 import com.yunshu.modules.finance.dto.PayChannelRequest;
 import com.yunshu.modules.finance.entity.SysPayChannel;
+import com.yunshu.modules.finance.entity.SysPayChannelScope;
 import com.yunshu.modules.finance.mapper.SysPayChannelMapper;
+import com.yunshu.modules.finance.mapper.SysPayChannelScopeMapper;
 import com.yunshu.modules.finance.vo.PayChannelPageVO;
+import com.yunshu.modules.system.dept.entity.SysDept;
+import com.yunshu.modules.system.dept.mapper.SysDeptMapper;
+import com.yunshu.modules.system.dept.service.UserOrgService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** 收支方式：按机构维护，停用不可被新账单引用；历史账单保留快照不受影响 */
 @Service
@@ -27,6 +40,10 @@ public class PayChannelService {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final SysPayChannelMapper channelMapper;
+    private final SysPayChannelScopeMapper scopeMapper;
+    private final SysDeptMapper deptMapper;
+    private final UserOrgService userOrgService;
+    private final DeptScopeService deptScopeService;
 
     public PayChannelPageVO page(PayChannelListQuery query) {
         QueryWrapper<SysPayChannel> wrapper = new QueryWrapper<>();
@@ -35,6 +52,7 @@ public class PayChannelService {
         int pageNum = Math.max(query.getPage(), 1);
         int pageSize = query.getPageSize() < 1 ? 20 : Math.min(query.getPageSize(), MAX_PAGE_SIZE);
         Page<SysPayChannel> page = channelMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);
+        fillScopes(page.getRecords());
         PayChannelPageVO vo = new PayChannelPageVO();
         vo.setRecords(page.getRecords());
         vo.setTotal(page.getTotal());
@@ -50,7 +68,11 @@ public class PayChannelService {
         return channelMapper.selectList(wrapper);
     }
 
-    public List<SysPayChannel> options(Integer payDirection) {
+    /**
+     * 核销下拉：只返回启用且使用范围覆盖目标单据机构的收支方式。
+     * deptId 为空时保持旧行为（不按范围过滤），供非核销调用方兼容。
+     */
+    public List<SysPayChannel> options(Integer payDirection, Long deptId) {
         QueryWrapper<SysPayChannel> wrapper = new QueryWrapper<SysPayChannel>()
                 .eq("status", 1)
                 .orderByAsc("id");
@@ -61,20 +83,35 @@ public class PayChannelService {
                 wrapper.in("usage_type", 2, 3);
             }
         }
-        return channelMapper.selectList(wrapper);
+        List<SysPayChannel> channels = channelMapper.selectList(wrapper);
+        if (deptId == null || channels.isEmpty()) {
+            return channels;
+        }
+        Map<Long, List<Long>> scopeMap = loadScopeIds(channels.stream().map(SysPayChannel::getId).toList());
+        return channels.stream()
+                .filter(channel -> deptScopeService.covers(
+                        DeptScopeType.fromCode(channel.getScopeType()),
+                        scopeMap.getOrDefault(channel.getId(), List.of()),
+                        channel.getDeptId(),
+                        deptId))
+                .toList();
     }
 
     @DS("master")
     @Transactional(rollbackFor = Exception.class)
     public SysPayChannel create(PayChannelRequest request) {
         DataScopeContext context = DataScopeContext.require("新增收支方式");
+        UserOrgService.UserOrg org = userOrgService.current();
         validate(request);
+        int scopeType = resolveScopeType(request, org);
         ensureNameUnique(request.getChannelName(), context.getDeptId(), null);
         SysPayChannel entity = new SysPayChannel();
         copy(request, entity);
         entity.setDeptId(context.getDeptId());
+        entity.setScopeType(scopeType);
         entity.setStatus(1);
         channelMapper.insert(entity);
+        replaceScope(entity.getId(), scopeType, request.getScopeDeptIds());
         return entity;
     }
 
@@ -82,10 +119,14 @@ public class PayChannelService {
     @Transactional(rollbackFor = Exception.class)
     public SysPayChannel update(Long id, PayChannelRequest request) {
         SysPayChannel entity = requireChannel(id);
+        UserOrgService.UserOrg org = userOrgService.current();
         validate(request);
+        int scopeType = resolveScopeType(request, org);
         ensureNameUnique(request.getChannelName(), entity.getDeptId(), id);
         copy(request, entity);
+        entity.setScopeType(scopeType);
         channelMapper.updateById(entity);
+        replaceScope(entity.getId(), scopeType, request.getScopeDeptIds());
         return entity;
     }
 
@@ -107,6 +148,98 @@ public class PayChannelService {
             throw new BizException(403, "收支方式不存在或无权访问");
         }
         return entity;
+    }
+
+    /**
+     * 校验并归一化使用范围：
+     * - 四档固定编码，默认 3=本机构及下级；
+     * - 「全部机构」仅总部可配置；
+     * - 「指定机构」只能选当前登录人管理范围内的机构。
+     */
+    private int resolveScopeType(PayChannelRequest request, UserOrgService.UserOrg org) {
+        int code = request.getScopeType() == null
+                ? DeptScopeType.SELF_AND_CHILDREN.getCode()
+                : request.getScopeType();
+        DeptScopeType type = DeptScopeType.fromCode(code);
+        if (type.getCode() != code) {
+            throw new BizException(400, "使用范围取值非法");
+        }
+        if (type == DeptScopeType.ALL && !org.hq()) {
+            throw new BizException(403, "仅总部可配置「全部机构」使用范围");
+        }
+        if (type == DeptScopeType.SPECIFIED) {
+            Set<Long> ids = normalizeDeptIds(request.getScopeDeptIds());
+            if (ids.isEmpty()) {
+                throw new BizException(400, "使用范围为「指定机构」时，请至少选择一个机构");
+            }
+            Set<Long> manageDeptIds = userOrgService.manageDeptIds(org);
+            for (Long deptId : ids) {
+                if (!manageDeptIds.contains(deptId)) {
+                    throw new BizException(403, "指定机构超出当前账号管理范围，请重新选择");
+                }
+            }
+        }
+        return code;
+    }
+
+    private Set<Long> normalizeDeptIds(List<Long> deptIds) {
+        if (deptIds == null) {
+            return Set.of();
+        }
+        return deptIds.stream().filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** 指定机构明细先删后插，主表 scope_type 与实际明细保持一致 */
+    private void replaceScope(Long channelId, int scopeType, List<Long> deptIds) {
+        scopeMapper.delete(new LambdaQueryWrapper<SysPayChannelScope>()
+                .eq(SysPayChannelScope::getChannelId, channelId));
+        if (scopeType != DeptScopeType.SPECIFIED.getCode()) {
+            return;
+        }
+        for (Long deptId : normalizeDeptIds(deptIds)) {
+            SysPayChannelScope scope = new SysPayChannelScope();
+            scope.setChannelId(channelId);
+            scope.setDeptId(deptId);
+            scopeMapper.insert(scope);
+        }
+    }
+
+    /** 列表/详情回填指定机构明细与名称 */
+    private void fillScopes(List<SysPayChannel> records) {
+        if (records == null || records.isEmpty()) {
+            return;
+        }
+        Map<Long, List<Long>> scopeMap = loadScopeIds(records.stream().map(SysPayChannel::getId).toList());
+        Set<Long> deptIds = scopeMap.values().stream().flatMap(List::stream).collect(Collectors.toSet());
+        Map<Long, String> deptNames = new HashMap<>();
+        if (!deptIds.isEmpty()) {
+            List<SysDept> depts = deptMapper.selectBatchIds(deptIds);
+            depts.forEach(dept -> deptNames.put(dept.getId(), dept.getDeptName()));
+        }
+        for (SysPayChannel channel : records) {
+            if (DeptScopeType.SPECIFIED.getCode() == (channel.getScopeType() == null ? 0 : channel.getScopeType())) {
+                List<Long> ids = scopeMap.getOrDefault(channel.getId(), List.of());
+                channel.setScopeDeptIds(ids);
+                channel.setScopeDeptNames(ids.stream().map(deptNames::get)
+                        .filter(Objects::nonNull).toList());
+            } else {
+                channel.setScopeDeptIds(List.of());
+                channel.setScopeDeptNames(List.of());
+            }
+        }
+    }
+
+    private Map<Long, List<Long>> loadScopeIds(List<Long> channelIds) {
+        if (channelIds == null || channelIds.isEmpty()) {
+            return Map.of();
+        }
+        List<SysPayChannelScope> rows = scopeMapper.selectList(
+                new LambdaQueryWrapper<SysPayChannelScope>()
+                        .in(SysPayChannelScope::getChannelId, channelIds)
+                        .orderByAsc(SysPayChannelScope::getId));
+        return rows.stream().collect(Collectors.groupingBy(SysPayChannelScope::getChannelId,
+                Collectors.mapping(SysPayChannelScope::getDeptId, Collectors.toList())));
     }
 
     private void validate(PayChannelRequest request) {

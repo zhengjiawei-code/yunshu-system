@@ -35,6 +35,17 @@ public class SysPayChannel {
     @TableField(fill = FieldFill.INSERT)
     private Long deptId;
 
+    /** 使用范围：1全部机构 2本机构 3本机构及下级 4指定机构 */
+    private Integer scopeType;
+
+    /** 指定机构明细，仅 scopeType=4 时返回/保存 */
+    @TableField(exist = false)
+    private java.util.List<Long> scopeDeptIds;
+
+    /** 指定机构名称，仅 scopeType=4 时返回 */
+    @TableField(exist = false)
+    private java.util.List<String> scopeDeptNames;
+
     /** 1启用 0停用 */
     private Integer status;
 

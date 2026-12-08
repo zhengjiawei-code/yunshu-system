@@ -41,10 +41,11 @@ public class PayChannelController {
         return ApiResult.ok(payChannelService.page(PayChannelListQuery.from(params)));
     }
 
-    @Operation(summary = "启用的收支方式下拉；payDirection=1收款 2付款")
+    @Operation(summary = "启用的收支方式下拉；payDirection=1收款 2付款；deptId=目标单据机构，用于使用范围过滤")
     @GetMapping("/options")
-    public ApiResult<List<SysPayChannel>> options(@RequestParam(required = false) Integer payDirection) {
-        return ApiResult.ok(payChannelService.options(payDirection));
+    public ApiResult<List<SysPayChannel>> options(@RequestParam(required = false) Integer payDirection,
+                                                  @RequestParam(required = false) Long deptId) {
+        return ApiResult.ok(payChannelService.options(payDirection, deptId));
     }
 
     @Operation(summary = "新增收支方式")

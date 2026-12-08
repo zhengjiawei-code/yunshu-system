@@ -5,7 +5,9 @@
       :disabled="disabled"
       @update:model-value="onTypeChange"
     >
-      <el-radio v-for="item in DEPT_SCOPE_OPTIONS" :key="item.value" :value="item.value">
+      <el-radio v-for="item in DEPT_SCOPE_OPTIONS" :key="item.value" :value="item.value"
+        :disabled="disabled || (!isHq && item.value === DEPT_SCOPE_ALL)"
+        :title="!isHq && item.value === DEPT_SCOPE_ALL ? '仅总部可配置「全部机构」' : ''">
         {{ item.label }}
       </el-radio>
     </el-radio-group>
@@ -33,7 +35,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { getDeptOptions } from '@/api/system/dept'
+import { getManageScope } from '@/api/system/dept'
 import {
   DEFAULT_DEPT_SCOPE,
   DEPT_SCOPE_ALL,
@@ -69,6 +71,12 @@ interface DeptNode {
   children?: DeptNode[]
 }
 
+interface ManageScopeNode {
+  id: number
+  deptName: string
+  children?: ManageScopeNode[]
+}
+
 interface TreeOption {
   value: number
   label: string
@@ -77,11 +85,13 @@ interface TreeOption {
 
 const treeProps = { value: 'value', label: 'label', children: 'children' }
 const deptTree = ref<TreeOption[]>([])
+/** 仅总部可选「全部机构」；指定机构范围由登录人管理范围接口下发 */
+const isHq = ref(false)
 
 const hintText = computed(() => {
   switch (props.modelValue) {
     case DEPT_SCOPE_ALL:
-      return '全部机构：全公司所有机构均可使用，请谨慎配置。'
+      return isHq.value ? '全部机构：全公司所有机构均可使用，请谨慎配置。' : '全部机构：仅总部可配置。'
     case DEPT_SCOPE_SELF:
       return '本机构：仅配置人或当前登录人所属机构可用。'
     case DEPT_SCOPE_SELF_AND_CHILDREN:
@@ -101,6 +111,24 @@ function toTree(nodes: DeptNode[]): TreeOption[] {
   }))
 }
 
+/** 管理范围树 + 共享末端网点，按 id 去重后合并 */
+function buildManageTree(tree: ManageScopeNode[], sharedLeaves: ManageScopeNode[]): TreeOption[] {
+  const result = toTree(tree || [])
+  const existing = new Set<number>()
+  const collect = (nodes: TreeOption[]) => {
+    nodes.forEach((node) => {
+      existing.add(node.value)
+      if (node.children) collect(node.children)
+    })
+  }
+  collect(result)
+  const extras = (sharedLeaves || []).filter((node) => !existing.has(node.id))
+  if (extras.length) {
+    result.push(...toTree(extras))
+  }
+  return result
+}
+
 function onTypeChange(value: string | number | boolean | undefined) {
   emit('update:modelValue', Number(value))
 }
@@ -111,10 +139,15 @@ function onDeptChange(value: number[] | undefined) {
 
 onMounted(async () => {
   try {
-    const tree = await getDeptOptions()
-    deptTree.value = toTree((tree || []) as unknown as DeptNode[])
+    const scope = await getManageScope()
+    isHq.value = scope.scopeType === 'HQ'
+    deptTree.value = buildManageTree(
+      (scope.tree || []) as unknown as ManageScopeNode[],
+      (scope.sharedLeaves || []) as unknown as ManageScopeNode[]
+    )
   } catch {
     deptTree.value = []
+    isHq.value = false
   }
 })
 </script>

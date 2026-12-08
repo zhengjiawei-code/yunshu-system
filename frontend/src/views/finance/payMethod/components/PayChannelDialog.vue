@@ -30,7 +30,6 @@
       </el-form-item>
       <el-form-item label="使用范围" required>
         <dept-scope-select v-model="form.scopeType" v-model:dept-ids="form.scopeDeptIds" />
-        <div class="scope-pending">范围配置待范围表确认后持久化（当前为前端骨架）</div>
       </el-form-item>
       <el-form-item label="账户名称">
         <el-input v-model="form.accountName" maxlength="128" placeholder="户名" />
@@ -155,12 +154,3 @@ async function submit() {
   }
 }
 </script>
-
-<style scoped>
-.scope-pending {
-  margin-top: 4px;
-  color: var(--color-text-secondary, #8a94a6);
-  font-size: 12px;
-  line-height: 1.5;
-}
-</style>

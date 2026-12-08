@@ -90,9 +90,7 @@
             <span v-else-if="def.key === 'usageType'">{{ PAY_USAGE_TEXT[row.usageType] || '—' }}</span>
             <span v-else-if="def.key === 'deptId'">{{ deptNameMap[row.deptId] || '—' }}</span>
             <span v-else-if="def.key === 'scopeType'">
-              {{ row.scopeType === null || row.scopeType === undefined
-                ? '全部机构（存量）'
-                : deptScopeText(row.scopeType, row.scopeDeptNames) }}
+              {{ deptScopeText(row.scopeType, row.scopeDeptNames) }}
             </span>
             <span v-else-if="def.key === 'status'" :class="['status-badge', row.status === 1 ? 'is-success' : 'is-muted']">
               {{ row.status === 1 ? '启用' : '停用' }}

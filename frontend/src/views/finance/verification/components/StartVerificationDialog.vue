@@ -96,7 +96,7 @@
               <span v-if="selectedChannel.bankName">· {{ selectedChannel.bankName }}</span>
               <span v-if="selectedChannel.accountNo">· {{ selectedChannel.accountNo }}</span>
             </template>
-            <span v-else>当前机构暂无匹配的收支方式，请先到「收支方式」新增或启用。</span>
+            <span v-else>当前单据所属机构没有可用收支方式，请检查「收支方式」的「使用范围」配置。</span>
           </div>
 
           <div class="vf-detail-section">
@@ -314,6 +314,12 @@ const selectedChannel = computed(
   () => channels.value.find((channel) => channel.id === form.payChannelId) || null
 )
 
+/** 本次核销单据机构：用于后端按「使用范围」过滤收支方式 */
+const billDeptId = computed(() => {
+  const row = props.rows.find((item) => item.deptId !== null && item.deptId !== undefined)
+  return row?.deptId ?? null
+})
+
 /** 抽屉内单据跨机构：只限制合并核销，不限制收支方式归属 */
 const orgConflict = computed(() => {
   const ids = new Set(
@@ -472,7 +478,7 @@ function init() {
 
 async function loadChannels() {
   try {
-    channels.value = await getPayChannelOptions(props.tab.direction)
+    channels.value = await getPayChannelOptions(props.tab.direction, billDeptId.value)
   } catch {
     channels.value = []
   }

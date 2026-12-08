@@ -97,8 +97,12 @@ export function getPayChannelPage(params: Record<string, unknown>) {
   return request<FinancePage<PayChannel>>({ url: '/v1/finance/pay-channels/page', method: 'get', params })
 }
 
-export function getPayChannelOptions(payDirection?: number) {
-  return request<PayChannel[]>({ url: '/v1/finance/pay-channels/options', method: 'get', params: { payDirection } })
+export function getPayChannelOptions(payDirection?: number, deptId?: number | null) {
+  return request<PayChannel[]>({
+    url: '/v1/finance/pay-channels/options',
+    method: 'get',
+    params: { payDirection, deptId: deptId ?? undefined }
+  })
 }
 
 export function createPayChannel(data: PayChannelPayload) {
