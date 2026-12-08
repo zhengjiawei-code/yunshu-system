@@ -14,7 +14,11 @@
       :states="states"
       :loading="loading"
       :saving="saving"
+      :auto-hidden-keys="autoHiddenKeys"
+      :forced-visible-keys="forcedVisibleKeys"
       @update:states="emit('update:states', $event)"
+      @force-visible="emit('force-visible', $event)"
+      @unforce-visible="emit('unforce-visible', $event)"
       @save="emit('save')"
       @reset="emit('reset')"
     />
@@ -42,12 +46,24 @@ const props = withDefaults(
     loading?: boolean
     saving?: boolean
     size?: 'large' | 'default' | 'small'
+    /** 窄屏自动收起的列 */
+    autoHiddenKeys?: string[]
+    /** 用户在列设置里手动强制显示的窄屏列 */
+    forcedVisibleKeys?: string[]
   }>(),
-  { loading: false, saving: false, size: 'default' }
+  {
+    loading: false,
+    saving: false,
+    size: 'default',
+    autoHiddenKeys: () => [],
+    forcedVisibleKeys: () => []
+  }
 )
 
 const emit = defineEmits<{
   'update:states': [value: ColumnItemState[]]
+  'force-visible': [key: string]
+  'unforce-visible': [key: string]
   save: []
   reset: []
 }>()

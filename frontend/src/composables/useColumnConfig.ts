@@ -77,6 +77,10 @@ export interface ColumnDef {
   locked?: boolean
   /** 默认隐藏（列定义保留，列设置可勾回） */
   defaultHidden?: boolean
+  /** 列优先级：数值越大越重要；窄屏时低优先级列自动收起 */
+  priority?: number
+  /** 视口宽度低于该值时自动收起；不填时按 priority 使用标准断点 */
+  hideBelow?: number
   /** 不展示“启用筛选”开关（多值标签、系统排序等本就不提供筛选的列） */
   filterHidden?: boolean
   /** 不参与列设置（如序号列） */

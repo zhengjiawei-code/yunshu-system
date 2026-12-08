@@ -132,7 +132,11 @@
               :states="states"
               :loading="columnLoading"
               :saving="columnSaving"
+              :auto-hidden-keys="responsiveHiddenKeys"
+              :forced-visible-keys="forcedVisibleKeys"
               @update:states="onStatesUpdate"
+              @force-visible="onForceColumnVisible"
+              @unforce-visible="onUnforceColumnVisible"
               @save="handleColumnSave"
               @reset="handleColumnReset"
             />
@@ -158,8 +162,11 @@
             :column-order="columnOrder"
             :column-hidden="hiddenKeys"
             :column-sortable="sortableMap"
+            :column-responsive="responsiveColumns"
+            :column-force-visible="forcedVisibleKeys"
             class="customer-table"
             :empty-text="emptyText"
+            @responsive-hidden-change="onResponsiveHiddenChange"
             @sort-change="handleSortChange"
           >
             <el-table-column type="index" label="序号" width="60" align="center" fixed="left" :index="indexMethod" />
@@ -348,26 +355,32 @@ const deptFilterOptions = reactive<ColumnOption[]>([])
 
 /** 列声明与系统列表一致：名称/电话、性质/类型、月结/签约各自独立成列 */
 const schema: ColumnDef[] = [
-  { key: 'customerCode', label: '客户编码', prop: 'customerCode', width: 170, filterType: 'text', filterMode: 'multi', locked: true },
-  { key: 'customerName', label: '客户名称', prop: 'customerName', minWidth: 220, filterType: 'text', filterMode: 'multi' },
-  { key: 'contactPhone', label: '客户电话', prop: 'contactPhone', width: 142, filterType: 'text', filterMode: 'multi' },
-  { key: 'customerNature', label: '性质', prop: 'customerNature', width: 74, align: 'center', filterType: 'select', filterOptions: NATURE_OPTIONS },
-  { key: 'customerType', label: '类型', prop: 'customerType', width: 82, align: 'center', filterType: 'select', filterOptions: CUSTOMER_TYPE_OPTIONS },
-  { key: 'monthlyAllowed', label: '月结', prop: 'monthlyAllowed', width: 72, align: 'center', filterType: 'select', filterOptions: MONTHLY_OPTIONS },
-  { key: 'signed', label: '签约', prop: 'signed', width: 72, align: 'center', filterType: 'select', filterOptions: SIGNED_OPTIONS },
-  { key: 'status', label: '状态', prop: 'status', width: 72, align: 'center', filterType: 'select', filterOptions: STATUS_OPTIONS, locked: true },
-  { key: 'deptName', label: '所属组织', prop: 'deptName', minWidth: 150, filterType: 'select', filterOptions: deptFilterOptions },
-  { key: 'creditLimit', label: '授信(元)', prop: 'creditLimit', width: 130, align: 'right', filterType: 'numberrange' },
-  { key: 'creditUsed', label: '已用额度(元)', prop: 'creditUsed', width: 140, align: 'right', filterType: 'none', defaultHidden: true },
-  { key: 'memberLevel', label: '会员', prop: 'memberLevel', width: 110, align: 'center', filterType: 'select', filterOptions: MEMBER_LEVEL_OPTIONS, defaultHidden: true },
-  { key: 'companyName', label: '公司名称', prop: 'companyName', minWidth: 180, filterType: 'text', defaultHidden: true },
-  { key: 'useScope', label: '使用范围', prop: 'useScope', width: 120, align: 'center', filterType: 'select', filterOptions: USE_SCOPE_OPTIONS, defaultHidden: true },
-  { key: 'monthlyPeriod', label: '月结账期', prop: 'monthlyPeriod', width: 110, align: 'center', filterType: 'select', filterOptions: MONTHLY_PERIOD_OPTIONS, defaultHidden: true },
-  { key: 'signTime', label: '签约时间', prop: 'signTime', width: 120, align: 'center', filterType: 'none', defaultHidden: true },
-  { key: 'contractValidTo', label: '合同到期', prop: 'contractValidTo', width: 120, align: 'center', filterType: 'none', defaultHidden: true },
-  { key: 'remark', label: '备注', prop: 'remark', minWidth: 160, filterType: 'text', defaultHidden: true },
-  { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 170, filterType: 'daterange', defaultHidden: true }
+  { key: 'customerCode', label: '客户编码', prop: 'customerCode', width: 170, priority: 100, filterType: 'text', filterMode: 'multi', locked: true },
+  { key: 'customerName', label: '客户名称', prop: 'customerName', minWidth: 190, priority: 100, filterType: 'text', filterMode: 'multi' },
+  { key: 'contactPhone', label: '客户电话', prop: 'contactPhone', width: 142, priority: 100, filterType: 'text', filterMode: 'multi' },
+  { key: 'customerNature', label: '性质', prop: 'customerNature', width: 74, priority: 50, hideBelow: 1441, align: 'center', filterType: 'select', filterOptions: NATURE_OPTIONS },
+  { key: 'customerType', label: '类型', prop: 'customerType', width: 82, priority: 50, hideBelow: 1441, align: 'center', filterType: 'select', filterOptions: CUSTOMER_TYPE_OPTIONS },
+  { key: 'monthlyAllowed', label: '月结', prop: 'monthlyAllowed', width: 72, priority: 50, hideBelow: 1441, align: 'center', filterType: 'select', filterOptions: MONTHLY_OPTIONS },
+  { key: 'signed', label: '签约', prop: 'signed', width: 72, priority: 50, hideBelow: 1441, align: 'center', filterType: 'select', filterOptions: SIGNED_OPTIONS },
+  { key: 'status', label: '状态', prop: 'status', width: 72, priority: 100, align: 'center', filterType: 'select', filterOptions: STATUS_OPTIONS, locked: true },
+  { key: 'deptName', label: '所属组织', prop: 'deptName', minWidth: 130, priority: 20, hideBelow: 1600, filterType: 'select', filterOptions: deptFilterOptions },
+  { key: 'creditLimit', label: '授信(元)', prop: 'creditLimit', width: 120, priority: 20, hideBelow: 1600, align: 'right', filterType: 'numberrange' },
+  { key: 'creditUsed', label: '已用额度(元)', prop: 'creditUsed', width: 140, priority: 10, hideBelow: 1600, align: 'right', filterType: 'none', defaultHidden: true },
+  { key: 'memberLevel', label: '会员', prop: 'memberLevel', width: 110, priority: 10, hideBelow: 1600, align: 'center', filterType: 'select', filterOptions: MEMBER_LEVEL_OPTIONS, defaultHidden: true },
+  { key: 'companyName', label: '公司名称', prop: 'companyName', minWidth: 180, priority: 10, hideBelow: 1600, filterType: 'text', defaultHidden: true },
+  { key: 'useScope', label: '使用范围', prop: 'useScope', width: 120, priority: 10, hideBelow: 1600, align: 'center', filterType: 'select', filterOptions: USE_SCOPE_OPTIONS, defaultHidden: true },
+  { key: 'monthlyPeriod', label: '月结账期', prop: 'monthlyPeriod', width: 110, priority: 10, hideBelow: 1600, align: 'center', filterType: 'select', filterOptions: MONTHLY_PERIOD_OPTIONS, defaultHidden: true },
+  { key: 'signTime', label: '签约时间', prop: 'signTime', width: 120, priority: 10, hideBelow: 1600, align: 'center', filterType: 'none', defaultHidden: true },
+  { key: 'contractValidTo', label: '合同到期', prop: 'contractValidTo', width: 120, priority: 10, hideBelow: 1600, align: 'center', filterType: 'none', defaultHidden: true },
+  { key: 'remark', label: '备注', prop: 'remark', minWidth: 160, priority: 10, hideBelow: 1600, filterType: 'text', defaultHidden: true },
+  { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 170, priority: 10, hideBelow: 1600, filterType: 'daterange', defaultHidden: true }
 ]
+
+const responsiveColumns = Object.fromEntries(
+  schema.map((def) => [def.key, { priority: def.priority, hideBelow: def.hideBelow }])
+)
+const responsiveHiddenKeys = ref<string[]>([])
+const forcedVisibleKeys = ref<string[]>([])
 
 const {
   states,
@@ -665,12 +678,27 @@ function onStatesUpdate(next: ColumnItemState[]) {
   states.value = next
 }
 
+function onResponsiveHiddenChange(keys: string[]) {
+  responsiveHiddenKeys.value = keys
+}
+
+function onForceColumnVisible(key: string) {
+  if (!forcedVisibleKeys.value.includes(key)) {
+    forcedVisibleKeys.value = [...forcedVisibleKeys.value, key]
+  }
+}
+
+function onUnforceColumnVisible(key: string) {
+  forcedVisibleKeys.value = forcedVisibleKeys.value.filter((item) => item !== key)
+}
+
 async function handleColumnSave() {
   await saveColumnConfig()
 }
 
 async function handleColumnReset() {
   await resetColumnConfig()
+  forcedVisibleKeys.value = []
   tableRef.value?.resetColumnWidths()
   page.value = 1
   loadPage()

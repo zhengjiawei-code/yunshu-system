@@ -6,7 +6,7 @@
         恢复默认
       </el-button>
     </div>
-    <p class="column-setting__tip">拖拽调整顺序；保存后当前账号在所有设备生效</p>
+    <p class="column-setting__tip">拖拽调整顺序；窄屏下低优先级列自动收起，可点「显示」临时开启；保存后当前账号在所有设备生效</p>
 
     <div class="column-setting__list">
       <div
@@ -25,12 +25,24 @@
         <el-checkbox
           :model-value="item.visible"
           :disabled="defOf(item.key)?.locked"
-          @update:model-value="(value: boolean) => (item.visible = value)"
+          @update:model-value="(value: boolean) => setColumnVisible(item, value)"
         />
 
         <span class="column-setting__label" :title="defOf(item.key)?.label">
           {{ defOf(item.key)?.label || item.key }}
         </span>
+
+        <el-button
+          v-if="isAutoHidden(item.key) && item.visible"
+          link
+          size="small"
+          :type="isForcedVisible(item.key) ? 'success' : 'warning'"
+          class="column-setting__auto-hidden"
+          :title="isForcedVisible(item.key) ? '收起该列，恢复窄屏自动隐藏' : '窄屏自动收起，点击显示该列'"
+          @click.stop="toggleForceVisible(item.key)"
+        >
+          {{ isForcedVisible(item.key) ? '收起' : '显示' }}
+        </el-button>
 
         <el-tooltip content="该列是否可排序" placement="top">
           <el-switch
@@ -133,7 +145,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Rank } from '@element-plus/icons-vue'
 import type {
   ColumnDef,
@@ -160,10 +172,14 @@ const props = defineProps<{
   states: ColumnItemState[]
   loading?: boolean
   saving?: boolean
+  autoHiddenKeys?: string[]
+  forcedVisibleKeys?: string[]
 }>()
 
 const emit = defineEmits<{
   'update:states': [value: ColumnItemState[]]
+  'force-visible': [key: string]
+  'unforce-visible': [key: string]
   save: []
   reset: []
 }>()
@@ -179,6 +195,40 @@ const FILTER_TYPE_LABELS: Record<FilterType, string> = {
 }
 
 const dragIndex = ref<number | null>(null)
+
+const autoHiddenSet = computed(() => new Set(props.autoHiddenKeys || []))
+const forcedVisibleSet = computed(() => new Set(props.forcedVisibleKeys || []))
+
+function isAutoHidden(key: string): boolean {
+  return autoHiddenSet.value.has(key)
+}
+
+function isForcedVisible(key: string): boolean {
+  return forcedVisibleSet.value.has(key)
+}
+
+/** 自动收起的列保留原勾选状态；未勾选时点击勾选会同时强制显示 */
+function setColumnVisible(item: ColumnItemState, value: boolean) {
+  if (value) {
+    if (isAutoHidden(item.key) && !isForcedVisible(item.key)) {
+      emit('force-visible', item.key)
+    }
+    item.visible = true
+    return
+  }
+  if (isForcedVisible(item.key)) {
+    emit('unforce-visible', item.key)
+  }
+  item.visible = false
+}
+
+function toggleForceVisible(key: string) {
+  if (isForcedVisible(key)) {
+    emit('unforce-visible', key)
+    return
+  }
+  emit('force-visible', key)
+}
 
 function defOf(key: string): ColumnDef | undefined {
   return props.schema.find((item) => item.key === key)
@@ -464,5 +514,12 @@ function onDrop(target: number) {
 .column-setting__hint {
   font-size: var(--font-size-extra-small);
   color: var(--color-text-placeholder);
+}
+
+.column-setting__auto-hidden {
+  flex: none;
+  margin-left: 2px;
+  padding: 0;
+  font-size: var(--font-size-extra-small);
 }
 </style>

@@ -115,7 +115,7 @@ function columnNodeKey(node: VNode): string {
 /** 统一列设置：序号/选择/展开等固定列保持原位，数据列按配置排序与隐藏 */
 function applyColumnConfig(nodes: VNode[]): VNode[] {
   const order = props.columnOrder || []
-  const hidden = new Set(props.columnHidden || [])
+  const hidden = new Set([...(props.columnHidden || []), ...responsiveHidden.value])
   if (!order.length && !hidden.size) return nodes
 
   const fixed: VNode[] = []
@@ -162,6 +162,10 @@ const props = withDefaults(
     columnHidden?: string[]
     /** 每列是否可排序（统一列设置）；键为 prop，未声明的列默认可排序 */
     columnSortable?: Record<string, boolean>
+    /** 响应式列配置：priority 控制窄屏优先级，hideBelow 控制自动收起断点 */
+    columnResponsive?: Record<string, { priority?: number; hideBelow?: number }>
+    /** 用户在列设置里手动强制显示的窄屏列 */
+    columnForceVisible?: string[]
   }>(),
   {
     autoWidth: true,
@@ -170,9 +174,48 @@ const props = withDefaults(
     persistKey: '',
     columnOrder: () => [],
     columnHidden: () => [],
-    columnSortable: () => ({})
+    columnSortable: () => ({}),
+    columnResponsive: () => ({}),
+    columnForceVisible: () => []
   }
 )
+
+const emit = defineEmits<{
+  'responsive-hidden-change': [keys: string[]]
+}>()
+
+/** 断点与标准列表一致：≤1440 收起次要列，<1600 收起可隐藏列 */
+const SECONDARY_HIDE_BELOW = 1441
+const OPTIONAL_HIDE_BELOW = 1600
+
+const viewportWidth = ref(typeof window === 'undefined' ? 1920 : window.innerWidth)
+
+function hideBelowOf(cfg?: { priority?: number; hideBelow?: number }): number {
+  if (!cfg) return 0
+  if (typeof cfg.hideBelow === 'number') return cfg.hideBelow
+  if (typeof cfg.priority !== 'number') return 0
+  if (cfg.priority >= 90) return 0
+  if (cfg.priority >= 50) return SECONDARY_HIDE_BELOW
+  return OPTIONAL_HIDE_BELOW
+}
+
+/** 窄屏应自动收起的列（不受用户临时显示影响，用于列设置提示） */
+const responsiveCandidates = computed(() => {
+  const candidates = new Set<string>()
+  Object.entries(props.columnResponsive || {}).forEach(([key, cfg]) => {
+    const below = hideBelowOf(cfg)
+    if (below > 0 && viewportWidth.value < below) {
+      candidates.add(key)
+    }
+  })
+  return candidates
+})
+
+/** 实际隐藏的列：用户手动开启的列优先显示 */
+const responsiveHidden = computed(() => {
+  const forced = new Set(props.columnForceVisible || [])
+  return new Set([...responsiveCandidates.value].filter((key) => !forced.has(key)))
+})
 
 /**
  * el-table 的列顺序由列注册顺序决定，仅调整 vnode 顺序不会重排。
@@ -214,6 +257,24 @@ watch(
     })
   },
   { flush: 'pre' }
+)
+
+/** 响应式列集合变化时重建表格，保证列注册顺序正确 */
+const responsiveHiddenSignature = computed(() => [...responsiveHidden.value].sort().join('|'))
+watch(
+  responsiveHiddenSignature,
+  () => {
+    tableKey.value += 1
+    nextTick(() => applyAutoWidth(true))
+  },
+  { immediate: true }
+)
+
+const responsiveCandidateSignature = computed(() => [...responsiveCandidates.value].sort().join('|'))
+watch(
+  responsiveCandidateSignature,
+  () => emit('responsive-hidden-change', [...responsiveCandidates.value]),
+  { immediate: true }
 )
 
 const MIN_COLUMN_WIDTH = 80
@@ -642,6 +703,7 @@ function onCellCopyClick(event: MouseEvent) {
 let observer: ResizeObserver | null = null
 
 function onWindowResize() {
+  viewportWidth.value = window.innerWidth
   schedule()
 }
 
@@ -730,5 +792,26 @@ defineExpose({
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
+}
+
+/* 固定列分隔：右侧固定操作列滚动时保持阴影与不透明底色，避免内容压到文字下面 */
+:deep(.el-table-fixed-column--right.is-first-column::before) {
+  box-shadow: -8px 0 10px -8px rgba(0, 0, 0, 0.28) !important;
+}
+
+:deep(.el-table__body .el-table-fixed-column--right) {
+  background-color: var(--el-table-tr-bg-color);
+}
+
+:deep(.el-table__body tr.el-table__row--striped .el-table-fixed-column--right) {
+  background-color: var(--el-fill-color-lighter);
+}
+
+:deep(.el-table__body tr:hover > .el-table-fixed-column--right) {
+  background-color: var(--el-table-row-hover-bg-color);
+}
+
+:deep(.el-table__header-wrapper .el-table-fixed-column--right) {
+  background-color: var(--el-table-header-bg-color);
 }
 </style>
