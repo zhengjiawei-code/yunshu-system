@@ -1,9 +1,6 @@
 <template>
   <div class="bill-panel">
     <div class="panel-bar">
-      <div class="panel-left">
-        <span class="panel-hint">账单中心承接核销账单与后续网点 / 承运商对账结果，审核结算动作全部在此完成。</span>
-      </div>
       <div class="panel-right">
         <el-button class="tool-reset" @click="resetFilters">重置</el-button>
         <el-button v-if="canExport" :icon="Download" :loading="exporting" @click="handleExport">导出</el-button>
@@ -388,19 +385,10 @@ defineExpose({ loadPage })
 .panel-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
-  padding: 8px 0 10px;
+  padding: 4px 0 10px;
   flex-wrap: wrap;
-}
-
-.panel-left {
-  min-width: 0;
-}
-
-.panel-hint {
-  font-size: var(--font-size-extra-small);
-  color: var(--color-text-secondary);
 }
 
 .panel-right {

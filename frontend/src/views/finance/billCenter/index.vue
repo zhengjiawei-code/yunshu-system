@@ -9,17 +9,7 @@
       </div>
     </div>
 
-    <div class="bill-tabs">
-      <button
-        v-for="item in tabs"
-        :key="item.key"
-        type="button"
-        :class="['tab-btn', { active: currentTab === item.key }]"
-        @click="switchTab(item.key)"
-      >
-        {{ item.label }}
-      </button>
-    </div>
+    <underline-tabs :tabs="tabs" :model-value="currentTab" @change="switchTab" />
 
     <bill-table ref="tableRef" :key="currentTab" :tab="currentTab" @detail="openDetail" @action="openAction" />
 
@@ -36,6 +26,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import UnderlineTabs from '@/components/base/UnderlineTabs.vue'
 import BillTable from './components/BillTable.vue'
 import BillDetailDrawer from './components/BillDetailDrawer.vue'
 import BillActionDialog from './components/BillActionDialog.vue'
@@ -45,9 +36,9 @@ defineOptions({ name: 'FinanceBillCenter' })
 
 type ActionKind = 'audit' | 'cancel-audit' | 'settle' | 'cancel-settle' | 'revoke'
 
-const tabs: Array<{ key: 'audit' | 'settle'; label: string }> = [
-  { key: 'audit', label: '账单审核' },
-  { key: 'settle', label: '账单结算' }
+const tabs = [
+  { value: 'audit', label: '账单审核' },
+  { value: 'settle', label: '账单结算' }
 ]
 
 const currentTab = ref<'audit' | 'settle'>('audit')
@@ -60,9 +51,10 @@ const actionVisible = ref(false)
 const actionKind = ref<ActionKind>('audit')
 const actionBill = ref<BillRecord | null>(null)
 
-function switchTab(key: 'audit' | 'settle') {
-  if (currentTab.value === key) return
-  currentTab.value = key
+function switchTab(value: string) {
+  if (value !== 'audit' && value !== 'settle') return
+  if (currentTab.value === value) return
+  currentTab.value = value
 }
 
 function openDetail(id: number) {
@@ -105,32 +97,4 @@ async function refresh() {
   color: var(--color-text-secondary);
 }
 
-.bill-tabs {
-  display: flex;
-  gap: 6px;
-  padding: 6px 0 10px;
-  border-bottom: 1px solid var(--color-border-light, #ebeef5);
-}
-
-.tab-btn {
-  padding: 4px 16px;
-  border: 1px solid var(--color-border, #dcdfe6);
-  border-radius: 14px;
-  background: transparent;
-  color: var(--color-text-regular, #606266);
-  font-size: var(--font-size-small, 13px);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.tab-btn:hover {
-  border-color: var(--color-primary, #2f6bff);
-  color: var(--color-primary, #2f6bff);
-}
-
-.tab-btn.active {
-  border-color: var(--color-primary, #2f6bff);
-  background: var(--color-primary, #2f6bff);
-  color: #fff;
-}
 </style>
