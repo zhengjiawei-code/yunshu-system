@@ -164,6 +164,8 @@
             :column-sortable="sortableMap"
             :column-responsive="responsiveColumns"
             :column-force-visible="forcedVisibleKeys"
+            :column-flex="flexColumns"
+            :column-max-width="maxWidthColumns"
             class="customer-table"
             :empty-text="emptyText"
             @responsive-hidden-change="onResponsiveHiddenChange"
@@ -362,16 +364,16 @@ const deptFilterOptions = reactive<ColumnOption[]>([])
 
 /** 列声明与系统列表一致：名称/电话、性质/类型、月结/签约各自独立成列 */
 const schema: ColumnDef[] = [
-  { key: 'customerCode', label: '客户编码', prop: 'customerCode', width: 170, priority: 100, filterType: 'text', filterMode: 'multi', locked: true },
-  { key: 'customerName', label: '客户名称', prop: 'customerName', minWidth: 190, priority: 100, filterType: 'text', filterMode: 'multi' },
-  { key: 'contactPhone', label: '客户电话', prop: 'contactPhone', width: 142, priority: 100, filterType: 'text', filterMode: 'multi' },
-  { key: 'customerNature', label: '性质', prop: 'customerNature', width: 74, priority: 50, hideBelow: 1441, align: 'center', filterType: 'select', filterOptions: NATURE_OPTIONS },
-  { key: 'customerType', label: '类型', prop: 'customerType', width: 82, priority: 50, hideBelow: 1441, align: 'center', filterType: 'select', filterOptions: CUSTOMER_TYPE_OPTIONS },
-  { key: 'monthlyAllowed', label: '月结', prop: 'monthlyAllowed', width: 72, priority: 50, hideBelow: 1441, align: 'center', filterType: 'select', filterOptions: MONTHLY_OPTIONS },
-  { key: 'signed', label: '签约', prop: 'signed', width: 72, priority: 50, hideBelow: 1441, align: 'center', filterType: 'select', filterOptions: SIGNED_OPTIONS },
+  { key: 'customerCode', label: '客户编码', prop: 'customerCode', minWidth: 170, maxWidth: 240, flex: 1.2, priority: 100, filterType: 'text', filterMode: 'multi', locked: true },
+  { key: 'customerName', label: '客户名称', prop: 'customerName', minWidth: 190, maxWidth: 320, flex: 2, priority: 100, filterType: 'text', filterMode: 'multi' },
+  { key: 'contactPhone', label: '客户电话', prop: 'contactPhone', minWidth: 142, maxWidth: 200, flex: 1, priority: 100, filterType: 'text', filterMode: 'multi' },
+  { key: 'customerNature', label: '性质', prop: 'customerNature', width: 74, priority: 50, hideBelow: 1340, align: 'center', filterType: 'select', filterOptions: NATURE_OPTIONS },
+  { key: 'customerType', label: '类型', prop: 'customerType', width: 82, priority: 50, hideBelow: 1340, align: 'center', filterType: 'select', filterOptions: CUSTOMER_TYPE_OPTIONS },
+  { key: 'monthlyAllowed', label: '月结', prop: 'monthlyAllowed', width: 72, priority: 50, hideBelow: 1340, align: 'center', filterType: 'select', filterOptions: MONTHLY_OPTIONS },
+  { key: 'signed', label: '签约', prop: 'signed', width: 72, priority: 50, hideBelow: 1340, align: 'center', filterType: 'select', filterOptions: SIGNED_OPTIONS },
   { key: 'status', label: '状态', prop: 'status', width: 72, priority: 100, align: 'center', filterType: 'select', filterOptions: STATUS_OPTIONS, locked: true },
-  { key: 'deptName', label: '所属组织', prop: 'deptName', minWidth: 130, priority: 20, hideBelow: 1600, filterType: 'select', filterOptions: deptFilterOptions },
-  { key: 'creditLimit', label: '授信(元)', prop: 'creditLimit', width: 134, priority: 20, hideBelow: 1600, align: 'right', filterType: 'numberrange' },
+  { key: 'deptName', label: '所属组织', prop: 'deptName', minWidth: 130, maxWidth: 190, flex: 1, priority: 20, hideBelow: 1600, filterType: 'select', filterOptions: deptFilterOptions },
+  { key: 'creditLimit', label: '授信(元)', prop: 'creditLimit', minWidth: 134, maxWidth: 180, flex: 0.8, priority: 20, hideBelow: 1600, align: 'right', filterType: 'numberrange' },
   { key: 'creditUsed', label: '已用额度(元)', prop: 'creditUsed', width: 140, priority: 10, hideBelow: 1600, align: 'right', filterType: 'none', defaultHidden: true },
   { key: 'memberLevel', label: '会员', prop: 'memberLevel', width: 110, priority: 10, hideBelow: 1600, align: 'center', filterType: 'select', filterOptions: MEMBER_LEVEL_OPTIONS, defaultHidden: true },
   { key: 'companyName', label: '公司名称', prop: 'companyName', minWidth: 180, priority: 10, hideBelow: 1600, filterType: 'text', defaultHidden: true },
@@ -385,6 +387,12 @@ const schema: ColumnDef[] = [
 
 const responsiveColumns = Object.fromEntries(
   schema.map((def) => [def.key, { priority: def.priority, hideBelow: def.hideBelow }])
+)
+const flexColumns = Object.fromEntries(
+  schema.filter((def) => def.flex).map((def) => [def.key, def.flex as number])
+)
+const maxWidthColumns = Object.fromEntries(
+  schema.filter((def) => def.maxWidth).map((def) => [def.key, def.maxWidth as number])
 )
 const responsiveHiddenKeys = ref<string[]>([])
 const forcedVisibleKeys = ref<string[]>([])

@@ -166,6 +166,10 @@ const props = withDefaults(
     columnResponsive?: Record<string, { priority?: number; hideBelow?: number }>
     /** 用户在列设置里手动强制显示的窄屏列 */
     columnForceVisible?: string[]
+    /** 弹性列权重：键为列 key，数值越大分得越多剩余空间 */
+    columnFlex?: Record<string, number>
+    /** 弹性列最大宽度：键为列 key；不填则使用 autoWidthMax */
+    columnMaxWidth?: Record<string, number>
   }>(),
   {
     autoWidth: true,
@@ -176,7 +180,9 @@ const props = withDefaults(
     columnHidden: () => [],
     columnSortable: () => ({}),
     columnResponsive: () => ({}),
-    columnForceVisible: () => []
+    columnForceVisible: () => [],
+    columnFlex: () => ({}),
+    columnMaxWidth: () => ({})
   }
 )
 
@@ -431,6 +437,126 @@ function columnKey(col: any): string {
 }
 
 /**
+ * 弹性列分配：固定列保持声明宽度，剩余空间按 flex 权重分给弹性列，
+ * 每列受 minWidth / maxWidth 约束；某个弹性列到上限后，余量继续分给其它弹性列。
+ */
+function applyFlexWidths(cols: any[]) {
+  const flexMap = props.columnFlex || {}
+  const maxMap = props.columnMaxWidth || {}
+  const containerWidth = tableContentWidth()
+  if (!containerWidth) return
+
+  type FlexEntry = { col: any; key: string; min: number; max: number; weight: number; width: number }
+  const flexEntries: FlexEntry[] = []
+  let fixedTotal = 0
+
+  cols.forEach((col) => {
+    if (!col) return
+    if (col.type === 'selection' || col.type === 'expand') return
+    if (col.type === 'index') {
+      fixedTotal += Number(col.width) || Number(col.realWidth) || 60
+      return
+    }
+
+    const key = columnKey(col)
+    if (!decl.has(key)) {
+      decl.set(key, { width: col.width, minWidth: col.minWidth })
+    }
+    const origin = decl.get(key)!
+    const userWidth = userWidths.value[key]
+    const weight = Number(flexMap[key] || 0)
+
+    if (weight > 0 && userWidth == null) {
+      const min = Math.max(MIN_COLUMN_WIDTH, Number(origin.minWidth) || Number(col.minWidth) || 0)
+      const configuredMax = Number(maxMap[key] ?? props.autoWidthMax)
+      const max = Math.max(min, Math.min(configuredMax, props.autoWidthMax))
+      flexEntries.push({ col, key, min, max, weight, width: min })
+      return
+    }
+
+    let fixedWidth = userWidth
+    if (fixedWidth == null) {
+      const declared = Number(col.width ?? origin.width)
+      if (Number.isFinite(declared) && declared > 0) fixedWidth = declared
+    }
+    if (fixedWidth == null) fixedWidth = Number(col.realWidth) || MIN_COLUMN_WIDTH
+    fixedTotal += fixedWidth
+  })
+
+  if (!flexEntries.length) return
+
+  const available = Math.max(containerWidth - fixedTotal, flexEntries.reduce((sum, item) => sum + item.min, 0))
+  const baseTotal = flexEntries.reduce((sum, item) => sum + item.min, 0)
+  let remaining = available - baseTotal
+  flexEntries.forEach((item) => (item.width = item.min))
+
+  while (remaining > 0.5) {
+    const active = flexEntries.filter((item) => item.width < item.max - 0.01)
+    if (!active.length) break
+    const totalWeight = active.reduce((sum, item) => sum + item.weight, 0)
+    if (totalWeight <= 0) break
+    let distributed = 0
+    active.forEach((item) => {
+      const add = Math.min(item.max - item.width, (remaining * item.weight) / totalWeight)
+      if (add > 0) {
+        item.width += add
+        distributed += add
+      }
+    })
+    if (distributed <= 0.01) break
+    remaining -= distributed
+  }
+
+  const rounded = flexEntries.map((item) => Math.round(item.width))
+  const roundedTotal = rounded.reduce((sum, width) => sum + width, 0)
+  let diff = Math.round(containerWidth - fixedTotal) - roundedTotal
+  for (let i = flexEntries.length - 1; i >= 0 && diff !== 0; i -= 1) {
+    const entry = flexEntries[i]
+    if (diff > 0) {
+      const room = Math.floor(entry.max) - rounded[i]
+      const add = Math.min(room, diff)
+      if (add > 0) {
+        rounded[i] += add
+        diff -= add
+      }
+    } else {
+      const room = rounded[i] - Math.ceil(entry.min)
+      const cut = Math.min(room, -diff)
+      if (cut > 0) {
+        rounded[i] -= cut
+        diff += cut
+      }
+    }
+  }
+
+  applying = true
+  let changed = false
+  try {
+    flexEntries.forEach((entry, index) => {
+      const width = rounded[index]
+      if (entry.col.width !== width) {
+        entry.col.width = width
+        changed = true
+      }
+      if (entry.col.minWidth !== undefined) {
+        entry.col.minWidth = undefined
+        changed = true
+      }
+    })
+  } finally {
+    applying = false
+  }
+  if (changed) tableRef.value?.doLayout?.()
+}
+
+function tableContentWidth(): number {
+  const root = tableRef.value?.$el as HTMLElement | undefined
+  if (!root) return 0
+  const wrap = root.querySelector<HTMLElement>('.el-table__body-wrapper .el-scrollbar__wrap')
+  return wrap?.clientWidth || root.clientWidth || 0
+}
+
+/**
  * 自适应列宽：只按表头文本估算最小宽度，不再逐格读取单元格 DOM。
  * 数据内容超宽时由 el-table 的省略号 + tooltip 兜底。
  */
@@ -438,6 +564,11 @@ function applyAutoWidth(_useCache = false) {
   if (!props.autoWidth || applying) return
   const cols = leafColumns()
   if (!cols.length) return
+
+  if (Object.keys(props.columnFlex || {}).length) {
+    applyFlexWidths(cols)
+    return
+  }
 
   const exclude = new Set(props.autoWidthExclude)
   const targets: Array<{ col: any; key: string; width?: number; minWidth?: number }> = []
