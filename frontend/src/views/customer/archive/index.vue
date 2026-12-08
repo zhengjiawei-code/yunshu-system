@@ -208,10 +208,17 @@
                 <span v-else-if="def.key === 'useScope'">{{ scopeText(row.useScope) }}</span>
                 <template v-else-if="def.key === 'creditLimit'">
                   <span v-if="!row.creditLimit">不限</span>
-                  <template v-else>
+                  <div v-else class="credit-cell" :title="`授信 ${money(row.creditLimit)}，已用 ${money(row.creditUsed)}`">
                     <div class="money">{{ money(row.creditLimit) }}</div>
                     <div class="sub-text">已用 {{ money(row.creditUsed) }}</div>
-                  </template>
+                    <el-progress
+                      class="credit-progress"
+                      :percentage="creditPercent(row)"
+                      :stroke-width="4"
+                      :show-text="false"
+                      :color="creditBarColor(row)"
+                    />
+                  </div>
                 </template>
                 <span v-else-if="def.key === 'creditUsed'" class="money">{{ money(row.creditUsed) }}</span>
                 <el-tag v-else-if="def.key === 'monthlyAllowed'" :type="row.monthlyAllowed ? 'success' : 'info'" size="small">
@@ -364,7 +371,7 @@ const schema: ColumnDef[] = [
   { key: 'signed', label: '签约', prop: 'signed', width: 72, priority: 50, hideBelow: 1441, align: 'center', filterType: 'select', filterOptions: SIGNED_OPTIONS },
   { key: 'status', label: '状态', prop: 'status', width: 72, priority: 100, align: 'center', filterType: 'select', filterOptions: STATUS_OPTIONS, locked: true },
   { key: 'deptName', label: '所属组织', prop: 'deptName', minWidth: 130, priority: 20, hideBelow: 1600, filterType: 'select', filterOptions: deptFilterOptions },
-  { key: 'creditLimit', label: '授信(元)', prop: 'creditLimit', width: 120, priority: 20, hideBelow: 1600, align: 'right', filterType: 'numberrange' },
+  { key: 'creditLimit', label: '授信(元)', prop: 'creditLimit', width: 134, priority: 20, hideBelow: 1600, align: 'right', filterType: 'numberrange' },
   { key: 'creditUsed', label: '已用额度(元)', prop: 'creditUsed', width: 140, priority: 10, hideBelow: 1600, align: 'right', filterType: 'none', defaultHidden: true },
   { key: 'memberLevel', label: '会员', prop: 'memberLevel', width: 110, priority: 10, hideBelow: 1600, align: 'center', filterType: 'select', filterOptions: MEMBER_LEVEL_OPTIONS, defaultHidden: true },
   { key: 'companyName', label: '公司名称', prop: 'companyName', minWidth: 180, priority: 10, hideBelow: 1600, filterType: 'text', defaultHidden: true },
@@ -474,6 +481,20 @@ function periodText(value?: number) {
 
 function money(value?: number) {
   return Number(value || 0).toFixed(2)
+}
+
+function creditPercent(row: Record<string, any>) {
+  const limit = Number(row.creditLimit || 0)
+  const used = Number(row.creditUsed || 0)
+  if (limit <= 0) return 0
+  return Math.min(100, Math.max(0, Math.round((used / limit) * 100)))
+}
+
+function creditBarColor(row: Record<string, any>) {
+  const percent = creditPercent(row)
+  if (percent >= 80) return '#f04438'
+  if (percent >= 60) return '#f79009'
+  return '#3f608f'
 }
 
 function initFilters() {
@@ -1095,6 +1116,23 @@ onBeforeUnmount(() => {
 
 .money {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.credit-cell {
+  min-width: 0;
+}
+
+.credit-progress {
+  margin-top: 3px;
+}
+
+.credit-progress :deep(.el-progress-bar__outer) {
+  background-color: #eef1f5;
+}
+
+.credit-progress :deep(.el-progress-bar__inner) {
+  min-width: 0;
 }
 
 .archive-footer {

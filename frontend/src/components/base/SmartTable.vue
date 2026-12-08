@@ -792,6 +792,13 @@ defineExpose({
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+:deep(.smart-op-col .cell .el-button) {
+  flex: 0 0 auto;
+  margin-left: 0;
 }
 
 /* 固定列分隔：右侧固定操作列滚动时保持阴影与不透明底色，避免内容压到文字下面 */
