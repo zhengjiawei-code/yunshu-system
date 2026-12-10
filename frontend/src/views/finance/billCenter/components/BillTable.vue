@@ -78,7 +78,14 @@
             </div>
           </template>
           <template #default="{ row }">
-            <span v-if="def.key === 'billNo'" class="bill-no">{{ row.billNo }}</span>
+            <button
+              v-if="def.key === 'billNo'"
+              type="button"
+              class="bill-no bill-no--link"
+              @click.stop="emit('detail', row.id)"
+            >
+              {{ row.billNo }}
+            </button>
             <span v-else-if="def.key === 'billType'">{{ BILL_TYPE_TEXT[row.billType] || '—' }}</span>
             <span v-else-if="def.key === 'businessType'">{{ BUSINESS_TEXT[row.businessType] || '—' }}</span>
             <span v-else-if="def.key === 'payDirection'">{{ DIRECTION_TEXT[row.payDirection] || '—' }}</span>
@@ -422,7 +429,23 @@ defineExpose({ loadPage })
 
 .bill-no {
   font-weight: 600;
-  color: var(--color-text-primary, #303133);
+  color: var(--color-primary);
+}
+
+.bill-no--link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.bill-no--link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .money {
