@@ -18,6 +18,7 @@ import com.yunshu.modules.finance.mapper.BizVerificationOplogMapper;
 import com.yunshu.modules.finance.mapper.SysPayChannelMapper;
 import com.yunshu.modules.finance.mapper.VerificationSourceMapper;
 import com.yunshu.modules.finance.vo.BillDetailVO;
+import com.yunshu.modules.operation.constant.WaybillEnums;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -105,6 +106,12 @@ public class VerificationService {
             Long sourceDept = longValue(source.get("dept_id"));
             if (sourceDept == null) {
                 throw new BizException(400, "来源单据缺少归属机构：" + item.getSourceNo());
+            }
+            if ("waybill".equals(tab.getEntity())) {
+                Integer sourceStatus = intValue(source.get("status"));
+                if (sourceStatus != null && sourceStatus == WaybillEnums.Status.VOIDED.getCode()) {
+                    throw new BizException(400, "运单已作废，不能核销");
+                }
             }
             if (billDept == null) {
                 billDept = sourceDept;

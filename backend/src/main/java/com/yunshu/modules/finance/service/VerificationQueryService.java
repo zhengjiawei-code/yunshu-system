@@ -11,6 +11,7 @@ import com.yunshu.modules.finance.vo.VerificationRowVO;
 import com.yunshu.modules.finance.vo.VerificationTabVO;
 import com.yunshu.modules.finance.vo.WaybillVerifyInfoVO;
 import com.yunshu.modules.finance.vo.WaybillVerifyRowVO;
+import com.yunshu.modules.operation.constant.WaybillEnums;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -420,8 +421,16 @@ public class VerificationQueryService {
         vo.setVerifyStatus(status == null
                 ? verifyStatus(vo.getRawAmount(), decimal(row.get("verified_raw")), decimal(row.get("pending_raw")))
                 : status);
-        vo.setSelectable(remaining.signum() > 0 && vo.getRawAmount().signum() > 0);
+        vo.setSelectable(remaining.signum() > 0 && vo.getRawAmount().signum() > 0
+                && !isVoided(tab, vo.getStatusCode()));
         return vo;
+    }
+
+    /** 作废单据不可核销：运单 900=已作废；车次/子车次状态字典当前无作废码 */
+    private boolean isVoided(VerifyTab tab, Integer statusCode) {
+        return "waybill".equals(tab.getEntity())
+                && statusCode != null
+                && statusCode == WaybillEnums.Status.VOIDED.getCode();
     }
 
     private int verifyStatus(BigDecimal rawAmount, BigDecimal rawVerified, BigDecimal rawPending) {
