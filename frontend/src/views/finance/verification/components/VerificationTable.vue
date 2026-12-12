@@ -140,7 +140,7 @@ import {
   downloadCsv,
   type VerifyTabDef
 } from '@/utils/financeDict'
-import { formatMoney } from '@/utils/operationDict'
+import { WAYBILL_STATUS_OPTIONS, formatMoney } from '@/utils/operationDict'
 import { useUserStore } from '@/stores/user'
 
 defineOptions({ name: 'VerificationTable' })
@@ -374,12 +374,8 @@ function statusOptions(): ColumnOption[] {
       value: [10, 20, 30, 40][index]
     }))
   }
-  return ['待揽收', '已揽收', '已拆单', '已装车', '运输中', '已到达', '部分到达', '已签收', '异常', '已作废'].map(
-    (label, index) => ({
-      label,
-      value: [10, 20, 25, 30, 40, 50, 55, 60, 70, 90][index]
-    })
-  )
+  // 运单状态统一取自运单模块字典；作废单已从列表排除，筛选项同步剔除，避免出现永远为空的选项
+  return WAYBILL_STATUS_OPTIONS.filter((item) => item.value !== 900)
 }
 
 const {
