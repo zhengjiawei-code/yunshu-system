@@ -899,8 +899,25 @@ defineExpose({
   background-color: var(--el-color-primary-light-9) !important;
 }
 
-/* 全局规范：SmartTable 操作列统一左对齐，按钮间距固定 8px */
-:deep(.smart-op-col-header .cell),
+/* 表头列名统一规范（全项目一份）：居中、不换行。
+   页面自带 #header 插槽时列名写作 .col-head__label，没有插槽时是 .cell 里的纯文本，
+   两条规则都落在 SmartTable，页面不再各自声明对齐方式。
+   列宽仍由 width / minWidth / maxWidth / columnFlex 决定，居中只改文本对齐不改盒模型。 */
+:deep(th.el-table__cell > .cell) {
+  text-align: center;
+}
+
+:deep(th.el-table__cell .col-head__label) {
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* 全局规范：SmartTable 操作列行内按钮左对齐，按钮间距固定 8px；列名随统一规则居中 */
+:deep(.smart-op-col-header .cell) {
+  justify-content: center;
+  text-align: center;
+}
+
 :deep(.smart-op-col .cell) {
   display: flex;
   align-items: center;

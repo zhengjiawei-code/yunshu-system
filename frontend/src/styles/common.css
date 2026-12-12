@@ -749,8 +749,10 @@ a:hover {
   left: 1px;
 }
 
-/* 可排序列：右侧预留箭头宽度（箭头 12px + 拖拽热区 8px），列名与筛选控件都不会被箭头压住 */
+/* 可排序列：右侧预留箭头宽度（箭头 12px + 拖拽热区 8px），列名与筛选控件都不会被箭头压住；
+   左侧留同样宽度，列名才能真正居中，不被右侧箭头挤偏 */
 .el-table th.el-table__cell.is-sortable > .cell {
+  padding-left: 20px;
   padding-right: 20px;
 }
 
@@ -897,7 +899,9 @@ a:hover {
   right: 6px;
 }
 
+/* 可排序列的列名左右留白对称（右侧让出箭头位，左侧对齐补同宽），保证列名居中 */
 .el-table th.el-table__cell.is-sortable .col-head__label {
+  padding-left: 18px;
   padding-right: 18px;
 }
 

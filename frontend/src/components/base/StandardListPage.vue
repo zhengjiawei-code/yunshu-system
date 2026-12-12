@@ -121,7 +121,9 @@
           :persist-key="persistKey"
           :column-order="columnOrder"
           :column-hidden="hiddenKeys"
+          :column-sortable="sortableMap"
           :empty-text="emptyText"
+          @sort-change="$emit('sort-change', $event)"
           @selection-change="$emit('selection-change', $event)"
         >
           <el-table-column
@@ -143,14 +145,10 @@
             :width="def.width"
             :min-width="def.width ? undefined : def.minWidth || 120"
             :align="def.align || 'left'"
-            :sortable="false"
           >
             <template #header>
               <div class="col-head">
-                <div class="col-head__title" @click.stop="toggleSort(def)">
-                  <span class="col-head__label">{{ def.label }}</span>
-                  <i v-if="def.sortable !== false" class="col-head__sort">{{ sortIcon(def) }}</i>
-                </div>
+                <span class="col-head__label">{{ def.label }}</span>
                 <div v-if="hasFilter(def)" class="col-head__filter" @click.stop>
                   <column-filter
                     v-model="filters[def.key]"
@@ -208,7 +206,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, watch } from 'vue'
 import { Download, InfoFilled, Refresh } from '@element-plus/icons-vue'
 import SmartTable from '@/components/base/SmartTable.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
@@ -351,32 +349,14 @@ const columnOrder = computed(() => displayColumns.value.map(propOf))
 const hiddenKeys = computed(() =>
   props.states.filter((state) => !state.visible).map((state) => state.key)
 )
-
-const sortProp = ref('')
-const sortOrder = ref<'asc' | 'desc'>('asc')
-
-function sortIcon(def: ColumnDef) {
-  if (sortProp.value !== propOf(def)) return '↕'
-  return sortOrder.value === 'asc' ? '↑' : '↓'
-}
-
-function toggleSort(def: ColumnDef) {
-  if (def.sortable === false) return
-  const prop = propOf(def)
-  if (sortProp.value !== prop) {
-    sortProp.value = prop
-    sortOrder.value = 'asc'
-  } else if (sortOrder.value === 'asc') {
-    sortOrder.value = 'desc'
-  } else {
-    sortProp.value = ''
-    sortOrder.value = 'asc'
-  }
-  emit('sort-change', {
-    prop: sortProp.value || null,
-    order: sortProp.value ? (sortOrder.value === 'asc' ? 'ascending' : 'descending') : null
+/** 每列是否可排序：交给 SmartTable 统一挂载原生排序（图标、点击、激活态全站一致） */
+const sortableMap = computed(() => {
+  const map: Record<string, boolean> = {}
+  displayColumns.value.forEach((def) => {
+    map[propOf(def)] = def.sortable !== false
   })
-}
+  return map
+})
 
 const tabGroups = computed(() => {
   const groups: Array<{ label: string; items: ListTab[] }> = []
@@ -661,32 +641,7 @@ onBeforeUnmount(() => {
   row-gap: 8px;
 }
 
-.standard-list :deep(.col-head) {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  min-width: 0;
-}
-
-.standard-list :deep(.col-head__title) {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.standard-list :deep(.col-head__label) {
-  white-space: nowrap;
-}
-
-.standard-list :deep(.col-head__sort) {
-  color: var(--color-text-placeholder);
-  font-size: 10px;
-  font-style: normal;
-}
-
+/* 表头结构（.col-head / .col-head__label 列名居中与不换行）由 SmartTable 统一提供，页面不再各写一套 */
 .standard-list :deep(.col-head__filter) {
   display: flex;
   align-items: center;
