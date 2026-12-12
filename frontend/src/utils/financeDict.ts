@@ -1,5 +1,7 @@
 /** 财务管理字典：核销 Tab、账单/状态文案（仅展示名，枚举值与后端一致） */
 
+import { WAYBILL_STATUS_OPTIONS } from './operationDict'
+
 export interface FeeColumnDef {
   code: string
   name: string
@@ -104,11 +106,6 @@ export const OPLOG_ACTION_TEXT: Record<number, string> = {
   1: '发起', 2: '审核通过', 3: '驳回', 4: '取消审核', 5: '结算', 6: '取消结算', 7: '撤销'
 }
 
-const WAYBILL_STATUS_TEXT: Record<number, string> = {
-  10: '待揽收', 20: '已揽收', 25: '已拆单', 30: '已装车', 40: '运输中',
-  50: '已到达', 55: '部分到达', 60: '已签收', 70: '异常', 90: '已作废'
-}
-
 const TRIP_STATUS_TEXT: Record<number, string> = {
   10: '车次计划', 20: '装车配载', 30: '车辆在途', 40: '车辆部分到站', 50: '车辆到站', 60: '完成卸车', 90: '已关闭'
 }
@@ -119,7 +116,8 @@ export function docStatusText(entity: string, code?: number | null): string {
   if (code === undefined || code === null) return '—'
   if (entity === 'trip') return TRIP_STATUS_TEXT[code] || String(code)
   if (entity === 'dest') return DEST_STATUS_TEXT[code] || String(code)
-  return WAYBILL_STATUS_TEXT[code] || String(code)
+  // 运单状态统一取自运单模块全量字典（10–130 与 900），此处不再维护重复副本
+  return WAYBILL_STATUS_OPTIONS.find((item) => item.value === code)?.label || String(code)
 }
 
 export function optionsOf(map: Record<number, string>) {

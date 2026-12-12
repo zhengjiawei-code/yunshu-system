@@ -5,6 +5,9 @@
     <!-- ==================== 运单级 Tab ==================== -->
 
     <sql id="wbSourceFilters">
+        <!-- 作废运单不进入核销列表：金额仍保留在运单上供业务查询，但不可核销。
+             列表取页、统计汇总、可核行数都经过本片段，口径在此统一；selectable 的 900 判定仅作兜底。 -->
+        AND w.status &lt;&gt; 900
         <if test="q.sourceNo != null">
             AND LOWER(w.waybill_no) LIKE CONCAT('%', #{q.sourceNo}, '%')
         </if>
