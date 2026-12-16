@@ -718,17 +718,16 @@ function onOpen() {
 
 .info-item .k {
   flex: none;
-  width: 72px;
+  width: 84px;
   color: var(--color-text-secondary);
   white-space: nowrap;
 }
 
 .info-item .v {
   min-width: 0;
-  overflow: hidden;
   color: var(--color-text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.5;
+  word-break: break-word;
 }
 
 .info-item .v.money {
@@ -767,6 +766,7 @@ function onOpen() {
 .plain-table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
   font-size: var(--font-size-extra-small);
 }
 
@@ -782,13 +782,12 @@ function onOpen() {
 }
 
 .plain-table td {
-  height: 40px;
-  padding: 0 12px;
+  min-height: 40px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--color-border-lighter);
   color: var(--color-text-regular);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.5;
+  word-break: break-word;
 }
 
 .plain-table tbody tr:last-child td {

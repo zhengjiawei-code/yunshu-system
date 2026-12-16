@@ -51,6 +51,7 @@ public class ColumnConfigServiceImpl implements ColumnConfigService {
             "finance:pay-channel",
             "finance:bill:audit",
             "finance:bill:settle",
+            "finance:trade:list",
             "finance:verification:ALL",
             "finance:verification:PREPAID",
             "finance:verification:COLLECT",

@@ -26,7 +26,11 @@
           :states="states"
           :loading="columnLoading"
           :saving="columnSaving"
+          :auto-hidden-keys="responsiveHiddenKeys"
+          :forced-visible-keys="forcedVisibleKeys"
           @update:states="onStatesUpdate"
+          @force-visible="onForceColumnVisible"
+          @unforce-visible="onUnforceColumnVisible"
           @save="handleColumnSave"
           @reset="handleColumnReset"
         />
@@ -61,14 +65,17 @@
         :column-order="columnOrder"
         :column-hidden="hiddenKeys"
         :column-sortable="sortableMap"
+        :column-responsive="responsiveColumns"
+        :column-force-visible="forcedVisibleKeys"
         :column-flex="flexColumns"
         :column-max-width="maxWidthColumns"
         class="trade-table"
         empty-text="暂无交易流水"
+        @responsive-hidden-change="onResponsiveHiddenChange"
         @sort-change="handleSortChange"
         @row-click="onRowClick"
       >
-        <el-table-column type="index" label="序号" width="60" align="center" fixed="left" :index="indexMethod" />
+        <el-table-column type="index" label="序号" width="44" align="center" fixed="left" :index="indexMethod" />
         <el-table-column
           v-for="def in visibleColumns"
           :key="def.key"
@@ -105,7 +112,7 @@
             >
               {{ row.tradeNo }}
             </button>
-            <span v-else-if="def.key === 'tradeTime'">{{ formatDateTime(row.tradeTime) }}</span>
+            <span v-else-if="def.key === 'tradeTime'" class="time-text">{{ formatDateTime(row.tradeTime) }}</span>
             <span v-else-if="def.key === 'tradeType'" :class="['status-badge', row.tradeType === 1 ? 'is-success' : 'is-danger']">
               {{ TRADE_TYPE_TEXT[row.tradeType] || '—' }}
             </span>
@@ -133,7 +140,7 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="80" fixed="right">
+        <el-table-column label="操作" width="92" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click.stop="emit('detail', row.id)">详情</el-button>
           </template>
@@ -195,53 +202,126 @@ const schema = reactive<ColumnDef[]>(buildSchema())
 
 function buildSchema(): ColumnDef[] {
   return [
-    { key: 'tradeNo', label: '交易流水号', minWidth: 200, flex: 1, filterType: 'text' },
-    { key: 'tradeTime', label: '交易时间', width: 170, filterType: 'daterange' },
-    { key: 'tradeType', label: '收支类型', width: 96, filterType: 'select', filterOptions: optionsOf(TRADE_TYPE_TEXT) },
-    { key: 'tradeMode', label: '交易模式', width: 96, filterType: 'select', filterOptions: optionsOf(TRADE_MODE_TEXT) },
-    { key: 'amount', label: '交易金额', width: 140, filterType: 'numberrange', numberMin: -999999999, align: 'right' },
-    { key: 'feeName', label: '费用名称', width: 140, filterType: 'text' },
-    { key: 'sourceNo', label: '交易单号', minWidth: 180, flex: 1, filterType: 'text' },
-    { key: 'settleNo', label: '结算编号', width: 180, filterType: 'text' },
-    { key: 'billType', label: '交易类型', width: 120, filterType: 'select', filterOptions: optionsOf(BILL_TYPE_TEXT) },
-    { key: 'channelScene', label: '交易渠道', width: 120, filterType: 'select', filterOptions: optionsOf(CHANNEL_SCENE_TEXT) },
-    { key: 'payChannelName', label: '收支方式', width: 150, filterType: 'text' },
-    { key: 'counterpartyName', label: '往来单位', minWidth: 160, flex: 1, filterType: 'text' },
+    { key: 'tradeNo', label: '交易流水号', width: 182, filterType: 'text', priority: 100 },
+    { key: 'tradeTime', label: '交易时间', width: 188, filterType: 'daterange', priority: 95 },
+    {
+      key: 'tradeType',
+      label: '收支类型',
+      width: 106,
+      filterType: 'select',
+      filterOptions: optionsOf(TRADE_TYPE_TEXT),
+      priority: 55,
+      hideBelow: 1700
+    },
+    {
+      key: 'tradeMode',
+      label: '交易模式',
+      width: 106,
+      filterType: 'select',
+      filterOptions: optionsOf(TRADE_MODE_TEXT),
+      priority: 55,
+      hideBelow: 1700
+    },
+    { key: 'amount', label: '交易金额', width: 110, filterType: 'numberrange', numberMin: -999999999, align: 'right', priority: 95 },
+    { key: 'feeName', label: '费用名称', minWidth: 120, flex: 1, filterType: 'text', priority: 92 },
+    { key: 'sourceNo', label: '交易单号', width: 156, filterType: 'text', priority: 95 },
+    { key: 'settleNo', label: '结算编号', width: 152, filterType: 'text', priority: 90, hideBelow: 1360 },
+    {
+      key: 'billType',
+      label: '交易类型',
+      width: 130,
+      filterType: 'select',
+      filterOptions: optionsOf(BILL_TYPE_TEXT),
+      priority: 30,
+      hideBelow: 2150
+    },
+    {
+      key: 'channelScene',
+      label: '交易渠道',
+      width: 116,
+      filterType: 'select',
+      filterOptions: optionsOf(CHANNEL_SCENE_TEXT),
+      priority: 30,
+      hideBelow: 2150
+    },
+    {
+      key: 'payChannelName',
+      label: '收支方式',
+      width: 130,
+      filterType: 'text',
+      priority: 30,
+      hideBelow: 2150
+    },
+    {
+      key: 'counterpartyName',
+      label: '往来单位',
+      width: 120,
+      filterType: 'text',
+      priority: 50,
+      hideBelow: 1850
+    },
     {
       key: 'tradeStatus',
       label: '交易状态',
-      width: 104,
+      width: 120,
       filterType: 'select',
-      filterOptions: optionsOf(TRADE_STATUS_TEXT)
+      filterOptions: optionsOf(TRADE_STATUS_TEXT),
+      priority: 90
     },
     {
       key: 'businessType',
       label: '业务类型',
-      width: 110,
+      width: 100,
       filterType: 'select',
       filterOptions: optionsOf(BUSINESS_TEXT),
-      defaultHidden: true
+      defaultHidden: true,
+      priority: 20,
+      hideBelow: 1600
     },
-    { key: 'bizDeptId', label: '归属机构', width: 130, filterType: 'text', defaultHidden: true },
-    { key: 'accountingDate', label: '记账日期', width: 120, filterType: 'daterange', defaultHidden: true },
+    {
+      key: 'bizDeptId',
+      label: '归属机构',
+      minWidth: 120,
+      maxWidth: 160,
+      flex: 0.8,
+      filterType: 'text',
+      defaultHidden: true,
+      priority: 20,
+      hideBelow: 1600
+    },
+    { key: 'accountingDate', label: '记账日期', width: 110, filterType: 'daterange', defaultHidden: true, priority: 20, hideBelow: 1600 },
     {
       key: 'balanceAfter',
       label: '交易后余额',
-      width: 140,
+      width: 126,
       filterType: 'numberrange',
       numberMin: -999999999,
       align: 'right',
-      defaultHidden: true
+      defaultHidden: true,
+      priority: 20,
+      hideBelow: 1600
     },
-    { key: 'thirdTradeNo', label: '三方交易编号', width: 190, filterType: 'text', defaultHidden: true },
+    {
+      key: 'thirdTradeNo',
+      label: '三方交易编号',
+      minWidth: 150,
+      maxWidth: 200,
+      flex: 1,
+      filterType: 'text',
+      defaultHidden: true,
+      priority: 20,
+      hideBelow: 1600
+    },
     {
       key: 'remark',
       label: '摘要',
-      minWidth: 220,
-      flex: 2,
+      minWidth: 200,
       maxWidth: 320,
+      flex: 2,
       filterType: 'text',
-      defaultHidden: true
+      defaultHidden: true,
+      priority: 10,
+      hideBelow: 1600
     }
   ]
 }
@@ -267,6 +347,11 @@ const flexColumns = Object.fromEntries(
 const maxWidthColumns = Object.fromEntries(
   schema.filter((item) => item.maxWidth).map((item) => [item.key, item.maxWidth as number])
 )
+const responsiveColumns = Object.fromEntries(
+  schema.map((item) => [item.key, { priority: item.priority, hideBelow: item.hideBelow }])
+)
+const responsiveHiddenKeys = ref<string[]>([])
+const forcedVisibleKeys = ref<string[]>([])
 
 function initFilters() {
   schema.forEach((item) => {
@@ -436,13 +521,13 @@ function resetFilters() {
 }
 
 function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
-  return columns.map((column, index) => {
-    if (index === 0) return `合计（共 ${total.value} 条）`
+  return columns.map((column) => {
+    if (column.label === '交易流水号') return `合计 · 共 ${total.value} 条`
     if (column.label === '交易金额') {
       const value = summary.value.netAmount
       return value === undefined ? '—' : signedMoney(value)
     }
-    return '—'
+    return ''
   })
 }
 
@@ -469,12 +554,27 @@ function onStatesUpdate(next: ColumnItemState[]) {
   states.value = next
 }
 
+function onResponsiveHiddenChange(keys: string[]) {
+  responsiveHiddenKeys.value = keys
+}
+
+function onForceColumnVisible(key: string) {
+  if (!forcedVisibleKeys.value.includes(key)) {
+    forcedVisibleKeys.value = [...forcedVisibleKeys.value, key]
+  }
+}
+
+function onUnforceColumnVisible(key: string) {
+  forcedVisibleKeys.value = forcedVisibleKeys.value.filter((item) => item !== key)
+}
+
 async function handleColumnSave() {
   await saveColumnConfig()
 }
 
 async function handleColumnReset() {
   await resetColumnConfig()
+  forcedVisibleKeys.value = []
   tableRef.value?.resetColumnWidths()
   page.value = 1
   loadPage()
@@ -538,6 +638,15 @@ defineExpose({ loadPage })
   height: 100%;
 }
 
+.trade-table :deep(.el-table) {
+  font-size: 13px;
+}
+
+.time-text {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .col-head {
   display: flex;
   align-items: center;
@@ -556,6 +665,7 @@ defineExpose({ loadPage })
   border: 0;
   background: transparent;
   font: inherit;
+  font-size: 12px;
   font-weight: 600;
   color: var(--color-primary);
   text-align: left;
@@ -569,6 +679,7 @@ defineExpose({ loadPage })
 
 .mono {
   font-family: var(--font-family-number);
+  font-size: 12px;
 }
 
 .money {
