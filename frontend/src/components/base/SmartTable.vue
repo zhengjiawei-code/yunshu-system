@@ -28,7 +28,7 @@ import {
   type VNode
 } from 'vue'
 import { ElMessage } from 'element-plus'
-import { calcAutoColWidth, DEFAULT_MAX_COL_WIDTH } from '@/utils/colWidth'
+import { calcAutoColWidth, measureTextWidth, DEFAULT_MAX_COL_WIDTH } from '@/utils/colWidth'
 
 /**
  * 表格基座（yunshu 标准列表配置）
@@ -170,6 +170,15 @@ const props = withDefaults(
     columnFlex?: Record<string, number>
     /** 弹性列最大宽度：键为列 key；不填则使用 autoWidthMax */
     columnMaxWidth?: Record<string, number>
+    /**
+     * 全局铺满策略（默认关闭，待逐页验收后统一开启）：
+     * 1) 每列基础宽度 = max(内容实测宽, 表头宽, 列 minWidth) + 内边距 + 复制按钮预留；
+     * 2) 基础宽度合计 < 容器宽时，非固定列按基础宽等比放大，正好铺满；
+     * 3) 基础宽度合计 > 容器宽时保持基础宽，出现横向滚动，不压缩、不截断。
+     * 固定列（序号/勾选/操作等 fixed 列）不参与放大；用户拖拽过的列视为固定。
+     * 与 maxWidth 冲突时以铺满为优先（仅作为“不撑爆”的历史配置保留，不再限制铺满）。
+     */
+    fillWidth?: boolean
   }>(),
   {
     autoWidth: true,
@@ -182,7 +191,8 @@ const props = withDefaults(
     columnResponsive: () => ({}),
     columnForceVisible: () => [],
     columnFlex: () => ({}),
-    columnMaxWidth: () => ({})
+    columnMaxWidth: () => ({}),
+    fillWidth: true
   }
 )
 
@@ -400,7 +410,8 @@ const passAttrs = computed(() => {
 
 /** 列声明原值：首次测量时记录，用户拖拽下限以此为参考 */
 const decl = new Map<string, { width?: number | string; minWidth?: number | string }>()
-/** 用户手动调整过的列宽 */
+/** 各列实测需求宽缓存（只增不减，规避重排抖动）；按表格实例隔离 */
+const fillNeedCache = new Map<string, number>()/** 用户手动调整过的列宽 */
 const userWidths = ref<Record<string, number>>(loadWidths())
 let frame = 0
 let applying = false
@@ -556,6 +567,262 @@ function tableContentWidth(): number {
   return wrap?.clientWidth || root.clientWidth || 0
 }
 
+/* -------------------------- 全局铺满列宽（默认策略） -------------------------- */
+
+/** 单元格左右内边距 + 复制按钮占位合计（td 16 + .cell 34） */
+const FILL_CELL_PAD = 50
+/** 表头排序/筛选箭头与安全余量 */
+const FILL_HEADER_EXTRA = 24
+/** 测量安全余量，规避亚像素取整与徽标外边距导致的省略号 */
+const FILL_SAFETY = 12
+/** 徽标/标签/状态列额外安全量 */
+const FILL_BADGE_EXTRA = 8
+/** 单次测量最多读取的行数，避免大数据量下反复抖动 */
+const FILL_MEASURE_ROWS = 80
+/** 列宽硬下限 */
+const FILL_MIN_WIDTH = 80
+
+function fillHeaderCell(index: number): HTMLElement | null {
+  const root = tableRef.value?.$el as HTMLElement | undefined
+  if (!root) return null
+  return root.querySelectorAll<HTMLElement>('.el-table__header-wrapper thead th')[index] || null
+}
+
+function fillBodyRows(): HTMLElement[] {
+  const root = tableRef.value?.$el as HTMLElement | undefined
+  if (!root) return []
+  return Array.from(root.querySelectorAll<HTMLElement>('.el-table__body-wrapper tbody tr')).slice(0, FILL_MEASURE_ROWS)
+}
+
+/** 表头需求宽：列名按真实字体测量 + 内边距 + 筛选/排序箭头 */
+function fillHeaderNeed(col: any, index: number, th = fillHeaderCell(index)): number {
+  if (!th) return 0
+  const labelEl = th.querySelector<HTMLElement>('.col-head__label') || th.querySelector<HTMLElement>('.cell')
+  const label = col?.label || labelEl?.textContent || ''
+  let textWidth = 0
+  if (labelEl) {
+    const cs = getComputedStyle(labelEl)
+    const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+    textWidth = measureTextWidth(label, font)
+  } else {
+    textWidth = measureTextWidth(label, '12px sans-serif')
+  }
+  const hasControl = !!th.querySelector('.caret-wrapper') || !!th.querySelector('.column-filter')
+  return Math.ceil(textWidth + FILL_CELL_PAD + (hasControl ? FILL_HEADER_EXTRA : FILL_SAFETY))
+}
+
+/** 内容需求宽：当前页最长内容（文本用 Range，徽标/按钮按子元素右边界量，均取真实字体） */
+function fillBodyNaturalWidths(rows: HTMLElement[], count: number): { widths: number[]; badge: boolean[] } {
+  const widths = new Array(count).fill(0)
+  const badge = new Array(count).fill(false)
+  if (!rows.length) return { widths, badge }
+  rows.forEach((tr) => {
+    Array.from(tr.children).forEach((td, index) => {
+      if (index >= count) return
+      const cell = td.querySelector<HTMLElement>('.cell')
+      if (!cell) return
+      if (cell.querySelector('.status-badge, .el-tag, [class*="badge"], [class*="tag"]')) badge[index] = true
+      const range = document.createRange()
+      range.selectNodeContents(cell)
+      let width = range.getBoundingClientRect().width
+      // 已被裁剪的单元格以 scrollWidth 兜底，保证按钮/徽标等复杂内容不被漏量
+      if (cell.scrollWidth > cell.clientWidth + 1) {
+        width = Math.max(width, cell.scrollWidth - 34)
+      }
+      const cs = getComputedStyle(cell)
+      const contentLeft = cell.getBoundingClientRect().left + (parseFloat(cs.paddingLeft) || 0)
+      cell.querySelectorAll<HTMLElement>(':scope > *').forEach((child) => {
+        const rect = child.getBoundingClientRect()
+        if (rect.width > 0) width = Math.max(width, rect.right - contentLeft)
+      })
+      if (width > 0) widths[index] = Math.max(widths[index], Math.ceil(width))
+    })
+  })
+  return { widths, badge }
+}
+
+/** 数据已到但行未渲染时的延迟重试，避免按空表头宽度计算 */
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+let retryCount = 0
+
+function scheduleRetry() {
+  if (retryTimer || retryCount >= 10) return
+  retryCount += 1
+  retryTimer = setTimeout(() => {
+    retryTimer = null
+    schedule()
+  }, 80)
+}
+
+/**
+ * 铺满列宽（全局默认）：
+ * - 固定列（勾选/序号/展开/带 fixed 的列/用户拖拽过/显式排除）不参与放大，保持声明宽度；
+ * - 其余列按 max(内容, 表头, minWidth) 求基础宽；
+ * - 合计小于容器 -> 等比放大到精确铺满（忽略 maxWidth，避免右侧留白）；
+ * - 合计大于容器 -> 保持基础宽并横向滚动，不压缩。
+ */
+function applyFillWidths(cols: any[]) {
+  const containerWidth = tableContentWidth()
+  if (!containerWidth) return
+  const exclude = new Set(props.autoWidthExclude)
+  type Item = { col: any; key: string; fixed: boolean; need: number; width: number; min: number }
+  const items: Item[] = []
+  let fixedTotal = 0
+  const rows = fillBodyRows()
+  const dataLen = Array.isArray(attrs.data) ? (attrs.data as unknown[]).length : 0
+  // 数据已下发但行还没渲染：推迟一帧再量，避免按空表头宽度算错
+  if (dataLen > 0 && rows.length < dataLen) {
+    scheduleRetry()
+    return
+  }
+  // 无行且没有“暂无数据”空态，说明仍在渲染/刷新，等稳定后再量
+  const rootEl = tableRef.value?.$el as HTMLElement | undefined
+  if (!rows.length && !rootEl?.querySelector('.el-table__empty-block')) {
+    scheduleRetry()
+    return
+  }
+  retryCount = 0
+  const headerCells = Array.from(
+    (tableRef.value?.$el as HTMLElement | undefined)?.querySelectorAll<HTMLElement>(
+      '.el-table__header-wrapper thead th'
+    ) || []
+  )
+  const bodyMeasure = fillBodyNaturalWidths(rows, cols.length)
+  const bodyWidths = bodyMeasure.widths
+  // 行已渲染但内容量不到（加载遮罩/重绘中）：同样重试，避免用表头宽当内容宽
+  if (rows.length > 0 && bodyWidths.every((width) => width === 0)) {
+    scheduleRetry()
+    return
+  }
+
+  let domIndex = 0
+  cols.forEach((col) => {
+    if (!col || col.isHidden) return
+    // DOM 里只渲染可见列，索引必须按可见列顺延，否则需求会错配到别的列
+    const index = domIndex
+    domIndex += 1
+    const key = columnKey(col)
+    if (!decl.has(key)) {
+      decl.set(key, { width: col.width, minWidth: col.minWidth })
+    }
+    const origin = decl.get(key)!
+    const declared = Number(col.width ?? origin.width)
+    const declaredWidth = Number.isFinite(declared) && declared > 0 ? declared : 0
+
+    // 勾选/序号/展开列是结构性列，保持声明宽度
+    if (col.type === 'selection' || col.type === 'expand' || col.type === 'index') {
+      const width = userWidths.value[key] ?? (declaredWidth || FILL_MIN_WIDTH)
+      fixedTotal += width
+      items.push({ col, key, fixed: true, need: width, width, min: width })
+      return
+    }
+
+    const declaredMin = Math.max(FILL_MIN_WIDTH, Number(origin.minWidth) || 0)
+    const userWidth = userWidths.value[key]
+    const badgeExtra = bodyMeasure.badge[index] ? FILL_BADGE_EXTRA : 0
+    const measured = Math.max(
+      declaredMin,
+      fillHeaderNeed(col, index, headerCells[index]),
+      Math.ceil((bodyWidths[index] || 0) + FILL_CELL_PAD + FILL_SAFETY + badgeExtra)
+    )
+    // 只增不减，避免“裁剪测量→放宽→不再裁剪→又缩回”的来回抖动
+    const need = Math.max(measured, fillNeedCache.get(key) || 0)
+    fillNeedCache.set(key, need)
+
+    // 固定列只固定位置：宽度同样按 max(内容, 列名) 计算，但不参与放大分配
+    const isFixed = !!col.fixed || !col.property || userWidth != null || exclude.has(key)
+
+    if (isFixed) {
+      const width = userWidth ?? need
+      fixedTotal += width
+      items.push({ col, key, fixed: true, need, width, min: width })
+      return
+    }
+
+    items.push({ col, key, fixed: false, need, width: need, min: declaredMin })
+  })
+
+  const fluid = items.filter((item) => !item.fixed)
+  if (!fluid.length) return
+
+  const naturalTotal = fluid.reduce((sum, item) => sum + item.need, 0)
+  const available = Math.max(containerWidth - fixedTotal, 0)
+  // 仅在基础宽小于容器时放大；超宽保持原宽交给横向滚动
+  const scale = available > naturalTotal && naturalTotal > 0 ? available / naturalTotal : 1
+
+  let allocated = 0
+  fluid.forEach((item) => {
+    item.width = Math.max(item.min, Math.floor(item.need * scale))
+    allocated += item.width
+  })
+
+  // 放大后的取整余数按列回填，保证列合计精确等于容器宽度
+  let diff = scale > 1 ? Math.round(available) - allocated : 0
+  let cursor = fluid.length - 1
+  while (diff !== 0 && fluid.length) {
+    const item = fluid[cursor]
+    if (diff > 0) {
+      item.width += 1
+      diff -= 1
+    } else if (item.width > item.min) {
+      item.width -= 1
+      diff += 1
+    }
+    cursor = (cursor - 1 + fluid.length) % fluid.length
+  }
+
+  applying = true
+  let changed = false
+  try {
+    fluid.forEach((item) => {
+      if (item.col.width !== item.width) {
+        item.col.width = item.width
+        changed = true
+      }
+      if (item.col.minWidth !== undefined) {
+        item.col.minWidth = undefined
+        changed = true
+      }
+    })
+  } finally {
+    applying = false
+  }
+  if (changed) {
+    tableRef.value?.doLayout?.()
+    // 兜底：对仍被裁剪的可见列按实际溢出量补宽（固定列/复杂插槽列也能覆盖）
+    fixOverflowWidths()
+  }
+}
+
+/** 兜底修正：DOM 已渲染但单元格仍溢出时，按溢出像素给对应列补宽（只增不减） */
+function fixOverflowWidths() {
+  if (applying) return
+  const root = tableRef.value?.$el as HTMLElement | undefined
+  if (!root) return
+  const cols = leafColumns().filter((col: any) => col && !col.isHidden)
+  const ths = Array.from(root.querySelectorAll<HTMLElement>('.el-table__header-wrapper thead th'))
+  const rows = fillBodyRows()
+  if (!cols.length || !ths.length || !rows.length) return
+  let changed = false
+  ths.forEach((th, index) => {
+    const col = cols[index]
+    if (!col) return
+    let overflow = 0
+    rows.forEach((tr) => {
+      const cell = tr.children[index]?.querySelector<HTMLElement>('.cell')
+      if (!cell) return
+      overflow = Math.max(overflow, cell.scrollWidth - cell.clientWidth)
+    })
+    if (overflow > 0) {
+      const current = Number(col.width) || Math.round(th.getBoundingClientRect().width)
+      col.width = current + overflow + 4
+      changed = true
+    }
+  })
+  if (changed) tableRef.value?.doLayout?.()
+}
+
+
 /**
  * 自适应列宽：只按表头文本估算最小宽度，不再逐格读取单元格 DOM。
  * 数据内容超宽时由 el-table 的省略号 + tooltip 兜底。
@@ -564,6 +831,11 @@ function applyAutoWidth(_useCache = false) {
   if (!props.autoWidth || applying) return
   const cols = leafColumns()
   if (!cols.length) return
+
+  if (props.fillWidth) {
+    applyFillWidths(cols)
+    return
+  }
 
   if (Object.keys(props.columnFlex || {}).length) {
     applyFlexWidths(cols)
@@ -859,6 +1131,10 @@ onActivated(() => {
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(frame)
+  if (retryTimer) {
+    clearTimeout(retryTimer)
+    retryTimer = null
+  }
   hideCopyButton()
   observer?.disconnect()
   observer = null
@@ -871,7 +1147,11 @@ watch(
   () => attrs.data,
   () => {
     hideCopyButton()
-    nextTick(schedule)
+    retryCount = 0
+    nextTick(() => {
+      schedule()
+      scheduleRetry()
+    })
   }
 )
 
