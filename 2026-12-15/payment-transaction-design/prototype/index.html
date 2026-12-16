@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>收支交易明细 · 页面原型</title>
+<style>
+  :root{
+    --color-primary:#3f608f; --color-primary-light-1:#4d709c; --color-primary-light-5:#e8eef5;
+    --color-success:#4e7a60; --color-success-text:#3d634c; --color-success-light-5:#e9f0ec;
+    --color-warning:#b8863a; --color-warning-text:#8a6520; --color-warning-light-5:#faf3e6;
+    --color-danger:#a95454; --color-danger-text:#8f4444; --color-danger-light-5:#f8eeec;
+    --color-info:#61728b; --color-info-text:#4d5d74; --color-info-light-5:#eceff3;
+    --color-text-primary:#1e2a3a; --color-text-regular:#475467; --color-text-secondary:#667085;
+    --color-text-placeholder:#98a2b3;
+    --color-border-base:#e4e8ef; --color-border-light:#edf0f5;
+    --color-bg-page:#f4f6f9; --color-bg-card:#fff; --color-bg-subtle:#f8f9fb; --color-bg-hover:#f3f5f9;
+    --color-bg-active:#e9eff6; --color-bg-mask:rgba(16,24,40,.42);
+    --font-size-extra-small:12px; --font-size-small:13px; --font-size-base:14px;
+    --font-size-medium:16px; --font-size-large:18px; --font-size-big:24px;
+    --radius-sm:6px; --radius-md:8px; --radius-lg:12px; --radius-pill:999px;
+    --shadow-md:0 4px 16px rgba(16,24,40,.08); --shadow-lg:0 12px 40px rgba(16,24,40,.18);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--color-bg-page);color:var(--color-text-primary);
+    font-family:"PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+    font-size:var(--font-size-base);}
+  .page{padding:20px 24px 32px;max-width:1760px;margin:0 auto;}
+  .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px;}
+  .page-head h1{margin:0;font-size:var(--font-size-large);font-weight:600;letter-spacing:.2px;}
+  .page-head p{margin:6px 0 0;font-size:var(--font-size-extra-small);color:var(--color-text-secondary);}
+  .readonly-tag{font-size:var(--font-size-extra-small);color:var(--color-info-text);background:var(--color-info-light-5);
+    border:1px solid var(--color-border-light);border-radius:var(--radius-pill);padding:4px 10px;white-space:nowrap;}
+
+  .stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:14px;}
+  .stat{background:var(--color-bg-card);border:1px solid var(--color-border-light);border-radius:var(--radius-md);
+    padding:14px 16px;position:relative;overflow:hidden;}
+  .stat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--color-primary-light-1);opacity:.35;}
+  .stat .k{font-size:var(--font-size-extra-small);color:var(--color-text-secondary);}
+  .stat .v{margin-top:8px;font-size:var(--font-size-big);font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.3px;}
+  .stat.income .v{color:var(--color-success-text);}
+  .stat.expense .v{color:var(--color-danger-text);}
+  .stat.refund .v{color:var(--color-text-secondary);}
+  .stat.balance .v{color:var(--color-primary);}
+  .stat .sub{margin-top:4px;font-size:var(--font-size-extra-small);color:var(--color-text-placeholder);}
+
+  .card{background:var(--color-bg-card);border:1px solid var(--color-border-light);border-radius:var(--radius-md);}
+  .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--color-border-light);}
+  .field{display:flex;align-items:center;gap:6px;}
+  .field label{font-size:var(--font-size-extra-small);color:var(--color-text-secondary);white-space:nowrap;}
+  select,input{height:32px;padding:0 10px;border:1px solid var(--color-border-base);border-radius:var(--radius-sm);
+    background:#fff;color:var(--color-text-regular);font-size:var(--font-size-small);outline:none;min-width:110px;}
+  input{min-width:230px;}
+  select:focus,input:focus{border-color:var(--color-primary-light-1);box-shadow:0 0 0 2px var(--color-primary-light-5);}
+  .spacer{flex:1;}
+  .btn{height:32px;padding:0 14px;border-radius:var(--radius-sm);border:1px solid var(--color-border-base);
+    background:#fff;color:var(--color-text-regular);font-size:var(--font-size-small);cursor:pointer;}
+  .btn:hover{border-color:var(--color-primary-light-1);color:var(--color-primary);}
+  .btn.primary{background:var(--color-primary);border-color:var(--color-primary);color:#fff;}
+  .btn.primary:hover{background:var(--color-primary-light-1);color:#fff;}
+
+  .table-wrap{overflow:auto;max-height:520px;}
+  table{width:100%;min-width:1660px;border-collapse:separate;border-spacing:0;font-size:var(--font-size-small);}
+  thead th{position:sticky;top:0;z-index:2;background:var(--color-bg-subtle);color:var(--color-text-secondary);
+    font-weight:500;text-align:center;white-space:nowrap;padding:10px 8px;border-bottom:1px solid var(--color-border-base);}
+  thead th .fl{color:var(--color-text-placeholder);font-size:10px;margin-left:2px;}
+  tbody td{padding:11px 8px;text-align:center;white-space:nowrap;border-bottom:1px solid var(--color-border-light);
+    color:var(--color-text-regular);}
+  tbody tr:hover td{background:var(--color-bg-hover);}
+  tbody tr{cursor:pointer;}
+  tfoot td{padding:11px 8px;background:var(--color-bg-subtle);font-weight:600;text-align:center;
+    border-top:1px solid var(--color-border-base);white-space:nowrap;}
+  .col-left{text-align:left !important;padding-left:14px !important;}
+  .mono{font-variant-numeric:tabular-nums;font-family:"SF Mono",Menlo,Consolas,monospace;font-size:12px;}
+  .no{color:var(--color-primary);font-weight:600;cursor:pointer;}
+  .no:hover{text-decoration:underline;text-underline-offset:3px;}
+  .num{text-align:right !important;padding-right:14px !important;font-variant-numeric:tabular-nums;}
+  .num.pos{color:var(--color-success-text);}
+  .num.neg{color:var(--color-danger-text);}
+  .muted{color:var(--color-text-placeholder);}
+  .badge{display:inline-block;padding:1px 8px;border-radius:var(--radius-pill);font-size:var(--font-size-extra-small);line-height:20px;}
+  .badge.ok{background:var(--color-success-light-5);color:var(--color-success-text);}
+  .badge.warn{background:var(--color-warning-light-5);color:var(--color-warning-text);}
+  .badge.danger{background:var(--color-danger-light-5);color:var(--color-danger-text);}
+  .badge.info{background:var(--color-info-light-5);color:var(--color-info-text);}
+  .badge.line{background:#fff;border:1px solid var(--color-border-base);color:var(--color-text-secondary);}
+  .link{color:var(--color-primary);cursor:pointer;}
+  .link:hover{text-decoration:underline;text-underline-offset:3px;}
+
+  .pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 16px;
+    font-size:var(--font-size-extra-small);color:var(--color-text-secondary);}
+  .pager .pg{min-width:28px;height:28px;line-height:26px;text-align:center;border:1px solid var(--color-border-base);
+    border-radius:var(--radius-sm);cursor:pointer;background:#fff;}
+  .pager .pg.on{background:var(--color-primary);border-color:var(--color-primary);color:#fff;}
+
+  /* Drawer */
+  .mask{position:fixed;inset:0;background:var(--color-bg-mask);opacity:0;pointer-events:none;transition:opacity .18s;z-index:10;}
+  .mask.show{opacity:1;pointer-events:auto;}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:1120px;max-width:96vw;background:var(--color-bg-card);
+    box-shadow:var(--shadow-lg);transform:translateX(102%);transition:transform .22s ease;z-index:11;
+    display:flex;flex-direction:column;}
+  .drawer.show{transform:none;}
+  .drawer-head{padding:16px 20px;border-bottom:1px solid var(--color-border-light);display:flex;align-items:flex-start;gap:12px;}
+  .drawer-head .t{font-size:var(--font-size-medium);font-weight:600;}
+  .drawer-head .close{margin-left:auto;border:0;background:transparent;font-size:20px;color:var(--color-text-placeholder);cursor:pointer;}
+  .drawer-body{overflow:auto;padding:0 20px 24px;}
+  .sum{padding:16px;margin-top:16px;border:1px solid var(--color-border-light);border-radius:var(--radius-md);
+    background:linear-gradient(180deg,#fbfcfe,#fff);}
+  .sum .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .sum .no{font-size:var(--font-size-medium);}
+  .sum .amt{margin-top:12px;font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.4px;}
+  .sum .amt.pos{color:var(--color-success-text);} .sum .amt.neg{color:var(--color-danger-text);}
+  .sum .sub{margin-top:6px;font-size:var(--font-size-extra-small);color:var(--color-text-secondary);}
+  .tabs{display:flex;gap:24px;border-bottom:1px solid var(--color-border-light);margin:18px 0 16px;}
+  .tab{padding:10px 0;font-size:var(--font-size-small);color:var(--color-text-secondary);cursor:pointer;border-bottom:2px solid transparent;}
+  .tab.on{color:var(--color-primary);border-bottom-color:var(--color-primary);font-weight:600;}
+  .pane{display:none;} .pane.on{display:block;}
+  .section{margin-bottom:18px;}
+  .section h4{margin:0 0 10px;font-size:var(--font-size-small);color:var(--color-text-primary);font-weight:600;
+    display:flex;align-items:center;gap:8px;}
+  .section h4::before{content:"";width:3px;height:12px;background:var(--color-primary-light-1);border-radius:2px;}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--color-border-light);
+    border:1px solid var(--color-border-light);border-radius:var(--radius-sm);overflow:hidden;}
+  .cell{background:#fff;padding:12px 14px;}
+  .cell .k{font-size:var(--font-size-extra-small);color:var(--color-text-secondary);}
+  .cell .v{margin-top:6px;font-size:var(--font-size-small);color:var(--color-text-primary);word-break:break-all;}
+  .cell .v.money{font-variant-numeric:tabular-nums;}
+  .span2{grid-column:span 2;} .span4{grid-column:span 4;}
+  .timeline{margin:4px 0 0;padding-left:0;list-style:none;}
+  .timeline li{position:relative;padding:0 0 18px 26px;border-left:1px dashed var(--color-border-base);margin-left:7px;}
+  .timeline li:last-child{border-left-color:transparent;padding-bottom:0;}
+  .timeline li::before{content:"";position:absolute;left:-5px;top:2px;width:9px;height:9px;border-radius:50%;
+    background:var(--color-primary-light-1);box-shadow:0 0 0 3px var(--color-primary-light-5);}
+  .timeline .tl-t{font-size:var(--font-size-small);font-weight:600;}
+  .timeline .tl-d{font-size:var(--font-size-extra-small);color:var(--color-text-secondary);margin-top:4px;}
+  table.plain{width:100%;min-width:0;font-size:var(--font-size-small);}
+  table.plain th,table.plain td{text-align:left;padding:10px 12px;white-space:nowrap;}
+  table.plain th{background:var(--color-bg-subtle);color:var(--color-text-secondary);font-weight:500;}
+  table.plain td{border-bottom:1px solid var(--color-border-lighter);}
+  @media (max-width:1400px){.stats{grid-template-columns:repeat(3,1fr);} .grid{grid-template-columns:repeat(2,1fr);}}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>收支交易明细</h1>
+      <p>统计通过系统完成的收入与支出交易，一条结算明细对应一条资金流水；冲销走反向退款交易，台账只增不改。</p>
+    </div>
+    <span class="readonly-tag">只读台账 · 由账单中心结算生成</span>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">交易笔数</div><div class="v">1,286</div><div class="sub">含退款 18 笔</div></div>
+    <div class="stat income"><div class="k">收入合计</div><div class="v">862,400.00</div><div class="sub">正向发生额</div></div>
+    <div class="stat expense"><div class="k">支出合计</div><div class="v">531,200.00</div><div class="sub">含退款冲回</div></div>
+    <div class="stat"><div class="k">净流水</div><div class="v">331,200.00</div><div class="sub">收入 − 支出</div></div>
+    <div class="stat refund"><div class="k">退款合计</div><div class="v">8,000.00</div><div class="sub">交易模式 = 退款</div></div>
+    <div class="stat balance"><div class="k">当前归集账户余额</div><div class="v">1,204,860.00</div><div class="sub">实时，不随筛选变化</div></div>
+  </div>
+
+  <div class="card">
+    <div class="toolbar">
+      <div class="field"><label>交易时间</label><select><option>本月</option><option>今日</option><option>近 7 天</option><option>上月</option><option>自定义</option></select></div>
+      <div class="field"><label>收支类型</label><select><option>全部</option><option>收入</option><option>支出</option></select></div>
+      <div class="field"><label>交易模式</label><select><option>全部</option><option>正常</option><option>退款</option></select></div>
+      <div class="field"><label>交易类型</label><select><option>全部</option><option>运单收付款</option><option>车次收付款</option><option>手工单据</option><option>承运商对账</option><option>网点对账</option></select></div>
+      <div class="field"><label>交易渠道</label><select><option>全部</option><option>平台线下</option><option>平台线上</option><option>平台账户</option></select></div>
+      <div class="field"><label>交易状态</label><select><option>全部</option><option>待确认</option><option>已确认</option><option>已冲销</option></select></div>
+      <div class="field"><input placeholder="流水号 / 交易单号 / 结算编号" /></div>
+      <div class="spacer"></div>
+      <button class="btn">重置</button>
+      <button class="btn">列设置</button>
+      <button class="btn primary">导出 CSV</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:56px">序号</th>
+            <th style="width:196px" class="col-left">交易流水号 <span class="fl">⌃</span></th>
+            <th style="width:166px">交易时间 <span class="fl">⌄</span></th>
+            <th style="width:92px">收支类型 <span class="fl">⌄</span></th>
+            <th style="width:92px">交易模式 <span class="fl">⌄</span></th>
+            <th style="width:136px">交易金额 <span class="fl">⌄</span></th>
+            <th style="width:132px">费用名称 <span class="fl">⌄</span></th>
+            <th style="width:176px" class="col-left">交易单号 <span class="fl">⌄</span></th>
+            <th style="width:172px">结算编号 <span class="fl">⌄</span></th>
+            <th style="width:118px">交易类型 <span class="fl">⌄</span></th>
+            <th style="width:112px">交易渠道 <span class="fl">⌄</span></th>
+            <th style="width:142px">收支方式 <span class="fl">⌄</span></th>
+            <th style="width:150px" class="col-left">往来单位 <span class="fl">⌄</span></th>
+            <th style="width:100px">交易状态 <span class="fl">⌄</span></th>
+            <th style="width:76px">操作</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+        <tfoot>
+          <tr>
+            <td colspan="5">合计（共 1,286 条）</td>
+            <td class="num pos">+331,200.00</td>
+            <td colspan="9"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <div class="pager">
+      <span>共 1,286 条</span>
+      <select style="min-width:92px;height:28px"><option>20 条/页</option><option>50 条/页</option><option>100 条/页</option></select>
+      <span class="pg">‹</span><span class="pg on">1</span><span class="pg">2</span><span class="pg">3</span><span class="pg">…</span><span class="pg">65</span><span class="pg">›</span>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="mask" onclick="closeDrawer()"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <div>
+      <div class="t">交易详情</div>
+      <div style="margin-top:4px;font-size:12px;color:var(--color-text-secondary)">资金流水全过程、关联单据与操作留痕</div>
+    </div>
+    <button class="close" onclick="closeDrawer()">×</button>
+  </div>
+  <div class="drawer-body">
+    <div class="sum">
+      <div class="top">
+        <span class="no" id="d-no">RE20261215000126</span>
+        <span class="badge ok">收入</span>
+        <span class="badge line">正常</span>
+        <span class="badge ok">已确认</span>
+      </div>
+      <div class="amt pos" id="d-amt">+1,200.00</div>
+      <div class="sub" id="d-sub">2026-12-15 10:22:41 · 结算人 张三 · 往来单位 杭州顺达物流有限公司</div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab on" data-pane="p1">交易信息</div>
+      <div class="tab" data-pane="p2">关联业务单据</div>
+      <div class="tab" data-pane="p3">操作日志</div>
+    </div>
+
+    <div class="pane on" id="p1">
+      <div class="section">
+        <h4>流水信息</h4>
+        <div class="grid">
+          <div class="cell"><div class="k">交易流水号</div><div class="v mono">RE20261215000126</div></div>
+          <div class="cell"><div class="k">交易时间</div><div class="v mono">2026-12-15 10:22:41</div></div>
+          <div class="cell"><div class="k">业务日期</div><div class="v mono">2026-12-14</div></div>
+          <div class="cell"><div class="k">记账日期 / 期间</div><div class="v mono">2026-12-15 · 2026-12</div></div>
+          <div class="cell"><div class="k">收支类型</div><div class="v">收入</div></div>
+          <div class="cell"><div class="k">交易模式</div><div class="v">正常</div></div>
+          <div class="cell"><div class="k">交易类型</div><div class="v">运单收付款</div></div>
+          <div class="cell"><div class="k">业务类型</div><div class="v">运费</div></div>
+          <div class="cell"><div class="k">费用名称 / 编码</div><div class="v">现付运费 · INC01</div></div>
+          <div class="cell"><div class="k">交易状态</div><div class="v"><span class="badge ok">已确认</span></div></div>
+          <div class="cell"><div class="k">原交易流水号</div><div class="v muted">—</div></div>
+          <div class="cell"><div class="k">摘要</div><div class="v">—</div></div>
+        </div>
+      </div>
+      <div class="section">
+        <h4>金额与账户</h4>
+        <div class="grid">
+          <div class="cell"><div class="k">交易金额</div><div class="v money" style="color:var(--color-success-text);font-weight:600">+1,200.00</div></div>
+          <div class="cell"><div class="k">记账前余额</div><div class="v money">1,203,660.00</div></div>
+          <div class="cell"><div class="k">记账后余额</div><div class="v money">1,204,860.00</div></div>
+          <div class="cell"><div class="k">币种</div><div class="v">CNY</div></div>
+        </div>
+      </div>
+      <div class="section">
+        <h4>收付信息</h4>
+        <div class="grid">
+          <div class="cell"><div class="k">交易渠道</div><div class="v">平台线下</div></div>
+          <div class="cell"><div class="k">收支方式</div><div class="v">工商银行 6222 · 对公</div></div>
+          <div class="cell"><div class="k">三方交易编号</div><div class="v mono muted">—</div></div>
+          <div class="cell"><div class="k">三方支付时间</div><div class="v mono muted">—</div></div>
+          <div class="cell span2"><div class="k">归集账户</div><div class="v">公司归集户 · 工商银行杭州分行 · 1202 **** 8899</div></div>
+          <div class="cell"><div class="k">往来单位</div><div class="v">杭州顺达物流有限公司（客户 · 付款人）</div></div>
+          <div class="cell"><div class="k">归属机构</div><div class="v">杭州网点</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pane" id="p2">
+      <div class="section">
+        <h4>追溯链路</h4>
+        <ul class="timeline">
+          <li><div class="tl-t">来源单据 · 运单 YD202612140087</div><div class="tl-d">2026-12-14 开单 · 客户 杭州顺达物流有限公司 · 现付运费 1,200.00</div></li>
+          <li><div class="tl-t">核销账单 · SOA202612150032</div><div class="tl-d">2026-12-15 09:41 发起核销 · 已审核 · 账单金额 1,200.00</div></li>
+          <li><div class="tl-t">结算单 · RAB202612150018</div><div class="tl-d">2026-12-15 10:22 结算 · 结算人 张三 · 整单全额</div></li>
+          <li><div class="tl-t">资金流水 · RE20261215000126</div><div class="tl-d">2026-12-15 10:22 生成 · 收入 +1,200.00 · 已确认</div></li>
+        </ul>
+      </div>
+      <div class="section">
+        <h4>关联单据</h4>
+        <table class="plain">
+          <thead><tr><th>类型</th><th>单号</th><th>金额</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr><td>来源运单</td><td class="mono">YD202612140087</td><td class="mono">1,200.00</td><td>已签收</td><td><span class="link">查看运单</span></td></tr>
+            <tr><td>核销账单</td><td class="mono">SOA202612150032</td><td class="mono">1,200.00</td><td>已结算</td><td><span class="link">账单中心</span></td></tr>
+            <tr><td>结算单</td><td class="mono">RAB202612150018</td><td class="mono">1,200.00</td><td>有效</td><td><span class="link">结算记录</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="section">
+        <h4>费用行</h4>
+        <table class="plain">
+          <thead><tr><th>费用编码</th><th>费用名称</th><th>费用金额</th><th>已核金额</th><th>核销中</th><th>本次实核</th></tr></thead>
+          <tbody><tr><td class="mono">INC01</td><td>现付运费</td><td class="mono">1,200.00</td><td class="mono">0.00</td><td class="mono">0.00</td><td class="mono">1,200.00</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="pane" id="p3">
+      <div class="section">
+        <h4>操作日志</h4>
+        <table class="plain">
+          <thead><tr><th style="width:170px">时间</th><th style="width:140px">动作</th><th style="width:120px">操作人</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">2026-12-15 10:22:41</td><td>生成流水</td><td>张三</td><td>随账单 SOA202612150032 结算生成，收入 +1,200.00</td></tr>
+            <tr><td class="mono muted">—</td><td class="muted">冲销 / 退款</td><td class="muted">—</td><td class="muted">暂无；若账单取消结算，将置为已冲销并生成等额退款流水</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<script>
+  const data = [
+    {no:'RE20261215000126', time:'2026-12-15 10:22:41', type:'收入', mode:'正常', amt:'+1,200.00', fee:'现付运费', src:'YD202612140087', settle:'RAB202612150018', bill:'运单收付款', ch:'平台线下', pay:'工商银行 6222', cp:'杭州顺达物流有限公司', st:'已确认'},
+    {no:'PY20261215000118', time:'2026-12-15 10:18:02', type:'支出', mode:'正常', amt:'-320.00', fee:'现返', src:'YD202612140052', settle:'RAB202612150017', bill:'运单收付款', ch:'平台线下', pay:'现金', cp:'李师傅（司机）', st:'已确认'},
+    {no:'PY20261215000117', time:'2026-12-15 09:56:30', type:'支出', mode:'正常', amt:'-4,800.00', fee:'现付运输费', src:'CC202612140011', settle:'RAB202612150016', bill:'车次收付款', ch:'平台线下', pay:'建设银行 8890', cp:'中通供应链（承运商）', st:'已确认'},
+    {no:'RE20261215000116', time:'2026-12-15 09:44:12', type:'收入', mode:'正常', amt:'+980.00', fee:'到付运费', src:'YD202612130211', settle:'RAB202612150015', bill:'运单收付款', ch:'平台线下', pay:'支付宝', cp:'宁波恒通商贸（客户）', st:'已确认'},
+    {no:'PY20261215000115', time:'2026-12-15 09:31:08', type:'支出', mode:'退款', amt:'-200.00', fee:'现返', src:'YD202612120076', settle:'RAB202612140009', bill:'运单收付款', ch:'平台线下', pay:'现金', cp:'王师傅（司机）', st:'已确认'},
+    {no:'RE20261215000114', time:'2026-12-15 09:12:55', type:'收入', mode:'正常', amt:'+2,400.00', fee:'月结运费', src:'YD202612010033', settle:'RAB202612150014', bill:'运单收付款', ch:'平台线下', pay:'工商银行 6222', cp:'苏州佳合电子（客户）', st:'已确认'},
+    {no:'RE20261215000113', time:'2026-12-15 08:50:19', type:'收入', mode:'正常', amt:'+660.00', fee:'代收货款', src:'YD202612120145', settle:'RAB202612150013', bill:'运单收付款', ch:'平台线下', pay:'微信', cp:'嘉兴万顺五金（客户）', st:'已确认'},
+    {no:'PY20261215000112', time:'2026-12-15 08:40:00', type:'支出', mode:'正常', amt:'-1,560.00', fee:'落货费', src:'ZC202612140006', settle:'RAB202612150012', bill:'车次收付款', ch:'平台线下', pay:'其他', cp:'湖州网点', st:'已冲销'}
+  ];
+  const rows = document.getElementById('rows');
+  rows.innerHTML = data.map((r,i)=>{
+    const pos = r.amt.startsWith('+');
+    const stCls = r.st==='已确认'?'ok':(r.st==='已冲销'?'danger':'warn');
+    const modeCls = r.mode==='退款'?'line':'ok';
+    const typeCls = r.type==='收入'?'ok':'danger';
+    return `<tr data-i="${i}" onclick="openDrawer(${i})">
+      <td class="mono muted">${i+1}</td>
+      <td class="col-left"><span class="no mono">${r.no}</span></td>
+      <td class="mono">${r.time}</td>
+      <td><span class="badge ${typeCls}">${r.type}</span></td>
+      <td><span class="badge ${modeCls}">${r.mode}</span></td>
+      <td class="num ${pos?'pos':'neg'}">${r.amt}</td>
+      <td>${r.fee}</td>
+      <td class="col-left mono">${r.src}</td>
+      <td class="mono">${r.settle}</td>
+      <td>${r.bill}</td>
+      <td>${r.ch}</td>
+      <td>${r.pay}</td>
+      <td class="col-left">${r.cp}</td>
+      <td><span class="badge ${stCls}">${r.st}</span></td>
+      <td><span class="link">详情</span></td>
+    </tr>`;
+  }).join('');
+
+  document.querySelectorAll('.tab').forEach(t=>{
+    t.onclick = ()=>{
+      document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+      document.querySelectorAll('.pane').forEach(x=>x.classList.remove('on'));
+      t.classList.add('on');
+      document.getElementById(t.dataset.pane).classList.add('on');
+    };
+  });
+
+  function openDrawer(i){
+    const r = data[i];
+    document.getElementById('d-no').textContent = r.no;
+    document.getElementById('d-amt').textContent = r.amt;
+    document.getElementById('d-amt').className = 'amt ' + (r.amt.startsWith('+')?'pos':'neg');
+    document.getElementById('d-sub').textContent = `${r.time} · ${r.bill} · 往来单位 ${r.cp}`;
+    document.getElementById('mask').classList.add('show');
+    document.getElementById('drawer').classList.add('show');
+  }
+  function closeDrawer(){
+    document.getElementById('mask').classList.remove('show');
+    document.getElementById('drawer').classList.remove('show');
+  }
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeDrawer(); });
+</script>
+</body>
+</html>

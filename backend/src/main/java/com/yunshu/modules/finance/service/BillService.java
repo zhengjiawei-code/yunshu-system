@@ -48,6 +48,7 @@ public class BillService {
     private final BizVerificationOplogMapper oplogMapper;
     private final FinanceNoGenerator noGenerator;
     private final VerificationTotalsService totalsService;
+    private final FinanceTradeGenerateService tradeGenerateService;
     private final ObjectMapper objectMapper;
 
     public BillPageVO page(BillListQuery query) {
@@ -214,6 +215,10 @@ public class BillService {
                 .set(BizVerificationItem::getSettleTime, now)
                 .set(BizVerificationItem::getSettleByName, operator));
 
+        // 同事务生成资金流水：核销账单按明细逐条、对账账单整单一条净额
+        tradeGenerateService.generateForSettle(bill, settle, now, context.getUserId(), operator,
+                request == null ? null : request.getRemark());
+
         totalsService.refreshBill(id);
 
         writeLog(bill, FinanceEnums.OP_SETTLE, bill.getTotalAmount(), operator, context,
@@ -231,6 +236,11 @@ public class BillService {
         }
         LocalDateTime now = LocalDateTime.now();
         String operator = operatorName(context);
+        BizVerificationSettle activeSettle = settleMapper.selectOne(new QueryWrapper<BizVerificationSettle>()
+                .eq("bill_id", id)
+                .eq("status", 1)
+                .orderByDesc("id")
+                .last("LIMIT 1"));
         int updated = billMapper.update(null, new LambdaUpdateWrapper<BizVerificationBill>()
                 .eq(BizVerificationBill::getId, id)
                 .eq(BizVerificationBill::getSettleStatus, FinanceEnums.SETTLE_DONE)
@@ -260,6 +270,12 @@ public class BillService {
                 .eq(BizVerificationItem::getBillId, id)
                 .set(BizVerificationItem::getSettleTime, null)
                 .set(BizVerificationItem::getSettleByName, null));
+
+        // 同事务冲销：原流水置已冲销 + 生成等额反向退款流水
+        if (activeSettle != null) {
+            tradeGenerateService.reverseForCancelSettle(bill, activeSettle, now, context.getUserId(), operator,
+                    request.getReason());
+        }
 
         totalsService.refreshBill(id);
 

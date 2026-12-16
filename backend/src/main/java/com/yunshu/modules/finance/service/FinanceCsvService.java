@@ -3,8 +3,10 @@ package com.yunshu.modules.finance.service;
 import com.yunshu.modules.finance.constant.FinanceEnums;
 import com.yunshu.modules.finance.constant.FinanceEnums.VerifyTab;
 import com.yunshu.modules.finance.dto.BillListQuery;
+import com.yunshu.modules.finance.dto.FinanceTradeQuery;
 import com.yunshu.modules.finance.dto.PayChannelListQuery;
 import com.yunshu.modules.finance.dto.VerificationListQuery;
+import com.yunshu.modules.finance.entity.BizFinanceTrade;
 import com.yunshu.modules.finance.entity.BizVerificationBill;
 import com.yunshu.modules.finance.entity.SysPayChannel;
 import com.yunshu.modules.finance.vo.VerificationRowVO;
@@ -31,6 +33,7 @@ public class FinanceCsvService {
     private final VerificationQueryService verificationQueryService;
     private final BillService billService;
     private final PayChannelService payChannelService;
+    private final FinanceTradeQueryService tradeQueryService;
     private final SysDeptMapper deptMapper;
 
     public byte[] exportVerification(VerificationListQuery query) {
@@ -122,6 +125,39 @@ public class FinanceCsvService {
                     bill.getVerifyTime() == null ? "" : bill.getVerifyTime().toString().replace('T', ' '),
                     nullSafe(bill.getSettleNo()),
                     bill.getSettleTime() == null ? "" : bill.getSettleTime().toString().replace('T', ' ')
+            ));
+        }
+        return withBom(csv.toString());
+    }
+
+    /** 收支交易明细导出：固定全量列，金额带符号、UTF-8 BOM */
+    public byte[] exportTrades(FinanceTradeQuery query) {
+        List<BizFinanceTrade> trades = tradeQueryService.listAll(query);
+        StringBuilder csv = new StringBuilder();
+        appendLine(csv, List.of("交易流水号", "交易时间", "收支类型", "交易模式", "交易金额", "费用名称",
+                "交易单号", "结算编号", "交易类型", "交易渠道", "收支方式", "往来单位", "交易状态",
+                "业务类型", "归属机构", "记账日期", "交易后余额", "三方交易编号", "摘要"));
+        for (BizFinanceTrade trade : trades) {
+            appendLine(csv, List.of(
+                    nullSafe(trade.getTradeNo()),
+                    time(trade.getTradeTime()),
+                    tradeTypeName(trade.getTradeType()),
+                    tradeModeName(trade.getTradeMode()),
+                    money(trade.getAmount()),
+                    nullSafe(trade.getFeeName()),
+                    nullSafe(trade.getSourceNo()),
+                    nullSafe(trade.getSettleNo()),
+                    billTypeName(trade.getBillType()),
+                    channelSceneName(trade.getChannelScene()),
+                    nullSafe(trade.getPayChannelName()),
+                    nullSafe(trade.getCounterpartyName()),
+                    tradeStatusName(trade.getTradeStatus()),
+                    businessTypeName(trade.getBusinessType()),
+                    nullSafe(trade.getBizDeptName()),
+                    trade.getAccountingDate() == null ? "" : trade.getAccountingDate().toString(),
+                    money(trade.getBalanceAfter()),
+                    nullSafe(trade.getThirdTradeNo()),
+                    nullSafe(trade.getRemark())
             ));
         }
         return withBom(csv.toString());
@@ -307,6 +343,33 @@ public class FinanceCsvService {
             case 1 -> "仅收款";
             case 2 -> "仅付款";
             default -> "收付款";
+        };
+    }
+
+    private String tradeTypeName(Integer code) {
+        if (code == null) return "";
+        return code == 1 ? "收入" : "支出";
+    }
+
+    private String tradeModeName(Integer code) {
+        return code != null && code == 2 ? "退款" : "正常";
+    }
+
+    private String tradeStatusName(Integer code) {
+        if (code == null) return "";
+        return switch (code) {
+            case 1 -> "待确认";
+            case 3 -> "已冲销";
+            default -> "已确认";
+        };
+    }
+
+    private String channelSceneName(Integer code) {
+        if (code == null) return "";
+        return switch (code) {
+            case 2 -> "平台线上";
+            case 3 -> "平台账户";
+            default -> "平台线下";
         };
     }
 }

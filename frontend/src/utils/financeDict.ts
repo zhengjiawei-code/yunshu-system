@@ -106,6 +106,21 @@ export const OPLOG_ACTION_TEXT: Record<number, string> = {
   1: '发起', 2: '审核通过', 3: '驳回', 4: '取消审核', 5: '结算', 6: '取消结算', 7: '撤销'
 }
 
+/** 收支交易明细字典（与后端枚举一一对应） */
+export const TRADE_TYPE_TEXT: Record<number, string> = { 1: '收入', 2: '支出' }
+
+export const TRADE_MODE_TEXT: Record<number, string> = { 1: '正常', 2: '退款' }
+
+export const TRADE_STATUS_TEXT: Record<number, string> = { 1: '待确认', 2: '已确认', 3: '已冲销' }
+
+export const CHANNEL_SCENE_TEXT: Record<number, string> = { 1: '平台线下', 2: '平台线上', 3: '平台账户' }
+
+export const COUNTERPARTY_TYPE_TEXT: Record<number, string> = {
+  1: '客户', 2: '网点', 3: '承运商', 4: '司机', 5: '其他'
+}
+
+export const COUNTERPARTY_ROLE_TEXT: Record<number, string> = { 1: '付款人', 2: '收款人' }
+
 const TRIP_STATUS_TEXT: Record<number, string> = {
   10: '车次计划', 20: '装车配载', 30: '车辆在途', 40: '车辆部分到站', 50: '车辆到站', 60: '完成卸车', 90: '已关闭'
 }

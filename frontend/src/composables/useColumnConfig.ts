@@ -85,6 +85,8 @@ export interface ColumnDef {
   flex?: number
   /** 弹性列最大宽度，防止单列独占剩余空间 */
   maxWidth?: number
+  /** 数值区间筛选允许的最小值，默认 0；带符号金额列可传负数 */
+  numberMin?: number
   /** 不展示“启用筛选”开关（多值标签、系统排序等本就不提供筛选的列） */
   filterHidden?: boolean
   /** 不参与列设置（如序号列） */

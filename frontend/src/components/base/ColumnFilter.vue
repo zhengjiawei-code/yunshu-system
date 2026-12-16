@@ -96,7 +96,7 @@
       :model-value="numberRange[0]"
       size="small"
       :controls="false"
-      :min="0"
+      :min="numberMin"
       placeholder="最小"
       @update:model-value="(value: number | undefined) => onRangeUpdate(0, value)"
       @change="emit('change')"
@@ -106,7 +106,7 @@
       :model-value="numberRange[1]"
       size="small"
       :controls="false"
-      :min="0"
+      :min="numberMin"
       placeholder="最大"
       @update:model-value="(value: number | undefined) => onRangeUpdate(1, value)"
       @change="emit('change')"
@@ -137,13 +137,16 @@ const props = withDefaults(
     selectMultiple?: boolean
     /** 文本多模式当前匹配方式（表头运行时状态） */
     textMode?: TextMatchMode
+    /** 数值区间允许的最小值，默认 0；带符号金额列传负数 */
+    numberMin?: number
   }>(),
   {
     type: 'text',
     placeholder: '请输入',
     filterMode: 'single',
     selectMultiple: false,
-    textMode: DEFAULT_TEXT_MATCH_MODE
+    textMode: DEFAULT_TEXT_MATCH_MODE,
+    numberMin: 0
   }
 )
 

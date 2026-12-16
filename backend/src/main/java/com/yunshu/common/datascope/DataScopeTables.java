@@ -35,6 +35,8 @@ public final class DataScopeTables {
             "biz_trip_no_seq",
             "biz_sign_apply_no_seq",
             "biz_verification_no_seq",
+            // 资金账户为全局基础数据（总部归集户 dept_id=0），机构权限由流水表 dept_id 承担
+            "biz_finance_account",
             "biz_verification_item",
             "biz_verification_settle",
             "biz_verification_oplog",

@@ -18,8 +18,13 @@ public class FinanceNoGenerator {
 
     /** 必须在发起/结算事务内调用，保证单号与业务写入同事务 */
     public String next(String prefix) {
+        return next(prefix, 4);
+    }
+
+    /** 指定日流水位数：收支流水 RE/PY 按方案取 6 位，账单/结算单维持 4 位 */
+    public String next(String prefix, int digits) {
         noSeqMapper.allocate(prefix);
         long value = noSeqMapper.lastValue();
-        return prefix + LocalDate.now().format(DAY) + String.format("%04d", value);
+        return prefix + LocalDate.now().format(DAY) + String.format("%0" + digits + "d", value);
     }
 }

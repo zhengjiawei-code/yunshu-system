@@ -99,6 +99,9 @@ export interface BillRecord {
   netAmount: number
   grossReceivable: number
   grossPayable: number
+  /** 对账区间：仅对账账单有值 */
+  periodStart?: string | null
+  periodEnd?: string | null
   counterpartyName?: string | null
   counterpartyPhone?: string | null
   counterpartyRole?: number | null
@@ -242,4 +245,91 @@ export interface PayChannelPayload {
   /** 使用范围四档，默认 3=本机构及下级 */
   scopeType?: number | null
   scopeDeptIds?: number[]
+}
+
+/* ------------------------------ 收支交易明细 ------------------------------ */
+
+export interface FinanceTradeRecord {
+  id: number
+  tradeNo: string
+  /** 1收入 2支出 */
+  tradeType: number
+  /** 1正常 2退款 */
+  tradeMode: number
+  /** 1待确认 2已确认 3已冲销 */
+  tradeStatus: number
+  tradeTime: string
+  /** 带符号金额：收入正、支出负 */
+  amount: number
+  currency?: string | null
+  billId: number
+  billNo: string
+  billType: number
+  businessType: number
+  billItemId: number
+  settleId: number
+  settleNo: string
+  sourceType: number
+  sourceId: number
+  sourceNo: string
+  feeId?: number | null
+  feeCode?: string | null
+  feeName?: string | null
+  feeCategory?: number | null
+  counterpartyType?: number | null
+  counterpartyId?: number | null
+  counterpartyName?: string | null
+  counterpartyRole?: number | null
+  /** 1平台线下 2平台线上 3平台账户 */
+  channelScene: number
+  thirdTradeNo?: string | null
+  thirdPayTime?: string | null
+  payChannelId?: number | null
+  payChannelType?: number | null
+  payChannelName?: string | null
+  accountId: number
+  accountName: string
+  accountBank?: string | null
+  accountNo?: string | null
+  balanceBefore: number
+  balanceAfter: number
+  deptId: number
+  bizDeptId: number
+  bizDeptName?: string | null
+  customerId?: number | null
+  customerName?: string | null
+  businessDate: string
+  accountingDate: string
+  period: string
+  reverseOfId?: number | null
+  reversedById?: number | null
+  settleBy?: number | null
+  settleByName?: string | null
+  remark?: string | null
+  createTime?: string | null
+}
+
+export interface FinanceTradeSettle {
+  id: number
+  billId: number
+  billNo: string
+  settleNo: string
+  settleAmount: number
+  /** 1有效 2已作废 */
+  status: number
+  settleByName?: string | null
+  settleTime?: string | null
+  cancelByName?: string | null
+  cancelTime?: string | null
+  cancelReason?: string | null
+}
+
+export interface FinanceTradeDetail {
+  trade: FinanceTradeRecord
+  bill: BillRecord | null
+  settle: FinanceTradeSettle | null
+  item: BillItem | null
+  originalTrade?: FinanceTradeRecord | null
+  refundTrade?: FinanceTradeRecord | null
+  oplogs: BillOplog[]
 }

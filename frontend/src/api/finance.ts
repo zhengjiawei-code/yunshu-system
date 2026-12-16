@@ -4,6 +4,8 @@ import type {
   BillOplog,
   BillRecord,
   FinancePage,
+  FinanceTradeDetail,
+  FinanceTradeRecord,
   PayChannel,
   PayChannelPayload,
   StartVerificationPayload,
@@ -89,6 +91,20 @@ export function getBillOplogs(billNo: string) {
 
 export function exportBills(params: Record<string, unknown>) {
   return request<Blob>({ url: '/v1/finance/bills/export', method: 'get', params, responseType: 'blob' })
+}
+
+/* ------------------------------ 收支交易明细 ------------------------------ */
+
+export function getTradePage(params: Record<string, unknown>) {
+  return request<FinancePage<FinanceTradeRecord>>({ url: '/v1/finance/trades/page', method: 'get', params })
+}
+
+export function getTradeDetail(id: number) {
+  return request<FinanceTradeDetail>({ url: `/v1/finance/trades/${id}`, method: 'get' })
+}
+
+export function exportTrades(params: Record<string, unknown>) {
+  return request<Blob>({ url: '/v1/finance/trades/export', method: 'get', params, responseType: 'blob' })
 }
 
 /* ------------------------------ 收支方式 ------------------------------ */
