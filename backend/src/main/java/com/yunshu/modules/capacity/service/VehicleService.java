@@ -97,6 +97,7 @@ public class VehicleService {
                 .filter(item -> contains(item.getVehicleType(), query.getVehicleType())
                         || contains(modelName(models, item.getModelId()), query.getVehicleType()))
                 .filter(item -> contains(driverName(drivers, item), query.getDriverName()))
+                .filter(item -> contains(driverPhone(drivers, item), query.getDriverPhone()))
                 .filter(item -> contains(item.getRemark(), query.getRemark()))
                 .filter(item -> query.getUpdateByName() == null
                         || contains(userNames.get(item.getUpdateBy()), query.getUpdateByName()))
@@ -631,6 +632,15 @@ public class VehicleService {
         }
         SysDriver driver = drivers.get(vehicle.getDriverId());
         return driver == null ? vehicle.getDriverName() : driver.getDriverName();
+    }
+
+    /** 司机电话：有司机档案取实时值，无关联时回退历史冗余值（V64 假删列） */
+    private String driverPhone(Map<Long, SysDriver> drivers, SysVehicle vehicle) {
+        if (vehicle.getDriverId() == null) {
+            return vehicle.getDriverPhone();
+        }
+        SysDriver driver = drivers.get(vehicle.getDriverId());
+        return driver == null ? vehicle.getDriverPhone() : driver.getDriverPhone();
     }
 
     /** 司机必须存在；新选或换人要求启用，沿用已停用的原司机允许保存 */

@@ -23,6 +23,8 @@ public class VehicleQuery {
 
     private String driverName;
 
+    private String driverPhone;
+
     private String remark;
 
     private String updateByName;
@@ -83,6 +85,7 @@ public class VehicleQuery {
                 case "plateNo" -> query.setPlateNo(text);
                 case "vehicleType", "modelName" -> query.setVehicleType(text);
                 case "driverName" -> query.setDriverName(text);
+                case "driverPhone" -> query.setDriverPhone(text);
                 case "remark" -> query.setRemark(text);
                 case "updateByName" -> query.setUpdateByName(text);
                 case "vehicleCategory" -> query.setVehicleCategory(parseInt(text));

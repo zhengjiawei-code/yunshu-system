@@ -133,20 +133,13 @@
               <el-tag v-if="def.key === 'vehicleCategory'" :type="vehicleCategoryTagType(row.vehicleCategory)" size="small">
                 {{ row.vehicleCategoryText || labelOf(VEHICLE_CATEGORY_OPTIONS, row.vehicleCategory) }}
               </el-tag>
-              <div v-else-if="def.key === 'vehicleType'" class="cell-stack">
-                <span>{{ row.modelName || row.vehicleType || '—' }}</span>
-                <span v-if="row.modelLengthM" class="cell-sub">{{ row.modelLengthM }} 米</span>
-              </div>
+              <span v-else-if="def.key === 'vehicleType'">{{ row.modelName || row.vehicleType || '—' }}</span>
               <el-tag v-else-if="def.key === 'status'" :type="row.status ? 'success' : 'info'" size="small">
                 {{ row.status ? '启用' : '停用' }}
               </el-tag>
               <el-tag v-else-if="def.key === 'usageScope'" size="small" effect="plain">
                 {{ row.usageScopeText || labelOf(USAGE_SCOPE_OPTIONS, row.usageScope) }}
               </el-tag>
-              <div v-else-if="def.key === 'driverName'" class="cell-stack">
-                <span>{{ row.driverName || '—' }}</span>
-                <span class="cell-sub">{{ row.driverPhone || '' }}</span>
-              </div>
               <span v-else-if="def.key === 'energyType'">
                 {{ row.energyTypeText || labelOf(ENERGY_TYPE_OPTIONS, row.energyType) }}
               </span>
@@ -286,7 +279,8 @@ const schema: ColumnDef[] = [
     filterType: 'select',
     filterOptions: USAGE_SCOPE_OPTIONS
   },
-  { key: 'driverName', label: '司机', prop: 'driverName', width: 130, filterType: 'text' },
+  { key: 'driverName', label: '司机', prop: 'driverName', filterType: 'text' },
+  { key: 'driverPhone', label: '司机电话', prop: 'driverPhone', filterType: 'text' },
   {
     key: 'status',
     label: '状态',
@@ -662,17 +656,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: var(--font-weight-medium);
-}
-
-.cell-stack {
-  display: flex;
-  flex-direction: column;
-  line-height: 18px;
-}
-
-.cell-sub {
-  color: var(--color-text-secondary);
-  font-size: 12px;
 }
 
 .table-pager {
