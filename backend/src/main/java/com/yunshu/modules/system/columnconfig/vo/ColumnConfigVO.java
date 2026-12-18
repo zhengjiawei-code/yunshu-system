@@ -1,5 +1,6 @@
 package com.yunshu.modules.system.columnconfig.vo;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
@@ -20,5 +21,7 @@ public class ColumnConfigVO {
     @Schema(description = "是否已自定义（存在用户配置行）")
     private Boolean customized;
 
+    @Schema(description = "最后保存时间")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
 }
