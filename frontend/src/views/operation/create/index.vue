@@ -644,6 +644,98 @@ const formAreaRef = ref<HTMLElement>()
 const destFieldRef = ref<HTMLElement>()
 const routeFieldRef = ref<HTMLElement>()
 
+/* ---------- 表单行间距自适应（仅本页生效） ----------
+ * 规则：按可用高度把富余高度摊到“字段行间距”和“区块间距”上，
+ * 两者都 clamp 在项目表单规范内（字段间距 16–20px、区块间距 8–16px、标签与控件 8px）；
+ * 内容超出可用高度时只保留最小值，交给 .op-form 滚动，不硬挤。
+ * 只改间距变量，不动字号、控件高度、字段顺序与校验逻辑。
+ */
+const ROW_GAP_MIN = 16
+const ROW_GAP_MAX = 20
+const SEC_GAP_MIN = 8
+const SEC_GAP_MAX = 16
+let fillRaf = 0
+let fillResizeObserver: ResizeObserver | null = null
+let fillMutationObserver: MutationObserver | null = null
+
+function setFormGaps(area: HTMLElement, rowGap: number, secGap: number) {
+  area.style.setProperty('--row-gap', `${rowGap.toFixed(2)}px`)
+  area.style.setProperty('--sec-gap', `${secGap.toFixed(2)}px`)
+}
+
+/** 量当前间距下表单内容的自然高度（首个子元素顶 → 最后一个子元素底），不受滚动条影响 */
+function measureFormContent(area: HTMLElement) {
+  const children = Array.from(area.children).filter(
+    (child) => (child as HTMLElement).offsetParent !== null
+  ) as HTMLElement[]
+  if (children.length === 0) return { height: 0, count: 0 }
+  return {
+    height:
+      children[children.length - 1].getBoundingClientRect().bottom -
+      children[0].getBoundingClientRect().top,
+    count: children.length
+  }
+}
+
+function applyFormSpacing() {
+  const area = formAreaRef.value
+  if (!area || area.clientHeight === 0) return
+  // 预留 1px：刚好撑满时不出现滚动条，避免出现/消失来回抖动
+  const available = area.clientHeight - 1
+
+  // 第一遍：最小间距，量自然高度；内容已经超出就保持最小值，由 .op-form 滚动
+  setFormGaps(area, ROW_GAP_MIN, SEC_GAP_MIN)
+  const minState = measureFormContent(area)
+  if (minState.count === 0 || minState.height >= available) return
+
+  // 第二遍：行间距顶到上限，实测放大效率（并排卡片会互相吸收，不能用理论行数推算）
+  setFormGaps(area, ROW_GAP_MAX, SEC_GAP_MIN)
+  const rowMaxState = measureFormContent(area)
+  const rowScale = (rowMaxState.height - minState.height) / (ROW_GAP_MAX - ROW_GAP_MIN)
+
+  let rowGap = ROW_GAP_MAX
+  let secGap = SEC_GAP_MIN
+  if (rowMaxState.height < available) {
+    // 行间距已到上限，剩余富余摊给区块间距
+    const secUnits = Math.max(1, rowMaxState.count - 1)
+    secGap = Math.min(SEC_GAP_MAX, SEC_GAP_MIN + (available - rowMaxState.height) / secUnits)
+  } else if (rowScale > 0) {
+    // 富余高度只够放大一部分行间距：按实测斜率插值
+    const fillRatio = (available - minState.height) / rowScale
+    rowGap = Math.min(ROW_GAP_MAX, Math.max(ROW_GAP_MIN, ROW_GAP_MIN + fillRatio))
+  }
+  setFormGaps(area, rowGap, secGap)
+
+  // 第三遍兜底：插值后若仍略微超出，回收区块间距，避免多余的滚动条
+  const finalState = measureFormContent(area)
+  if (finalState.height > available) {
+    const secUnits = Math.max(1, finalState.count - 1)
+    const nextSec = Math.max(SEC_GAP_MIN, secGap - (finalState.height - available) / secUnits)
+    setFormGaps(area, rowGap, nextSec)
+  }
+}
+
+/** 同一帧内只算一次，resize / 字段行变化 / 区块展开收起都走这里 */
+function scheduleFormSpacing() {
+  if (fillRaf) return
+  fillRaf = requestAnimationFrame(() => {
+    fillRaf = 0
+    applyFormSpacing()
+  })
+}
+
+function startFormSpacingWatchers() {
+  const area = formAreaRef.value
+  if (!area) return
+  applyFormSpacing()
+  // 可用高度变化（窗口 resize、顶栏/底栏变化）
+  fillResizeObserver = new ResizeObserver(scheduleFormSpacing)
+  fillResizeObserver.observe(area)
+  // 字段行增减、区块展开收起、提示行出现
+  fillMutationObserver = new MutationObserver(scheduleFormSpacing)
+  fillMutationObserver.observe(area, { childList: true, subtree: true })
+}
+
 const submitted = ref(false)
 const saving = ref(false)
 const errorList = ref<string[]>([])
@@ -1392,12 +1484,16 @@ onMounted(async () => {
   if (route.query.tab === 'pre') {
     switchTab('pre')
   }
+  startFormSpacingWatchers()
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('mousedown', onDocumentClick)
   if (destTimer) window.clearTimeout(destTimer)
   if (customerTimer) window.clearTimeout(customerTimer)
+  if (fillRaf) cancelAnimationFrame(fillRaf)
+  fillResizeObserver?.disconnect()
+  fillMutationObserver?.disconnect()
 })
 </script>
 
@@ -1483,7 +1579,8 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  /* 区块间距由本页脚本按可用高度写入，clamp 8–16px */
+  gap: var(--sec-gap, 8px);
   padding-right: 2px;
 }
 
@@ -1536,7 +1633,8 @@ onBeforeUnmount(() => {
 
 .grid {
   display: grid;
-  gap: 5px 10px;
+  /* 行间距由本页脚本按可用高度写入，clamp 16–20px；列间距固定 */
+  gap: var(--row-gap, 16px) 10px;
 }
 
 .grid.two {
@@ -1558,7 +1656,7 @@ onBeforeUnmount(() => {
 .field {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -2114,13 +2212,13 @@ onBeforeUnmount(() => {
 .fee-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px 10px;
+  gap: var(--row-gap, 16px) 10px;
 }
 
 .fee-cell {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   height: 28px;
 }
