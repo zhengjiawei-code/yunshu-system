@@ -3,6 +3,9 @@ package com.yunshu.modules.capacity.dto;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
 /** 车辆列表查询；兼容列表表头 f_ 前缀筛选参数 */
@@ -46,6 +49,12 @@ public class VehicleQuery {
 
     private BigDecimal modelLengthMax;
 
+    /** 修改时间起始（含）；来自表头 f_updateTime=起始~结束，仅日期时取当日 00:00:00 */
+    private LocalDateTime updateTimeStart;
+
+    /** 修改时间结束（含）；仅日期时取当日 23:59:59 */
+    private LocalDateTime updateTimeEnd;
+
     private String sortBy;
 
     private String sortOrder;
@@ -87,6 +96,8 @@ public class VehicleQuery {
                 case "vehicleVolumeMax" -> query.setVehicleVolumeMax(parseDecimal(text));
                 case "modelLengthMMin" -> query.setModelLengthMin(parseDecimal(text));
                 case "modelLengthMMax" -> query.setModelLengthMax(parseDecimal(text));
+                case "updateTimeStart" -> query.setUpdateTimeStart(parseStart(text));
+                case "updateTimeEnd" -> query.setUpdateTimeEnd(parseEnd(text));
                 default -> {
                     if (text.contains("~")) {
                         String[] range = text.split("~", -1);
@@ -103,6 +114,10 @@ public class VehicleQuery {
                                 case "modelLengthM" -> {
                                     query.setModelLengthMin(parseDecimal(range[0]));
                                     query.setModelLengthMax(parseDecimal(range[1]));
+                                }
+                                case "updateTime" -> {
+                                    query.setUpdateTimeStart(parseStart(range[0]));
+                                    query.setUpdateTimeEnd(parseEnd(range[1]));
                                 }
                                 default -> {
                                 }
@@ -141,6 +156,36 @@ public class VehicleQuery {
     private static BigDecimal parseDecimal(String value) {
         try {
             return value == null || value.isBlank() ? null : new BigDecimal(value);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    /** 起始日：仅日期取 00:00:00，带时分秒按 yyyy-MM-dd HH:mm:ss 解析 */
+    private static LocalDateTime parseStart(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String text = value.trim();
+        try {
+            return text.length() <= 10
+                    ? LocalDate.parse(text).atStartOfDay()
+                    : LocalDateTime.parse(text, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    /** 结束日：仅日期取当日 23:59:59，保证「当日包含」 */
+    private static LocalDateTime parseEnd(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String text = value.trim();
+        try {
+            return text.length() <= 10
+                    ? LocalDate.parse(text).atTime(23, 59, 59)
+                    : LocalDateTime.parse(text, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
         } catch (Exception ex) {
             return null;
         }

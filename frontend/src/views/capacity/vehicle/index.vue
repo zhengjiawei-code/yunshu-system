@@ -153,10 +153,7 @@
               <span v-else-if="def.key === 'fleetOwnership'">
                 {{ row.fleetOwnershipText || labelOf(FLEET_OWNERSHIP_OPTIONS, row.fleetOwnership) }}
               </span>
-              <div v-else-if="def.key === 'updateTime'" class="cell-stack">
-                <span>{{ row.updateByName || '—' }}</span>
-                <span class="cell-sub">{{ row.updateTime || '—' }}</span>
-              </div>
+              <span v-else-if="def.key === 'updateTime'">{{ formatDateTime(row.updateTime) }}</span>
               <span v-else>{{ cellText(row[def.key]) }}</span>
             </template>
           </el-table-column>
@@ -304,7 +301,7 @@ const schema: ColumnDef[] = [
   },
   { key: 'remark', label: '备注', prop: 'remark', minWidth: 150, filterType: 'text', defaultHidden: true },
   { key: 'updateByName', label: '修改人', prop: 'updateByName', width: 110, filterType: 'text' },
-  { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 170, filterType: 'none' }
+  { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 170, filterType: 'daterange' }
 ]
 
 const {
@@ -348,7 +345,7 @@ function cellText(value: unknown) {
 
 function initFilters() {
   schema.forEach((item) => {
-    if (item.filterType === 'numberrange') {
+    if (item.filterType === 'numberrange' || item.filterType === 'daterange') {
       filters[item.key] = []
     } else if (item.filterType === 'select' && item.selectMultiple) {
       filters[item.key] = []
@@ -379,6 +376,11 @@ function buildFilterParams(): Record<string, string> {
       if ((min !== undefined && min !== null && min !== '') || (max !== undefined && max !== null && max !== '')) {
         params[`f_${item.key}`] = `${min ?? ''}~${max ?? ''}`
       }
+      return
+    }
+    if (item.filterType === 'daterange') {
+      const [start, end] = Array.isArray(value) ? value : []
+      if (start || end) params[`f_${item.key}`] = `${start || ''}~${end || ''}`
       return
     }
     if (Array.isArray(value)) {
