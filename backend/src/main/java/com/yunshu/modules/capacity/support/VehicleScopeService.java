@@ -31,6 +31,9 @@ public class VehicleScopeService {
 
     public static final String BIZ_MODEL = "MODEL";
 
+    /** 司机档案：与车辆共用 sys_vehicle_scope_dept 自定义机构清单 */
+    public static final String BIZ_DRIVER = "DRIVER";
+
     private final SysVehicleScopeDeptMapper scopeMapper;
 
     private final UserOrgService userOrgService;
