@@ -92,7 +92,6 @@
           border
           scrollbar-always-on
           show-overflow-tooltip
-          :fill-width="false"
           persist-key="capacity:vehicle-model"
           :column-order="columnOrder"
           :column-hidden="hiddenKeys"
@@ -229,21 +228,12 @@ const canRemove = computed(() => userStore.hasPerm('capacity:vehicle_model:remov
 const deptFilterOptions = reactive<{ label: string; value: number }[]>([])
 
 const schema: ColumnDef[] = [
-  { key: 'modelName', label: '车型名称', prop: 'modelName', width: 120, filterType: 'text' },
-  // 列宽按「表头文字 + 漏斗」实测需要值给：车长(米) 需 86px（98）、归属部门/使用范围需 91（100）、
-  // 排序号无漏斗需 63（74）；列宽合计 1215，1440 视口表宽 1158 需横向滚动 57px（只影响末尾操作列）。
-  { key: 'lengthM', label: '车长(米)', prop: 'lengthM', width: 98, align: 'right', filterType: 'numberrange' },
-  // 「修改时间/修改人」紧跟车长：960 下左固定列占 226px、右固定操作列占 190px，
-  // 中间滚动区只剩约 534px，时间列排在「状态」之后会被固定列挡住；排到第 3 列后
-  // 1440/1280/960 三档首屏都能完整看到修改时间。
-  // 修改时间 185：19 位时间串实测文本 140px，单元格内容区 = 列宽 - 45，185 下可完整显示
-  { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 185, filterType: 'daterange' },
-  { key: 'updateByName', label: '修改人', prop: 'updateByName', width: 120, filterType: 'text' },
+  { key: 'modelName', label: '车型名称', prop: 'modelName', minWidth: 170, filterType: 'text' },
+  { key: 'lengthM', label: '车长(米)', prop: 'lengthM', align: 'right', filterType: 'numberrange' },
   {
     key: 'deptName',
     label: '归属部门',
     prop: 'deptName',
-    width: 100,
     filterType: 'select',
     filterOptions: deptFilterOptions
   },
@@ -251,7 +241,6 @@ const schema: ColumnDef[] = [
     key: 'usageScope',
     label: '使用范围',
     prop: 'usageScope',
-    width: 100,
     filterType: 'select',
     filterOptions: USAGE_SCOPE_OPTIONS
   },
@@ -259,7 +248,6 @@ const schema: ColumnDef[] = [
     key: 'status',
     label: '状态',
     prop: 'status',
-    width: 76,
     align: 'center',
     filterType: 'select',
     filterOptions: [
@@ -267,8 +255,10 @@ const schema: ColumnDef[] = [
       { label: '停用', value: 'false' }
     ]
   },
-  { key: 'sortOrder', label: '排序', prop: 'sortOrder', width: 74, align: 'center', filterType: 'none' },
-  { key: 'remark', label: '备注', prop: 'remark', width: 80, filterType: 'text' }
+  { key: 'sortOrder', label: '排序', prop: 'sortOrder', align: 'center', filterType: 'none' },
+  { key: 'remark', label: '备注', prop: 'remark', minWidth: 160, filterType: 'text' },
+  { key: 'updateByName', label: '修改人', prop: 'updateByName', filterType: 'text' },
+  { key: 'updateTime', label: '修改时间', prop: 'updateTime', filterType: 'daterange' }
 ]
 
 const {
@@ -284,11 +274,7 @@ const {
   load: loadColumnConfig,
   save: saveColumnConfig,
   reset: resetColumnConfig
-} = useColumnConfig('capacity:vehicle-model', schema, {
-  // 存量配置保存的是旧顺序（修改时间在末尾），仅改 schema 默认顺序不生效；
-  // 用 moveAfter 把「修改时间/修改人」挪到车长之后，保证老用户窄屏首屏也能看到时间列。
-  moveAfter: { updateTime: 'lengthM', updateByName: 'updateTime' }
-})
+} = useColumnConfig('capacity:vehicle-model', schema)
 
 const tableRef = ref<InstanceType<typeof SmartTable>>()
 const loading = ref(false)
@@ -734,18 +720,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: var(--font-weight-medium);
-}
-
-/* 表头左右留白收窄到 8px，让「车长(米)」这类短内容列不必为大内边距买单 */
-.model-table :deep(.el-table__header th .cell) {
-  padding-left: 8px;
-  padding-right: 8px;
-}
-
-/* 正文左右留白与表头对齐到 8px：默认 12/22 会把「修改时间」这类 19 位时间串提前截断 */
-.model-table :deep(.el-table__body td .cell) {
-  padding-left: 8px;
-  padding-right: 8px;
 }
 
 .table-pager {
