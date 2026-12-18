@@ -329,6 +329,8 @@ export interface FinanceTradeDetail {
   bill: BillRecord | null
   settle: FinanceTradeSettle | null
   item: BillItem | null
+  /** 费用行未核金额：后端按来源单据三态冗余列计算 */
+  itemRemaining?: number | string | null
   originalTrade?: FinanceTradeRecord | null
   refundTrade?: FinanceTradeRecord | null
   oplogs: BillOplog[]

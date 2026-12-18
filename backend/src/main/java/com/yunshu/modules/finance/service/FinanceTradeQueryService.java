@@ -6,12 +6,14 @@ import com.yunshu.common.exception.BizException;
 import com.yunshu.modules.finance.dto.FinanceTradeQuery;
 import com.yunshu.modules.finance.entity.BizFinanceTrade;
 import com.yunshu.modules.finance.entity.BizVerificationBill;
+import com.yunshu.modules.finance.entity.BizVerificationItem;
 import com.yunshu.modules.finance.entity.BizVerificationOplog;
 import com.yunshu.modules.finance.mapper.BizFinanceTradeMapper;
 import com.yunshu.modules.finance.mapper.BizVerificationBillMapper;
 import com.yunshu.modules.finance.mapper.BizVerificationItemMapper;
 import com.yunshu.modules.finance.mapper.BizVerificationOplogMapper;
 import com.yunshu.modules.finance.mapper.BizVerificationSettleMapper;
+import com.yunshu.modules.finance.mapper.VerificationSourceMapper;
 import com.yunshu.modules.finance.vo.FinanceTradeDetailVO;
 import com.yunshu.modules.finance.vo.FinanceTradePageVO;
 import com.yunshu.modules.system.dept.entity.SysDept;
@@ -25,6 +27,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -36,6 +39,13 @@ public class FinanceTradeQueryService {
 
     private static final int MAX_PAGE_SIZE = 100;
 
+    /** 各来源类型可核销的费用编码白名单：决定三态冗余列名，禁止外部拼接 */
+    private static final Set<String> WAYBILL_FEE_CODES = Set.of(
+            "INC01", "INC02", "INC03", "INC04",
+            "FEE0022", "FEE0023", "FEE0024", "FEE0025", "FEE0026", "FEE0027", "FEE0029");
+    private static final Set<String> TRIP_FEE_CODES = Set.of("FEE0010", "FEE0011", "FEE0013");
+    private static final Set<String> DEST_FEE_CODES = Set.of("FEE0012", "FEE0019", "FEE0020");
+
     private final BizFinanceTradeMapper tradeMapper;
     private final BizVerificationBillMapper billMapper;
     private final BizVerificationItemMapper itemMapper;
@@ -43,6 +53,7 @@ public class FinanceTradeQueryService {
     private final BizVerificationOplogMapper oplogMapper;
     private final SysDeptMapper deptMapper;
     private final FinanceAccountService accountService;
+    private final VerificationSourceMapper sourceMapper;
 
     public FinanceTradePageVO page(FinanceTradeQuery query) {
         QueryWrapper<BizFinanceTrade> wrapper = buildWrapper(query);
@@ -80,7 +91,9 @@ public class FinanceTradeQueryService {
         vo.setBill(bill);
         vo.setSettle(settleMapper.selectById(trade.getSettleId()));
         if (trade.getBillItemId() != null && trade.getBillItemId() > 0) {
-            vo.setItem(itemMapper.selectById(trade.getBillItemId()));
+            BizVerificationItem item = itemMapper.selectById(trade.getBillItemId());
+            vo.setItem(item);
+            vo.setItemRemaining(resolveItemRemaining(item));
         }
         if (trade.getReverseOfId() != null) {
             vo.setOriginalTrade(tradeMapper.selectById(trade.getReverseOfId()));
@@ -107,8 +120,74 @@ public class FinanceTradeQueryService {
         return vo;
     }
 
-    /** 统计口径：当前筛选命中集合（不受分页影响）；已冲销原交易与退款均计入发生额 */
-    private Map<String, Object> summary(FinanceTradeQuery query) {
+    /**
+     * 费用行未核金额：取来源单据的已核 / 核销中三态冗余列，用当前费用金额在后端一次算清。
+     * 前端不再用「费用金额 - 已核 - 核销中」自行相减，避免口径分叉。
+     */
+    private BigDecimal resolveItemRemaining(BizVerificationItem item) {
+        if (item == null || item.getSourceType() == null || item.getSourceId() == null
+                || !StringUtils.hasText(item.getFeeCode())) {
+            return null;
+        }
+        String code = item.getFeeCode().toUpperCase(Locale.ROOT);
+        String suffix = code.toLowerCase(Locale.ROOT);
+        BigDecimal amount;
+        Map<String, Object> totals;
+        switch (item.getSourceType()) {
+            case 1 -> {
+                if (!WAYBILL_FEE_CODES.contains(code)) {
+                    return null;
+                }
+                totals = sourceMapper.waybillTripleTotals(item.getSourceId(),
+                        "verified_" + suffix, "pending_" + suffix);
+                amount = resolveWaybillAmount(item.getSourceId(), code);
+            }
+            case 2 -> {
+                if (!TRIP_FEE_CODES.contains(code)) {
+                    return null;
+                }
+                totals = sourceMapper.tripTripleTotals(item.getSourceId(),
+                        "verified_" + suffix, "pending_" + suffix);
+                BigDecimal fee = sourceMapper.tripFeeAmount(item.getSourceId(), code);
+                amount = fee == null ? BigDecimal.ZERO : fee;
+            }
+            case 3 -> {
+                if (!DEST_FEE_CODES.contains(code)) {
+                    return null;
+                }
+                totals = sourceMapper.destTripleTotals(item.getSourceId(),
+                        "verified_" + suffix, "pending_" + suffix);
+                BigDecimal fee = sourceMapper.destFeeAmount(item.getSourceId(), code);
+                amount = fee == null ? BigDecimal.ZERO : fee;
+            }
+            default -> {
+                return null;
+            }
+        }
+        BigDecimal verified = decimal(totals == null ? null : totals.get("verified"));
+        BigDecimal pending = decimal(totals == null ? null : totals.get("pending"));
+        BigDecimal remaining = amount.subtract(verified).subtract(pending);
+        return remaining.signum() < 0 ? BigDecimal.ZERO : remaining;
+    }
+
+    /** 运单费用金额：INC01–INC04 取运单自带列，其余取费用事实行 */
+    private BigDecimal resolveWaybillAmount(Long waybillId, String code) {
+        if ("INC01".equals(code) || "INC02".equals(code)
+                || "INC03".equals(code) || "INC04".equals(code)) {
+            Map<String, Object> columns = sourceMapper.waybillFeeColumns(waybillId);
+            String key = switch (code) {
+                case "INC01" -> "prepaid_fee";
+                case "INC02" -> "collect_fee";
+                case "INC03" -> "return_fee";
+                default -> "monthly_fee";
+            };
+            return decimal(columns == null ? null : columns.get(key));
+        }
+        BigDecimal fee = sourceMapper.waybillFeeAmount(waybillId, code);
+        return fee == null ? BigDecimal.ZERO : fee;
+    }
+
+    /** 统计口径：当前筛选命中集合（不受分页影响）；已冲销原交易与退款均计入发生额 */    private Map<String, Object> summary(FinanceTradeQuery query) {
         QueryWrapper<BizFinanceTrade> wrapper = buildWrapper(query);
         wrapper.select("COUNT(*) AS total_count",
                 "IFNULL(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END),0) AS income_amount",
@@ -133,6 +212,9 @@ public class FinanceTradeQueryService {
 
     private QueryWrapper<BizFinanceTrade> buildWrapper(FinanceTradeQuery query) {
         QueryWrapper<BizFinanceTrade> wrapper = new QueryWrapper<>();
+        if (query.getIds() != null && !query.getIds().isEmpty()) {
+            wrapper.in("id", query.getIds());
+        }
         String keyword = query.getKeyword();
         if (StringUtils.hasText(keyword)) {
             String text = keyword.trim();

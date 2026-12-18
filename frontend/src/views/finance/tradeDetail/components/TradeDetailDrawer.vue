@@ -177,11 +177,12 @@
               <table class="plain-table">
                 <thead>
                   <tr>
-                    <th style="width: 120px">费用编码</th>
+                    <th style="width: 110px">费用编码</th>
                     <th style="width: 150px">费用名称</th>
                     <th class="right">费用金额</th>
                     <th class="right">已核金额</th>
-                    <th class="right">核销中</th>
+                    <th class="right">核销中金额</th>
+                    <th class="right">未核金额</th>
                     <th class="right">本次实核</th>
                   </tr>
                 </thead>
@@ -192,10 +193,11 @@
                     <td class="right mono">{{ formatMoney(detail.item.feeAmount) }}</td>
                     <td class="right mono">{{ formatMoney(detail.item.verifiedBefore) }}</td>
                     <td class="right mono">{{ formatMoney(detail.item.pendingBefore) }}</td>
+                    <td class="right mono">{{ formatMoney(detail.itemRemaining) }}</td>
                     <td class="right mono">{{ formatMoney(detail.item.actualAmount) }}</td>
                   </tr>
                   <tr v-else>
-                    <td colspan="6" class="empty">暂无费用行</td>
+                    <td colspan="7" class="empty">暂无费用行</td>
                   </tr>
                 </tbody>
               </table>

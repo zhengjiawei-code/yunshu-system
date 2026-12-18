@@ -21,6 +21,9 @@ public class FinanceTradeDetailVO {
 
     private BizVerificationItem item;
 
+    /** 费用行未核金额：取自来源单据三态冗余列（费用金额 - 已核 - 核销中，后端计算） */
+    private java.math.BigDecimal itemRemaining;
+
     /** 退款交易对应的原交易 */
     private BizFinanceTrade originalTrade;
 
