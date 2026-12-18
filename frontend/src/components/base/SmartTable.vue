@@ -8,6 +8,15 @@
     @mouseleave="onCellLeave"
     @click.capture="onCellCopyClick"
   >
+    <el-table-column
+      v-if="selection"
+      type="selection"
+      width="46"
+      fixed="left"
+      reserve-selection
+      :selectable="selectable"
+      class-name="smart-selection-col"
+    />
     <ColumnNodes />
   </el-table>
 </template>
@@ -61,7 +70,8 @@ const ColumnNodes = () => {
       const name = (node.type as { name?: string } | null)?.name
       const columnProps = (node.props || {}) as Record<string, unknown>
       if (name === 'ElTableColumn') {
-        const opProps = operationColumnProps(columnProps)
+        // 结构性列的统一样式类：操作列左对齐、序号列居中，页面无需逐列声明
+        const opProps = { ...operationColumnProps(columnProps), ...indexColumnProps(columnProps) }
         if (columnProps.prop) {
           if (columnProps.sortable === undefined) {
             const key = String(columnProps.prop)
@@ -104,6 +114,22 @@ function operationColumnProps(columnProps: Record<string, unknown>): Record<stri
   const className = mergeClass(columnProps.className, 'smart-op-col')
   const labelClassName = mergeClass(columnProps.labelClassName, 'smart-op-col-header')
   return { className, labelClassName }
+}
+
+/**
+ * 序号列统一规范：type="index" 的列强制表头与单元格居中，并打上统一标识类。
+ * className 作用于单元格、labelClassName 作用于表头，两者都需带 smart-index-col；
+ * 在列节点层注入而不是靠页面逐页写 align，页面漏写也保持一致，
+ * 固定列重建（列设置改顺序/显隐）后依然生效。
+ */
+function indexColumnProps(columnProps: Record<string, unknown>): Record<string, unknown> {
+  if (columnProps.type !== 'index') return {}
+  return {
+    align: 'center',
+    headerAlign: 'center',
+    className: mergeClass(columnProps.className, 'smart-index-col'),
+    labelClassName: mergeClass(columnProps.labelClassName, 'smart-index-col')
+  }
 }
 
 /** 列的匹配键：prop 优先，无 prop 时用 label（与 useColumnConfig.renderKeyOf 一致） */
@@ -179,6 +205,10 @@ const props = withDefaults(
      * 与 maxWidth 冲突时以铺满为优先（仅作为“不撑爆”的历史配置保留，不再限制铺满）。
      */
     fillWidth?: boolean
+    /** 默认勾选列（含表头全选、跨页保留）；树形列表可传 false 关闭 */
+    selection?: boolean
+    /** 勾选列的 selectable 回调 */
+    selectable?: (row: any, index: number) => boolean
   }>(),
   {
     autoWidth: true,
@@ -192,7 +222,14 @@ const props = withDefaults(
     columnForceVisible: () => [],
     columnFlex: () => ({}),
     columnMaxWidth: () => ({}),
-    fillWidth: true
+    fillWidth: true,
+    /**
+     * 默认勾选列：含表头全选、跨页保留选择（需 row-key，默认 id）。
+     * 树形列表（组织架构、菜单）可显式传 :selection="false" 关闭。
+     */
+    selection: true,
+    /** 勾选列的 selectable 回调（不可勾选的行返回 false） */
+    selectable: undefined
   }
 )
 
@@ -385,6 +422,8 @@ const passAttrs = computed(() => {
     border: rest.border ?? true,
     allowDragLastColumn: rest.allowDragLastColumn ?? rest['allow-drag-last-column'] ?? true,
     ...rest,
+    // 勾选列跨页保留依赖 row-key，页面未显式声明时默认按 id
+    rowKey: rest.rowKey ?? rest['row-key'] ?? 'id',
     // Element Plus 2.x 的 rowClassName 回调入参是 { row, rowIndex }，旧式 (row, index) 一并兼容
     rowClassName: (ctx: Record<string, unknown> & { row?: Record<string, unknown> }, index?: number) => {
       const isContext = ctx && typeof ctx === 'object' && 'rowIndex' in ctx && index === undefined
@@ -948,6 +987,30 @@ function schedule() {
   frame = requestAnimationFrame(() => {
     frame = 0
     applyAutoWidth()
+    markIndexColumn()
+  })
+}
+
+/**
+ * 全局规范：序号列（表头与单元格）统一居中。
+ * 序号列由各页声明为 type="index" / label="序号"，这里按表头文本定位并打标记，
+ * 只加类不改其它列，数据刷新后重新标记。
+ */
+function markIndexColumn() {
+  const root = tableRef.value?.$el as HTMLElement | undefined
+  if (!root) return
+  const headers = Array.from(
+    root.querySelectorAll<HTMLElement>('.el-table__header-wrapper thead th')
+  )
+  let index = -1
+  headers.forEach((th, i) => {
+    if (index < 0 && th.innerText.trim() === '序号') index = i
+  })
+  if (index < 0) return
+  headers[index].classList.add('smart-index-col')
+  root.querySelectorAll<HTMLElement>('.el-table__body-wrapper tbody tr').forEach((tr) => {
+    const cell = tr.children[index] as HTMLElement | undefined
+    cell?.classList.add('smart-index-col')
   })
 }
 
@@ -1193,29 +1256,42 @@ defineExpose({
 }
 
 /* 全局规范：SmartTable 操作列行内按钮左对齐，按钮间距固定 8px；列名随统一规则居中 */
-:deep(.smart-op-col-header .cell) {
-  justify-content: center;
-  text-align: center;
+/* 固定列表头（左/右固定、操作列、序号）列名统一居中，与其它列一致；只改表头，不动列内对齐 */
+:deep(th.el-table__cell.smart-op-col-header > .cell),
+:deep(th.el-table__cell.el-table-fixed-column--left > .cell),
+:deep(th.el-table__cell.el-table-fixed-column--right > .cell) {
+  justify-content: center !important;
+  text-align: center !important;
 }
 
-:deep(.smart-op-col .cell) {
+/* 全局规范：序号列表头与单元格统一居中（仅作用于标记出的序号列） */
+:deep(th.el-table__cell.smart-index-col > .cell) {
+  justify-content: center !important;
+  text-align: center !important;
+}
+
+:deep(td.el-table__cell.smart-index-col > .cell) {
+  text-align: center !important;
+}
+
+:deep(.el-table__body .smart-op-col .cell) {
   display: flex;
   align-items: center;
   justify-content: flex-start;
   text-align: left;
 }
 
-:deep(.smart-op-col .cell) {
+:deep(.el-table__body .smart-op-col .cell) {
   gap: 8px;
   white-space: nowrap;
 }
 
-:deep(.smart-op-col .cell > *) {
+:deep(.el-table__body .smart-op-col .cell > *) {
   margin-left: 0 !important;
 }
 
 /* 按钮包裹层（如 .row-actions）内部也保持左对齐与统一间距 */
-:deep(.smart-op-col .cell > div) {
+:deep(.el-table__body .smart-op-col .cell > div) {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -1224,7 +1300,7 @@ defineExpose({
   white-space: nowrap;
 }
 
-:deep(.smart-op-col .cell .el-button) {
+:deep(.el-table__body .smart-op-col .cell .el-button) {
   flex: 0 0 auto;
   margin-left: 0;
 }

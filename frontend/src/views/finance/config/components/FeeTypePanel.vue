@@ -80,6 +80,7 @@
 
     <div class="fee-type-table-wrap">
       <smart-table
+            :selection="false"
         ref="tableRef"
         v-loading="loading"
         :data="rows"

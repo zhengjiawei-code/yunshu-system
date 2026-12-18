@@ -87,6 +87,7 @@
 
           <div class="org-table-wrap">
             <smart-table
+              :selection="false"
               ref="orgTableRef"
               v-loading="loading"
               :data="rows"

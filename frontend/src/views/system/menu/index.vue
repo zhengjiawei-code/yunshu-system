@@ -41,6 +41,7 @@
         @dragend="onRowDragEnd"
       >
         <smart-table
+          :selection="false"
           ref="menuTableRef"
           v-loading="loading"
           :data="displayTree"

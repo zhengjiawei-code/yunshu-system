@@ -160,6 +160,7 @@
 
           <div class="pane-table">
             <smart-table
+            :selection="false"
               ref="poolTableRef"
               v-loading="poolLoading"
               :data="poolRows"
@@ -303,6 +304,7 @@
 
           <div class="pane-table">
             <smart-table
+            :selection="false"
               ref="loadedTableRef"
               v-loading="loadedLoading"
               :data="loadedDisplayRows"

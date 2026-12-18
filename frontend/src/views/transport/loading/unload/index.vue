@@ -238,6 +238,7 @@
 
         <div class="work-table">
           <smart-table
+            :selection="!isReadonly"
             ref="tableRef"
             v-loading="loading"
             :data="records"
@@ -251,7 +252,6 @@
             :column-hidden="hiddenKeys"
             @selection-change="onSelectionChange"
           >
-            <el-table-column v-if="!isReadonly" type="selection" width="50" fixed="left" />
             <el-table-column type="index" label="序号" width="70" align="center" fixed="left" :index="indexMethod" />
 
             <el-table-column

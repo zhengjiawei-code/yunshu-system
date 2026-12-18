@@ -72,15 +72,13 @@
           <el-button class="tool-refresh" :icon="Refresh" :loading="refreshing" @click="$emit('refresh')">
             刷新
           </el-button>
-          <el-button
+          <ExportActions
             v-if="showExport"
-            class="tool-export"
-            :icon="Download"
-            :loading="exporting"
-            @click="$emit('export')"
-          >
-            导出
-          </el-button>
+            :selected-count="selectedCount"
+            :exporting="exporting"
+            @export-all="$emit('export-all')"
+            @export-selected="$emit('export-selected')"
+          />
           <span class="tool-columns">
             <column-setting-trigger
               :schema="schema"
@@ -125,16 +123,9 @@
           :empty-text="emptyText"
           @sort-change="$emit('sort-change', $event)"
           @selection-change="$emit('selection-change', $event)"
+          :selection="showSelection"
+          :selectable="selectable"
         >
-          <el-table-column
-            v-if="showSelection"
-            type="selection"
-            width="46"
-            align="center"
-            fixed="left"
-            :selectable="selectable"
-            :reserve-selection="reserveSelection"
-          />
           <el-table-column v-if="showIndex" type="index" label="序号" width="60" align="center" fixed="left" />
 
           <el-table-column
@@ -207,8 +198,9 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, watch } from 'vue'
-import { Download, InfoFilled, Refresh } from '@element-plus/icons-vue'
+import { InfoFilled, Refresh } from '@element-plus/icons-vue'
 import SmartTable from '@/components/base/SmartTable.vue'
+import ExportActions from '@/components/base/ExportActions.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
 import type { ColumnDef, ColumnItemState, FilterType } from '@/composables/useColumnConfig'
@@ -266,6 +258,7 @@ const props = withDefaults(
     summaryMethod?: (param: { columns: any[]; data: any[] }) => string[]
     showExport?: boolean
     exporting?: boolean
+  selectedCount?: number
     refreshing?: boolean
     actionWidth?: number | string
   }>(),
@@ -292,6 +285,7 @@ const props = withDefaults(
     summaryMethod: undefined,
     showExport: true,
     exporting: false,
+  selectedCount: 0,
     refreshing: false,
     actionWidth: 110
   }
@@ -305,7 +299,8 @@ const emit = defineEmits<{
   'sort-change': [value: any]
   'filter-change': [filters: Record<string, any>]
   'refresh': []
-  'export': []
+  'export-all': []
+  'export-selected': []
   'column-save': []
   'column-reset': []
   'update:states': [value: ColumnItemState[]]
