@@ -22,7 +22,11 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class ColumnConfigServiceImpl implements ColumnConfigService {
 
-    /** 已接入统一列设置的页面标识；新增页面必须在此登记，避免脏 key 写库 */
+    /**
+     * 已接入统一列设置的页面标识；新增页面必须在此登记，避免脏 key 写库。
+     * 漏登记的典型症状：列表页顶部红色提示「未登记页面标识：xxx」，且列设置读写报错
+     * （V63 司机管理 capacity:driver、收支交易明细都踩过）。
+     */
     static final Set<String> PAGE_KEYS = Set.of(
             "system:menu",
             "system:user",
@@ -48,6 +52,7 @@ public class ColumnConfigServiceImpl implements ColumnConfigService {
             "sign:waybill:signed",
             "capacity:vehicle",
             "capacity:vehicle-model",
+            "capacity:driver",
             "finance:pay-channel",
             "finance:bill:audit",
             "finance:bill:settle",
