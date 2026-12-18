@@ -3,61 +3,112 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">业务员管理</h2>
-        <p class="page-header__desc">维护业务员姓名、电话、所属组织；客户可按线路绑定业务员，开单自动带出</p>
+        <p class="page-header__desc">维护业务员姓名、电话、所属组织；列头可筛选、排序，支持列配置、导出与单元格复制</p>
       </div>
     </div>
 
     <div class="page-content">
       <div class="action-bar">
         <div class="action-left">
-          <el-input v-model="filters.keyword" class="keyword" placeholder="姓名 / 电话" clearable @keyup.enter="search" />
-          <el-select v-model="filters.status" placeholder="状态" clearable class="filter">
-            <el-option label="启用" :value="1" />
-            <el-option label="停用" :value="0" />
-          </el-select>
-          <el-button type="primary" @click="search">查询</el-button>
-          <el-button @click="resetFilters">重置</el-button>
+          <el-button type="primary" @click="openCreate">新增业务员</el-button>
         </div>
         <div class="action-right">
-          <el-button type="primary" @click="openCreate">新增业务员</el-button>
+          <el-button class="tool-reset" @click="resetFilters">重置</el-button>
+          <ExportActions
+            :selected-count="selectedIds.length"
+            :exporting="exporting"
+            @export-all="handleExport()"
+            @export-selected="handleExport(selectedIds)"
+          />
+
+          <column-setting-trigger
+            :schema="schema"
+            :states="states"
+            :loading="columnLoading"
+            :saving="columnSaving"
+            @update:states="onStatesUpdate"
+            @save="handleColumnSave"
+            @reset="handleColumnReset"
+          />
+
+          <el-pagination
+            v-model:current-page="page"
+            v-model:page-size="pageSize"
+            class="table-pager"
+            size="small"
+            background
+            :total="total"
+            :page-sizes="[20, 50, 100]"
+            layout="total, sizes, prev, pager, next"
+            @current-change="loadPage"
+            @size-change="handleSizeChange"
+          />
         </div>
       </div>
 
-      <el-table v-loading="loading" :data="rows" row-key="id" border stripe height="100%">
-        <el-table-column prop="salespersonName" label="业务员姓名" min-width="160" />
-        <el-table-column prop="phone" label="电话" min-width="150" />
-        <el-table-column prop="deptName" label="所属组织" min-width="160" />
-        <el-table-column label="状态" width="90" align="center">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 1 ? 'success' : 'danger'" size="small">
-              {{ row.status === 1 ? '启用' : '停用' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="remark" label="备注" min-width="180" />
-        <el-table-column prop="updateTime" label="修改时间" width="170" />
-        <el-table-column label="操作" width="210" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="primary" @click="toggleStatus(row)">
-              {{ row.status === 1 ? '停用' : '启用' }}
-            </el-button>
-            <el-button link type="danger" @click="remove(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+      <div class="table-wrap">
+        <smart-table
+          ref="tableRef"
+          v-loading="loading"
+          :data="rows"
+          row-key="id"
+          height="100%"
+          border
+          scrollbar-always-on
+          show-overflow-tooltip
+          persist-key="customer:salesperson"
+          :column-order="columnOrder"
+          :column-hidden="hiddenKeys"
+          :column-sortable="sortableMap"
+          class="salesperson-table"
+          empty-text="暂无匹配的业务员"
+          @sort-change="handleSortChange"
+          @selection-change="onSelectionChange"
+        >
+          <el-table-column type="index" label="序号" width="60" align="center" fixed="left" :index="indexMethod" />
 
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="pageSize"
-          background
-          :total="total"
-          :page-sizes="[20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
-          @current-change="loadPage"
-          @size-change="handleSizeChange"
-        />
+          <el-table-column
+            v-for="def in visibleColumns"
+            :key="def.key"
+            :prop="def.prop"
+            :label="def.label"
+            :width="def.width"
+            :min-width="def.width ? undefined : 140"
+            :align="def.align"
+            :fixed="def.key === 'salespersonName' ? 'left' : undefined"
+          >
+            <template #header>
+              <div class="col-head">
+                <span class="col-head__label">{{ def.label }}</span>
+                <column-filter
+                  v-if="col(def.key).filterType !== 'none'"
+                  v-model="filters[def.key]"
+                  :type="col(def.key).filterType"
+                  :select-multiple="col(def.key).selectMultiple ?? false"
+                  :options="def.filterOptions"
+                  @change="onFilterChange"
+                />
+              </div>
+            </template>
+            <template #default="{ row }">
+              <el-tag v-if="def.key === 'status'" :type="row.status === 1 ? 'success' : 'danger'" size="small">
+                {{ row.status === 1 ? '启用' : '停用' }}
+              </el-tag>
+              <span v-else-if="def.key === 'updateTime'">{{ formatDateTime(row.updateTime) }}</span>
+              <span v-else>{{ cellText(row[def.key]) }}</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="操作" width="210" fixed="right" align="center">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button link type="primary" size="small" @click="toggleStatus(row)">
+                {{ row.status === 1 ? '停用' : '启用' }}
+              </el-button>
+              <el-button link type="danger" size="small" @click="remove(row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </smart-table>
       </div>
     </div>
 
@@ -93,31 +144,93 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import SmartTable from '@/components/base/SmartTable.vue'
 import PageDrawer from '@/components/base/PageDrawer.vue'
+import ExportActions from '@/components/base/ExportActions.vue'
+import ColumnFilter from '@/components/base/ColumnFilter.vue'
+import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
+import type { ColumnDef, ColumnItemState } from '@/composables/useColumnConfig'
+import { useColumnConfig } from '@/composables/useColumnConfig'
 import { useUserStore } from '@/stores/user'
 import { getManageScope } from '@/api/system/dept'
 import type { ManageScopeNode } from '@/types/dept'
 import {
   createSalesperson,
   deleteSalesperson,
+  exportSalespersons,
   getSalespersonDetail,
   getSalespersonPage,
   updateSalesperson,
   updateSalespersonStatus
 } from '@/api/salesperson'
+import { downloadCsv, exportStamp } from '@/utils/download'
+import { formatDateTime } from '@/utils/operationDict'
 import type { SalespersonRecord, SalespersonSavePayload } from '@/types/customer'
 
 defineOptions({ name: 'CustomerSalesperson' })
 
 const userStore = useUserStore()
+
+const deptFilterOptions = reactive<{ label: string; value: number }[]>([])
+
+const schema: ColumnDef[] = [
+  { key: 'salespersonName', label: '业务员姓名', prop: 'salespersonName', minWidth: 160, filterType: 'text' },
+  { key: 'phone', label: '电话', prop: 'phone', minWidth: 150, filterType: 'text' },
+  {
+    key: 'deptName',
+    label: '所属组织',
+    prop: 'deptName',
+    minWidth: 160,
+    filterType: 'select',
+    filterOptions: deptFilterOptions,
+    sortable: false
+  },
+  {
+    key: 'status',
+    label: '状态',
+    prop: 'status',
+    width: 90,
+    align: 'center',
+    filterType: 'select',
+    filterOptions: [
+      { label: '启用', value: '1' },
+      { label: '停用', value: '0' }
+    ]
+  },
+  { key: 'remark', label: '备注', prop: 'remark', minWidth: 180, filterType: 'text', sortable: false },
+  { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 170, filterType: 'daterange' }
+]
+
+const {
+  states,
+  loading: columnLoading,
+  saving: columnSaving,
+  col,
+  isVisible,
+  columnOrder,
+  hiddenKeys,
+  sortableMap,
+  load: loadColumnConfig,
+  save: saveColumnConfig,
+  reset: resetColumnConfig
+} = useColumnConfig('customer:salesperson', schema)
+
+const tableRef = ref<InstanceType<typeof SmartTable>>()
 const rows = ref<SalespersonRecord[]>([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
 const loading = ref(false)
-const filters = reactive<{ keyword: string; status?: number }>({ keyword: '' })
+const exporting = ref(false)
+const selectedIds = ref<number[]>([])
+const filters = reactive<Record<string, any>>({})
+const sortState = reactive<{ sortBy?: string; sortOrder?: 'asc' | 'desc' }>({
+  sortBy: undefined,
+  sortOrder: undefined
+})
+
 const deptOptions = ref<{ id: number; label: string }[]>([])
 
 const drawerVisible = ref(false)
@@ -137,6 +250,13 @@ const rules: FormRules = {
   deptId: [{ required: true, message: '请选择所属组织', trigger: 'change' }]
 }
 
+const visibleColumns = computed(() => schema.filter((item) => isVisible(item.key)))
+
+function cellText(value: unknown) {
+  if (value === null || value === undefined || value === '') return '—'
+  return value
+}
+
 function flatten(nodes: ManageScopeNode[], prefix = ''): { id: number; label: string }[] {
   const result: { id: number; label: string }[] = []
   for (const node of nodes) {
@@ -146,36 +266,132 @@ function flatten(nodes: ManageScopeNode[], prefix = ''): { id: number; label: st
   return result
 }
 
+function initFilters() {
+  schema.forEach((item) => {
+    if (item.filterType === 'daterange' || (item.filterType === 'select' && item.selectMultiple)) {
+      filters[item.key] = []
+    } else {
+      filters[item.key] = undefined
+    }
+  })
+}
+
+function buildFilterParams(): Record<string, string> {
+  const params: Record<string, string> = {}
+  schema.forEach((item) => {
+    if (!isVisible(item.key)) return
+    const value = filters[item.key]
+    if (item.filterType === 'daterange') {
+      const [start, end] = Array.isArray(value) ? value : []
+      if (start || end) params[`f_${item.key}`] = `${start || ''}~${end || ''}`
+      return
+    }
+    if (Array.isArray(value)) {
+      if (value.length) params[`f_${item.key}`] = value.join(',')
+      return
+    }
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      params[`f_${item.key}`] = String(value).trim()
+    }
+  })
+  return params
+}
+
+function indexMethod(index: number): number {
+  return (page.value - 1) * pageSize.value + index + 1
+}
+
 async function loadPage() {
   loading.value = true
   try {
     const result = await getSalespersonPage({
-      keyword: filters.keyword.trim() || undefined,
-      status: filters.status,
-      pageNum: page.value,
-      pageSize: pageSize.value
+      ...buildFilterParams(),
+      page: page.value,
+      pageSize: pageSize.value,
+      sortBy: sortState.sortBy,
+      sortOrder: sortState.sortOrder
     })
-    rows.value = result.records
-    total.value = result.total
+    rows.value = result.records || []
+    total.value = result.total || 0
   } catch (error) {
+    rows.value = []
+    total.value = 0
     ElMessage.error((error as { message?: string })?.message || '业务员列表加载失败')
   } finally {
     loading.value = false
   }
 }
 
-function search() {
-  page.value = 1
-  loadPage()
-}
-function resetFilters() {
-  filters.keyword = ''
-  filters.status = undefined
-  search()
-}
 function handleSizeChange() {
   page.value = 1
-  loadPage()
+  void loadPage()
+}
+
+function handleSortChange({ prop, order }: { prop?: string; order?: 'ascending' | 'descending' | null }) {
+  if (!order || !prop) {
+    sortState.sortBy = undefined
+    sortState.sortOrder = undefined
+  } else {
+    sortState.sortBy = prop
+    sortState.sortOrder = order === 'ascending' ? 'asc' : 'desc'
+  }
+  page.value = 1
+  void loadPage()
+}
+
+let textTimer: ReturnType<typeof setTimeout> | undefined
+
+function onFilterChange() {
+  if (textTimer) clearTimeout(textTimer)
+  textTimer = setTimeout(() => {
+    page.value = 1
+    void loadPage()
+  }, 300)
+}
+
+function resetFilters() {
+  initFilters()
+  sortState.sortBy = undefined
+  sortState.sortOrder = undefined
+  tableRef.value?.getTable()?.clearSort()
+  page.value = 1
+  void loadPage()
+}
+
+function onStatesUpdate(next: ColumnItemState[]) {
+  states.value = next
+}
+
+async function handleColumnSave() {
+  await saveColumnConfig()
+}
+
+async function handleColumnReset() {
+  await resetColumnConfig()
+  tableRef.value?.resetColumnWidths()
+  page.value = 1
+  void loadPage()
+}
+
+/** 导出：后端按当前筛选全量导出；传 ids 时只导勾选记录 */
+async function handleExport(ids?: number[]) {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    const params = buildFilterParams() as Record<string, unknown>
+    if (ids && ids.length) params.ids = ids.join(',')
+    const blob = await exportSalespersons(params)
+    downloadCsv(blob, `业务员管理_${exportStamp()}.csv`)
+  } catch (error) {
+    const message = (error as { message?: string })?.message
+    if (message) ElMessage.error(message)
+  } finally {
+    exporting.value = false
+  }
+}
+
+function onSelectionChange(selection: SalespersonRecord[]) {
+  selectedIds.value = selection.map((row) => row.id)
 }
 
 function resetForm() {
@@ -262,9 +478,14 @@ async function remove(row: SalespersonRecord) {
 }
 
 onMounted(async () => {
+  initFilters()
+  void loadColumnConfig()
   try {
     const scope = await getManageScope()
-    deptOptions.value = flatten(scope.tree || [])
+    const options = flatten(scope.tree || [])
+    deptOptions.value = options
+    deptFilterOptions.splice(0, deptFilterOptions.length,
+      ...options.map((item) => ({ label: item.label, value: item.id })))
   } catch {
     // 机构下拉失败不阻断列表
   }
@@ -273,17 +494,39 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.keyword {
-  width: 220px;
+.table-wrap {
+  flex: 1;
+  min-height: 0;
 }
-.filter {
-  width: 120px;
+
+.salesperson-table :deep(.el-table__header th) {
+  height: 61px;
+  padding: 2px 0;
 }
-.pager {
+
+.salesperson-table :deep(.el-table__header th .cell) {
+  overflow: visible;
+  line-height: 1.4;
+}
+
+.col-head {
   display: flex;
-  justify-content: flex-end;
-  padding: 12px 0;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
 }
+
+.col-head__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--font-weight-medium);
+}
+
+.table-pager {
+  margin-left: 4px;
+}
+
 .full {
   width: 100%;
 }
