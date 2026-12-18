@@ -142,8 +142,8 @@
             </template>
           </el-table-column>
 
-          <!-- 操作列不做右侧固定：窄屏下固定列会盖住「修改时间」，让整表横向滚动更可控 -->
-          <el-table-column label="操作" width="156" align="center">
+          <!-- 操作列右侧固定，与车辆/司机管理一致：横向滚动时操作列常驻，宽度按三按钮单行完整显示 -->
+          <el-table-column label="操作" width="180" fixed="right" align="center">
             <template #default="{ row }">
               <el-button v-if="canEdit" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
               <el-button v-if="canEdit" link type="warning" size="small" @click="toggleStatus(row)">
@@ -233,6 +233,12 @@ const schema: ColumnDef[] = [
   // 列宽按「表头文字 + 漏斗」实测需要值给：车长(米) 需 86px（98）、归属部门/使用范围需 91（100）、
   // 排序号无漏斗需 63（74）；列宽合计 1215，1440 视口表宽 1158 需横向滚动 57px（只影响末尾操作列）。
   { key: 'lengthM', label: '车长(米)', prop: 'lengthM', width: 98, align: 'right', filterType: 'numberrange' },
+  // 「修改时间/修改人」紧跟车长：960 下左固定列占 226px、右固定操作列占 190px，
+  // 中间滚动区只剩约 534px，时间列排在「状态」之后会被固定列挡住；排到第 3 列后
+  // 1440/1280/960 三档首屏都能完整看到修改时间。
+  // 修改时间 185：19 位时间串实测文本 140px，单元格内容区 = 列宽 - 45，185 下可完整显示
+  { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 185, filterType: 'daterange' },
+  { key: 'updateByName', label: '修改人', prop: 'updateByName', width: 120, filterType: 'text' },
   {
     key: 'deptName',
     label: '归属部门',
@@ -261,12 +267,6 @@ const schema: ColumnDef[] = [
       { label: '停用', value: 'false' }
     ]
   },
-  // 「修改时间/修改人」紧跟在状态之后：13 列在 960 视口放不下（表宽 830 < 列宽合计 1215），
-  // 这两列排在末尾时会被挤到横向滚动区，窄屏看起来像「整列消失」；前移到可见区后，
-  // 1440/1280/960 三档首屏都能看到修改时间，剩余低频列（排序/备注/操作）靠横向滚动查看。
-  // 修改时间 185：19 位时间串实测文本 140px，单元格内容区 = 列宽 - 45，185 下可完整显示
-  { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 185, filterType: 'daterange' },
-  { key: 'updateByName', label: '修改人', prop: 'updateByName', width: 120, filterType: 'text' },
   { key: 'sortOrder', label: '排序', prop: 'sortOrder', width: 74, align: 'center', filterType: 'none' },
   { key: 'remark', label: '备注', prop: 'remark', width: 80, filterType: 'text' }
 ]
@@ -286,8 +286,8 @@ const {
   reset: resetColumnConfig
 } = useColumnConfig('capacity:vehicle-model', schema, {
   // 存量配置保存的是旧顺序（修改时间在末尾），仅改 schema 默认顺序不生效；
-  // 用 moveAfter 把「修改时间/修改人」挪到状态之后，保证老用户也能在窄屏首屏看到时间列。
-  moveAfter: { updateTime: 'status', updateByName: 'updateTime' }
+  // 用 moveAfter 把「修改时间/修改人」挪到车长之后，保证老用户窄屏首屏也能看到时间列。
+  moveAfter: { updateTime: 'lengthM', updateByName: 'updateTime' }
 })
 
 const tableRef = ref<InstanceType<typeof SmartTable>>()
