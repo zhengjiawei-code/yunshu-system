@@ -38,6 +38,7 @@ public class ColumnConfigServiceImpl implements ColumnConfigService {
             "system:route-library",
             "operation:waybill",
             "customer:archive",
+            "customer:salesperson",
             "pickup:customer",
             "delivery:dispatch",
             "transfer:out",
