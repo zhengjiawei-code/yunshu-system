@@ -1,5 +1,6 @@
 package com.yunshu.modules.system.route.vo;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -60,6 +61,7 @@ public class RouteVO {
 
     private String updateByName;
 
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
 
     /** ALL=全部（0 号行）；COUNT=按公司授权；分公司视角为空 */

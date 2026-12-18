@@ -56,7 +56,7 @@
           <template #default="{ row }">{{ row.grantByName || '—' }}</template>
         </el-table-column>
         <el-table-column label="授权时间" width="180" align="center">
-          <template #default="{ row }">{{ row.grantTime || '—' }}</template>
+          <template #default="{ row }">{{ formatDateTime(row.grantTime) }}</template>
         </el-table-column>
         <el-table-column label="操作" width="110" align="right">
           <template #default="{ row }">
@@ -91,6 +91,7 @@ import type { RouteGrantRecord } from '@/types/route'
 import { getDeptOptions } from '@/api/system/dept'
 import { getRouteGrants, grantRoute, revokeRouteGrant } from '@/api/system/route'
 import StatusTag from '@/components/base/StatusTag.vue'
+import { formatDateTime } from '@/utils/operationDict'
 
 const props = defineProps<{
   modelValue: boolean

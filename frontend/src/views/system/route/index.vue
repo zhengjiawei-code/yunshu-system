@@ -415,6 +415,7 @@
                       />
                     </div>
                   </template>
+                  <template #default="{ row }">{{ formatDateTime(row.updateTime) }}</template>
                 </el-table-column>
 
                 <el-table-column label="操作" width="120" fixed="right" align="right">
@@ -1083,6 +1084,7 @@
                           />
                         </div>
                       </template>
+                      <template #default="{ row }">{{ formatDateTime(row.updateTime) }}</template>
                     </el-table-column>
 
                     <el-table-column v-if="isHq && transferColumnState.grantScope" prop="grantScope" label="授权范围" width="110" align="center" sortable="custom">
@@ -1260,6 +1262,7 @@ import ExportActions from '@/components/base/ExportActions.vue'
 import StatusTag from '@/components/base/StatusTag.vue'
 import SmartTable from '@/components/base/SmartTable.vue'
 import { isTextMatchMode, type TextMatchMode } from '@/utils/textFilter'
+import { formatDateTime } from '@/utils/operationDict'
 import { downloadCsv as downloadBlob } from '@/utils/download'
 import RouteFormDrawer from './components/RouteFormDrawer.vue'
 import RouteFieldEditor from './components/RouteFieldEditor.vue'

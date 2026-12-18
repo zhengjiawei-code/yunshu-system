@@ -261,6 +261,7 @@
                 />
               </div>
             </template>
+            <template #default="{ row }">{{ formatDateTime(row.updateTime) }}</template>
           </el-table-column>
 
           <el-table-column v-if="isVisible('remark')" prop="remark" label="备注" min-width="160">
@@ -319,6 +320,7 @@ import { deleteCarrier, exportCarriers, getCarrierPage } from '@/api/system/carr
 import { getManageScope } from '@/api/system/dept'
 import { useColumnConfig } from '@/composables/useColumnConfig'
 import { isTextMatchMode, type TextMatchMode } from '@/utils/textFilter'
+import { formatDateTime } from '@/utils/operationDict'
 import { downloadCsv } from '@/utils/download'
 import StatusTag from '@/components/base/StatusTag.vue'
 import SmartTable from '@/components/base/SmartTable.vue'

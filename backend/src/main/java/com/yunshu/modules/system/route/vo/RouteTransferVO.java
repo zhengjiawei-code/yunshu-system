@@ -1,5 +1,6 @@
 package com.yunshu.modules.system.route.vo;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -73,6 +74,7 @@ public class RouteTransferVO {
 
     private String updateByName;
 
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
 
     private String grantScope;
