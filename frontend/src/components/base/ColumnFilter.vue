@@ -110,27 +110,39 @@
     </div>
   </el-popover>
 
-  <div v-else-if="type === 'numberrange'" class="number-range">
-    <el-input-number
-      :model-value="numberRange[0]"
-      size="small"
-      :controls="false"
-      :min="numberMin"
-      placeholder="最小"
-      @update:model-value="(value: number | undefined) => onRangeUpdate(0, value)"
-      @change="emit('change')"
-    />
-    <span class="number-range__split">~</span>
-    <el-input-number
-      :model-value="numberRange[1]"
-      size="small"
-      :controls="false"
-      :min="numberMin"
-      placeholder="最大"
-      @update:model-value="(value: number | undefined) => onRangeUpdate(1, value)"
-      @change="emit('change')"
-    />
-  </div>
+  <el-popover
+    v-else-if="type === 'numberrange'"
+    ref="numberPopoverRef"
+    placement="bottom-start"
+    :width="232"
+    trigger="click"
+    :teleported="true"
+    popper-class="col-filter-popper"
+    @show="syncNumberDraft"
+  >
+    <template #reference>
+      <button
+        type="button"
+        class="col-filter__trigger"
+        :class="{ 'is-active': hasNumberRange }"
+        @click.stop
+      >
+        <el-icon><Filter /></el-icon>
+        <span v-if="hasNumberRange" class="col-filter__value">{{ numberLabel }}</span>
+      </button>
+    </template>
+    <div class="col-filter__panel" @click.stop>
+      <div class="number-range">
+        <el-input-number v-model="numberDraftMin" size="small" :controls="false" placeholder="最小" />
+        <span class="number-range__split">~</span>
+        <el-input-number v-model="numberDraftMax" size="small" :controls="false" placeholder="最大" />
+      </div>
+      <div class="col-filter__ops">
+        <el-button link size="small" @click="clearNumber">清空</el-button>
+        <el-button type="primary" size="small" @click="confirmNumber">确定</el-button>
+      </div>
+    </div>
+  </el-popover>
 </template>
 
 <script setup lang="ts">
@@ -197,12 +209,6 @@ function onUpdate(value: any) {
   emit('update:modelValue', value)
 }
 
-function onRangeUpdate(index: number, value: number | undefined) {
-  const next: [number | undefined, number | undefined] = [...numberRange.value]
-  next[index] = value
-  emit('update:modelValue', next)
-}
-
 /* 日期区间：表头只留漏斗入口，区间在弹出层里选，确认后才回写并触发查询 */
 const rangePopoverRef = ref<{ hide?: () => void } | null>(null)
 const rangeDraft = ref<[string, string] | null>(null)
@@ -242,6 +248,43 @@ function confirmRange() {
 function clearRange() {
   rangeDraft.value = null
   rangePopoverRef.value?.hide?.()
+  emit('update:modelValue', [])
+  emit('change')
+}
+
+/* 数值区间：与日期区间同一交互，表头只留漏斗入口 */
+const numberPopoverRef = ref<{ hide?: () => void } | null>(null)
+const numberDraftMin = ref<number | undefined>(undefined)
+const numberDraftMax = ref<number | undefined>(undefined)
+
+const hasNumberRange = computed(() => {
+  const [min, max] = numberRange.value
+  return min != null || max != null
+})
+
+const numberLabel = computed(() => {
+  const [min, max] = numberRange.value
+  return `${min ?? ''}~${max ?? ''}`
+})
+
+function syncNumberDraft() {
+  const [min, max] = numberRange.value
+  numberDraftMin.value = min ?? undefined
+  numberDraftMax.value = max ?? undefined
+}
+
+function confirmNumber() {
+  const min = numberDraftMin.value ?? undefined
+  const max = numberDraftMax.value ?? undefined
+  numberPopoverRef.value?.hide?.()
+  emit('update:modelValue', min == null && max == null ? [] : [min, max])
+  emit('change')
+}
+
+function clearNumber() {
+  numberDraftMin.value = undefined
+  numberDraftMax.value = undefined
+  numberPopoverRef.value?.hide?.()
   emit('update:modelValue', [])
   emit('change')
 }

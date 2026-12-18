@@ -610,8 +610,10 @@ function tableContentWidth(): number {
 
 /** 单元格左右内边距 + 复制按钮占位合计（td 16 + .cell 34） */
 const FILL_CELL_PAD = 50
-/** 表头排序/筛选箭头与安全余量（含排序箭头占位与筛选控件内边距，避免输入框/列名被裁） */
-const FILL_HEADER_EXTRA = 46
+/** 表头内联筛选控件（输入框/下拉）额外余量 */
+const FILL_HEADER_EXTRA = 24
+/** 表头只有筛选漏斗/排序入口时的余量：漏斗不占横向，仅给排序箭头留位 */
+const FILL_HEADER_ICON_EXTRA = 20
 /** 测量安全余量，规避亚像素取整与徽标外边距导致的省略号 */
 const FILL_SAFETY = 12
 /** 徽标/标签/状态列额外安全量 */
@@ -646,8 +648,20 @@ function fillHeaderNeed(col: any, index: number, th = fillHeaderCell(index)): nu
   } else {
     textWidth = measureTextWidth(label, '12px sans-serif')
   }
-  const hasControl = !!th.querySelector('.caret-wrapper') || !!th.querySelector('.column-filter')
-  return Math.ceil(textWidth + FILL_CELL_PAD + (hasControl ? FILL_HEADER_EXTRA : FILL_SAFETY))
+  const hasInlineFilter = !!th.querySelector(
+    '.col-head input, .col-head .el-select, .col-head .el-date-editor, .col-head .el-input-number'
+  )
+  if (hasInlineFilter) {
+    return Math.ceil(textWidth + FILL_CELL_PAD + FILL_HEADER_EXTRA)
+  }
+  // 无内联控件时列宽只跟列名走：左右留白取表头真实内边距，避免为一对输入框买单
+  const cell = th.querySelector<HTMLElement>('.cell')
+  const cellStyle = cell ? getComputedStyle(cell) : null
+  const sidePad = cellStyle
+    ? parseFloat(cellStyle.paddingLeft) + parseFloat(cellStyle.paddingRight)
+    : 24
+  const hasCaret = !!th.querySelector('.caret-wrapper')
+  return Math.ceil(textWidth + sidePad + 4 + (hasCaret ? FILL_HEADER_ICON_EXTRA : 0))
 }
 
 /** 内容需求宽：当前页最长内容（文本用 Range，徽标/按钮按子元素右边界量，均取真实字体） */

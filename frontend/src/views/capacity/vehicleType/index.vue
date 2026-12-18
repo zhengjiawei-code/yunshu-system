@@ -724,6 +724,12 @@ onBeforeUnmount(() => {
   font-weight: var(--font-weight-medium);
 }
 
+/* 表头左右留白收窄到 8px，让「车长(米)」这类短内容列不必为大内边距买单 */
+.model-table :deep(.el-table__header th .cell) {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
 .table-pager {
   margin-left: 4px;
 }
