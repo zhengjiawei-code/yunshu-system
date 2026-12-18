@@ -58,6 +58,12 @@ public class CustomerQuery {
 
     private LocalDate updateTimeEnd;
 
+    /** 签约时间起始（含）；biz_customer.sign_time 为 DATE 列 */
+    private LocalDate signTimeStart;
+
+    /** 签约时间结束（含） */
+    private LocalDate signTimeEnd;
+
     private String filterModes;
 
     private String sortBy;
@@ -114,6 +120,13 @@ public class CustomerQuery {
                     if (range != null) {
                         query.setUpdateTimeStart(parseDate(range[0]));
                         query.setUpdateTimeEnd(parseDate(range[1]));
+                    }
+                }
+                case "signTime" -> {
+                    String[] range = splitRange(text);
+                    if (range != null) {
+                        query.setSignTimeStart(parseDate(range[0]));
+                        query.setSignTimeEnd(parseDate(range[1]));
                     }
                 }
                 default -> {

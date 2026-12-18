@@ -379,7 +379,7 @@ const schema: ColumnDef[] = [
   { key: 'companyName', label: '公司名称', prop: 'companyName', minWidth: 180, priority: 10, hideBelow: 1600, filterType: 'text', defaultHidden: true },
   { key: 'useScope', label: '使用范围', prop: 'useScope', width: 120, priority: 10, hideBelow: 1600, align: 'center', filterType: 'select', filterOptions: USE_SCOPE_OPTIONS, defaultHidden: true },
   { key: 'monthlyPeriod', label: '月结账期', prop: 'monthlyPeriod', width: 110, priority: 10, hideBelow: 1600, align: 'center', filterType: 'select', filterOptions: MONTHLY_PERIOD_OPTIONS, defaultHidden: true },
-  { key: 'signTime', label: '签约时间', prop: 'signTime', width: 120, priority: 10, hideBelow: 1600, align: 'center', filterType: 'none', defaultHidden: true },
+  { key: 'signTime', label: '签约时间', prop: 'signTime', width: 120, priority: 10, hideBelow: 1600, align: 'center', filterType: 'daterange', defaultHidden: true },
   { key: 'contractValidTo', label: '合同到期', prop: 'contractValidTo', width: 120, priority: 10, hideBelow: 1600, align: 'center', filterType: 'none', defaultHidden: true },
   { key: 'remark', label: '备注', prop: 'remark', minWidth: 160, priority: 10, hideBelow: 1600, filterType: 'text', defaultHidden: true },
   { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 170, priority: 10, hideBelow: 1600, filterType: 'daterange', defaultHidden: true }
