@@ -1,79 +1,119 @@
 <template>
-  <text-mode-filter
-    v-if="type === 'text' && filterMode === 'multi'"
-    :model-value="(modelValue as string | undefined) ?? ''"
-    :mode="textMode"
-    :placeholder="placeholder"
-    @update:model-value="onUpdate"
-    @update:mode="(value) => emit('update:mode', value)"
-    @change="emit('change')"
-  />
-
-  <el-input
-    v-else-if="type === 'text'"
-    :model-value="(modelValue as string | undefined) ?? ''"
-    size="small"
-    clearable
-    :placeholder="placeholder"
-    @update:model-value="onUpdate"
-    @input="emit('change')"
-    @clear="emit('change')"
-  />
-
-  <el-select
-    v-else-if="type === 'select'"
-    :model-value="selectValue"
-    size="small"
-    :multiple="selectMultiple"
-    :collapse-tags="selectMultiple"
-    :collapse-tags-tooltip="selectMultiple"
-    clearable
-    :placeholder="placeholder"
+  <!-- 统一交互：表头只留漏斗入口，任何筛选类型都在弹层里编辑，确认后才回写并触发查询 -->
+  <el-popover
+    v-if="type === 'text'"
+    ref="textPopoverRef"
+    placement="bottom-start"
+    :width="240"
+    trigger="click"
     :teleported="true"
-    @update:model-value="onUpdate"
-    @change="emit('change')"
+    popper-class="col-filter-popper"
+    @show="syncTextDraft"
   >
-    <el-option
-      v-for="item in options"
-      :key="String(item.value)"
-      :label="item.label"
-      :value="item.value"
-    />
-  </el-select>
+    <template #reference>
+      <button type="button" class="col-filter__trigger" :class="{ 'is-active': hasText }" @click.stop>
+        <el-icon><Filter /></el-icon>
+        <span v-if="hasText" class="col-filter__value">{{ textLabel }}</span>
+      </button>
+    </template>
+    <div class="col-filter__panel" @click.stop>
+      <text-mode-filter
+        v-if="filterMode === 'multi'"
+        v-model="textDraft"
+        :mode="textMode"
+        :placeholder="placeholder"
+        @update:mode="(value) => emit('update:mode', value)"
+        @keyup.enter="confirmText"
+      />
+      <el-input
+        v-else
+        v-model="textDraft"
+        size="small"
+        clearable
+        :placeholder="placeholder"
+        @keyup.enter="confirmText"
+      />
+      <div class="col-filter__ops">
+        <el-button link size="small" @click="clearText">清空</el-button>
+        <el-button type="primary" size="small" @click="confirmText">确定</el-button>
+      </div>
+    </div>
+  </el-popover>
 
-  <el-select
-    v-else-if="type === 'multiselect'"
-    :model-value="(modelValue as Array<string | number>) ?? []"
-    size="small"
-    multiple
-    collapse-tags
-    collapse-tags-tooltip
-    clearable
-    :placeholder="placeholder"
+  <el-popover
+    v-else-if="type === 'select' || type === 'multiselect'"
+    ref="selectPopoverRef"
+    placement="bottom-start"
+    :width="220"
+    trigger="click"
     :teleported="true"
-    @update:model-value="onUpdate"
-    @change="emit('change')"
+    popper-class="col-filter-popper"
+    @show="syncSelectDraft"
   >
-    <el-option
-      v-for="item in options"
-      :key="String(item.value)"
-      :label="item.label"
-      :value="item.value"
-    />
-  </el-select>
+    <template #reference>
+      <button type="button" class="col-filter__trigger" :class="{ 'is-active': hasSelect }" @click.stop>
+        <el-icon><Filter /></el-icon>
+        <span v-if="hasSelect" class="col-filter__value">{{ selectLabel }}</span>
+      </button>
+    </template>
+    <div class="col-filter__panel" @click.stop>
+      <el-select
+        v-model="selectDraft"
+        size="small"
+        class="col-filter__select"
+        :multiple="type === 'multiselect' || selectMultiple"
+        :collapse-tags="type === 'multiselect' || selectMultiple"
+        collapse-tags-tooltip
+        clearable
+        :placeholder="placeholder"
+        :teleported="false"
+      >
+        <el-option
+          v-for="item in options"
+          :key="String(item.value)"
+          :label="item.label"
+          :value="item.value"
+        />
+      </el-select>
+      <div class="col-filter__ops">
+        <el-button link size="small" @click="clearSelect">清空</el-button>
+        <el-button type="primary" size="small" @click="confirmSelect">确定</el-button>
+      </div>
+    </div>
+  </el-popover>
 
-  <el-date-picker
+  <el-popover
     v-else-if="type === 'date'"
-    :model-value="(modelValue as string | undefined)"
-    size="small"
-    type="date"
-    value-format="YYYY-MM-DD"
-    :placeholder="placeholder"
-    clearable
+    ref="datePopoverRef"
+    placement="bottom-start"
+    :width="200"
+    trigger="click"
     :teleported="true"
-    @update:model-value="onUpdate"
-    @change="emit('change')"
-  />
+    popper-class="col-filter-popper"
+    @show="syncDateDraft"
+  >
+    <template #reference>
+      <button type="button" class="col-filter__trigger" :class="{ 'is-active': !!dateDraft }" @click.stop>
+        <el-icon><Filter /></el-icon>
+        <span v-if="dateDraft" class="col-filter__value">{{ dateDraft }}</span>
+      </button>
+    </template>
+    <div class="col-filter__panel" @click.stop>
+      <el-date-picker
+        v-model="dateDraft"
+        size="small"
+        type="date"
+        value-format="YYYY-MM-DD"
+        :placeholder="placeholder"
+        :teleported="false"
+        class="col-filter__date"
+      />
+      <div class="col-filter__ops">
+        <el-button link size="small" @click="clearDate">清空</el-button>
+        <el-button type="primary" size="small" @click="confirmDate">确定</el-button>
+      </div>
+    </div>
+  </el-popover>
 
   <el-popover
     v-else-if="type === 'daterange'"
@@ -190,24 +230,102 @@ const emit = defineEmits<{
 
 const options = computed(() => props.options || [])
 
-const selectValue = computed(() => {
-  if (props.selectMultiple) {
-    if (Array.isArray(props.modelValue)) return props.modelValue
-    if (props.modelValue === undefined || props.modelValue === null || props.modelValue === '') return []
-    return [props.modelValue]
-  }
-  return Array.isArray(props.modelValue) ? props.modelValue[0] : props.modelValue
+/* 文本列：漏斗入口 + 弹层输入 */
+const textPopoverRef = ref<{ hide?: () => void } | null>(null)
+const textDraft = ref('')
+
+const hasText = computed(() => String(props.modelValue ?? '').trim() !== '')
+const textLabel = computed(() => {
+  const text = String(props.modelValue ?? '').trim()
+  return text.length > 10 ? `${text.slice(0, 10)}…` : text
 })
+
+function syncTextDraft() {
+  textDraft.value = String(props.modelValue ?? '')
+}
+
+function confirmText() {
+  const value = textDraft.value.trim()
+  textPopoverRef.value?.hide?.()
+  emit('update:modelValue', value)
+  emit('change')
+}
+
+function clearText() {
+  textDraft.value = ''
+  textPopoverRef.value?.hide?.()
+  emit('update:modelValue', '')
+  emit('change')
+}
+
+/* 下拉列（含多选）：漏斗入口 + 弹层选择 */
+const selectPopoverRef = ref<{ hide?: () => void } | null>(null)
+const selectDraft = ref<any>('')
+
+const isMultiSelect = computed(() => props.type === 'multiselect' || props.selectMultiple)
+const hasSelect = computed(() => {
+  const value = props.modelValue
+  if (Array.isArray(value)) return value.length > 0
+  return value !== undefined && value !== null && value !== ''
+})
+const selectLabel = computed(() => {
+  const value = props.modelValue
+  if (Array.isArray(value)) return value.length ? `已选${value.length}项` : ''
+  const hit = options.value.find((item) => String(item.value) === String(value))
+  return hit ? hit.label : String(value ?? '')
+})
+
+function syncSelectDraft() {
+  const value = props.modelValue
+  if (isMultiSelect.value) {
+    selectDraft.value = Array.isArray(value) ? [...value] : value === undefined || value === null || value === '' ? [] : [value]
+  } else {
+    selectDraft.value = Array.isArray(value) ? value[0] ?? '' : value ?? ''
+  }
+}
+
+function confirmSelect() {
+  const value = isMultiSelect.value
+    ? Array.isArray(selectDraft.value) ? [...selectDraft.value] : []
+    : selectDraft.value ?? ''
+  selectPopoverRef.value?.hide?.()
+  emit('update:modelValue', value)
+  emit('change')
+}
+
+function clearSelect() {
+  selectDraft.value = isMultiSelect.value ? [] : ''
+  selectPopoverRef.value?.hide?.()
+  emit('update:modelValue', isMultiSelect.value ? [] : '')
+  emit('change')
+}
+
+/* 单日期：与区间同交互 */
+const datePopoverRef = ref<{ hide?: () => void } | null>(null)
+const dateDraft = ref('')
+
+function syncDateDraft() {
+  dateDraft.value = String(props.modelValue ?? '')
+}
+
+function confirmDate() {
+  datePopoverRef.value?.hide?.()
+  emit('update:modelValue', dateDraft.value || '')
+  emit('change')
+}
+
+function clearDate() {
+  dateDraft.value = ''
+  datePopoverRef.value?.hide?.()
+  emit('update:modelValue', '')
+  emit('change')
+}
 
 const numberRange = computed<[number | undefined, number | undefined]>(() => {
   const value = props.modelValue
   if (Array.isArray(value)) return [value[0] as number, value[1] as number]
   return [undefined, undefined]
 })
-
-function onUpdate(value: any) {
-  emit('update:modelValue', value)
-}
 
 /* 日期区间：表头只留漏斗入口，区间在弹出层里选，确认后才回写并触发查询 */
 const rangePopoverRef = ref<{ hide?: () => void } | null>(null)
@@ -355,6 +473,11 @@ function clearNumber() {
 }
 
 .col-filter__panel :deep(.el-date-editor) {
+  width: 100%;
+}
+
+.col-filter__select,
+.col-filter__date {
   width: 100%;
 }
 

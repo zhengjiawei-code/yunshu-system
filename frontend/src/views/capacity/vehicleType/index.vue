@@ -92,6 +92,7 @@
           border
           scrollbar-always-on
           show-overflow-tooltip
+          :fill-width="false"
           persist-key="capacity:vehicle-model"
           :column-order="columnOrder"
           :column-hidden="hiddenKeys"
@@ -141,7 +142,8 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="180" fixed="right" align="center">
+          <!-- 操作列不做右侧固定：窄屏下固定列会盖住「修改时间」，让整表横向滚动更可控 -->
+          <el-table-column label="操作" width="156" align="center">
             <template #default="{ row }">
               <el-button v-if="canEdit" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
               <el-button v-if="canEdit" link type="warning" size="small" @click="toggleStatus(row)">
@@ -227,13 +229,15 @@ const canRemove = computed(() => userStore.hasPerm('capacity:vehicle_model:remov
 const deptFilterOptions = reactive<{ label: string; value: number }[]>([])
 
 const schema: ColumnDef[] = [
-  { key: 'modelName', label: '车型名称', prop: 'modelName', width: 180, filterType: 'text' },
-  { key: 'lengthM', label: '车长(米)', prop: 'lengthM', width: 110, align: 'right', filterType: 'numberrange' },
+  { key: 'modelName', label: '车型名称', prop: 'modelName', width: 120, filterType: 'text' },
+  // 列宽按「表头文字 + 漏斗」实测需要值给：车长(米) 需 86px（98）、归属部门/使用范围需 91（100）、
+  // 排序号无漏斗需 63（74）；列宽合计 1215，1440 视口表宽 1158 需横向滚动 57px（只影响末尾操作列）。
+  { key: 'lengthM', label: '车长(米)', prop: 'lengthM', width: 98, align: 'right', filterType: 'numberrange' },
   {
     key: 'deptName',
     label: '归属部门',
     prop: 'deptName',
-    minWidth: 140,
+    width: 100,
     filterType: 'select',
     filterOptions: deptFilterOptions
   },
@@ -241,7 +245,7 @@ const schema: ColumnDef[] = [
     key: 'usageScope',
     label: '使用范围',
     prop: 'usageScope',
-    width: 130,
+    width: 100,
     filterType: 'select',
     filterOptions: USAGE_SCOPE_OPTIONS
   },
@@ -249,7 +253,7 @@ const schema: ColumnDef[] = [
     key: 'status',
     label: '状态',
     prop: 'status',
-    width: 90,
+    width: 76,
     align: 'center',
     filterType: 'select',
     filterOptions: [
@@ -257,10 +261,14 @@ const schema: ColumnDef[] = [
       { label: '停用', value: 'false' }
     ]
   },
-  { key: 'sortOrder', label: '排序', prop: 'sortOrder', width: 80, align: 'center', filterType: 'none' },
-  { key: 'remark', label: '备注', prop: 'remark', minWidth: 160, filterType: 'text' },
-  { key: 'updateByName', label: '修改人', prop: 'updateByName', width: 110, filterType: 'text' },
-  { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 170, filterType: 'daterange' }
+  // 「修改时间/修改人」紧跟在状态之后：13 列在 960 视口放不下（表宽 830 < 列宽合计 1215），
+  // 这两列排在末尾时会被挤到横向滚动区，窄屏看起来像「整列消失」；前移到可见区后，
+  // 1440/1280/960 三档首屏都能看到修改时间，剩余低频列（排序/备注/操作）靠横向滚动查看。
+  // 修改时间 185：19 位时间串实测文本 140px，单元格内容区 = 列宽 - 45，185 下可完整显示
+  { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 185, filterType: 'daterange' },
+  { key: 'updateByName', label: '修改人', prop: 'updateByName', width: 120, filterType: 'text' },
+  { key: 'sortOrder', label: '排序', prop: 'sortOrder', width: 74, align: 'center', filterType: 'none' },
+  { key: 'remark', label: '备注', prop: 'remark', width: 80, filterType: 'text' }
 ]
 
 const {
@@ -276,7 +284,11 @@ const {
   load: loadColumnConfig,
   save: saveColumnConfig,
   reset: resetColumnConfig
-} = useColumnConfig('capacity:vehicle-model', schema)
+} = useColumnConfig('capacity:vehicle-model', schema, {
+  // 存量配置保存的是旧顺序（修改时间在末尾），仅改 schema 默认顺序不生效；
+  // 用 moveAfter 把「修改时间/修改人」挪到状态之后，保证老用户也能在窄屏首屏看到时间列。
+  moveAfter: { updateTime: 'status', updateByName: 'updateTime' }
+})
 
 const tableRef = ref<InstanceType<typeof SmartTable>>()
 const loading = ref(false)
@@ -726,6 +738,12 @@ onBeforeUnmount(() => {
 
 /* 表头左右留白收窄到 8px，让「车长(米)」这类短内容列不必为大内边距买单 */
 .model-table :deep(.el-table__header th .cell) {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+/* 正文左右留白与表头对齐到 8px：默认 12/22 会把「修改时间」这类 19 位时间串提前截断 */
+.model-table :deep(.el-table__body td .cell) {
   padding-left: 8px;
   padding-right: 8px;
 }
