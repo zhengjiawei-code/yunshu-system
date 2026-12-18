@@ -1,5 +1,6 @@
 package com.yunshu.modules.capacity.vo;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -32,12 +33,14 @@ public class VehicleModelVO {
 
     private Long createBy;
 
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;
 
     private Long updateBy;
 
     private String updateByName;
 
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
 
     private List<Long> scopeDeptIds;

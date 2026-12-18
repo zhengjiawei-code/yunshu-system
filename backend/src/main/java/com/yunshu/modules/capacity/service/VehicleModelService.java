@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -74,6 +75,8 @@ public class VehicleModelService {
                         || Objects.equals(query.getUsageScope(), item.getUsageScope()))
                 .filter(item -> query.getStatus() == null || Objects.equals(query.getStatus(), item.getStatus()))
                 .filter(item -> inRange(item.getLengthM(), query.getLengthMMin(), query.getLengthMMax()))
+                .filter(item -> inTimeRange(item.getUpdateTime(),
+                        query.getUpdateTimeStart(), query.getUpdateTimeEnd()))
                 .filter(item -> query.getIds() == null || query.getIds().isEmpty()
                         || query.getIds().contains(item.getId()))
                 .sorted(comparator(query, depts, userNames))
@@ -327,6 +330,16 @@ public class VehicleModelService {
             return false;
         }
         return max == null || value.compareTo(max) <= 0;
+    }
+
+    private boolean inTimeRange(LocalDateTime value, LocalDateTime start, LocalDateTime end) {
+        if (start == null && end == null) {
+            return true;
+        }
+        if (value == null) {
+            return false;
+        }
+        return (start == null || !value.isBefore(start)) && (end == null || !value.isAfter(end));
     }
 
     private String trim(String value) {

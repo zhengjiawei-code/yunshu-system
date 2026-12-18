@@ -138,7 +138,7 @@
               </el-tag>
               <div v-else-if="def.key === 'updateTime'" class="cell-stack">
                 <span>{{ row.updateByName || '—' }}</span>
-                <span class="cell-sub">{{ row.updateTime || '—' }}</span>
+                <span class="cell-sub">{{ formatDateTime(row.updateTime) }}</span>
               </div>
               <span v-else>{{ cellText(row[def.key]) }}</span>
             </template>
@@ -263,7 +263,7 @@ const schema: ColumnDef[] = [
   { key: 'sortOrder', label: '排序', prop: 'sortOrder', width: 80, align: 'center', filterType: 'none' },
   { key: 'remark', label: '备注', prop: 'remark', minWidth: 160, filterType: 'text' },
   { key: 'updateByName', label: '修改人', prop: 'updateByName', width: 110, filterType: 'text' },
-  { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 170, filterType: 'none' }
+  { key: 'updateTime', label: '修改时间', prop: 'updateTime', width: 170, filterType: 'daterange' }
 ]
 
 const {
@@ -337,7 +337,7 @@ function cellText(value: unknown) {
 
 function initFilters() {
   schema.forEach((item) => {
-    if (item.filterType === 'numberrange') {
+    if (item.filterType === 'numberrange' || item.filterType === 'daterange') {
       filters[item.key] = []
     } else if (item.filterType === 'select' && item.selectMultiple) {
       filters[item.key] = []
@@ -368,6 +368,11 @@ function buildFilterParams(): Record<string, string> {
       if ((min !== undefined && min !== null && min !== '') || (max !== undefined && max !== null && max !== '')) {
         params[`f_${item.key}`] = `${min ?? ''}~${max ?? ''}`
       }
+      return
+    }
+    if (item.filterType === 'daterange') {
+      const [start, end] = Array.isArray(value) ? value : []
+      if (start || end) params[`f_${item.key}`] = `${start || ''}~${end || ''}`
       return
     }
     if (Array.isArray(value)) {
@@ -720,6 +725,20 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: var(--font-weight-medium);
+}
+
+/* 修改时间为日期区间筛选：170px 列宽内压缩显示 */
+.col-head :deep(.el-date-editor) {
+  width: 100%;
+}
+
+.col-head :deep(.el-range-separator) {
+  flex: 0 0 auto;
+  padding: 0 2px;
+}
+
+.col-head :deep(.el-range-input) {
+  font-size: 12px;
 }
 
 .cell-stack {
