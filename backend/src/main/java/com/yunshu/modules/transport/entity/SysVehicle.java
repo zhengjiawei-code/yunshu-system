@@ -50,15 +50,6 @@ public class SysVehicle {
 
     private String driverPhone;
 
-    private Long driverLicenseFrontFileId;
-
-    private Long driverLicenseBackFileId;
-
-    private String driverLicenseNo;
-
-    /** 驾驶证 OCR 状态：本期固定 3=未配置 */
-    private Integer driverLicenseOcrStatus;
-
     private Long vehicleLicenseFrontFileId;
 
     private Long vehicleLicenseBackFileId;
@@ -73,6 +64,15 @@ public class SysVehicle {
     private String transportPermitNo;
 
     private Integer transportPermitOcrStatus;
+
+    /** 车头照片文件ID（V63，必传） */
+    private Long frontPhotoFileId;
+
+    /** 车尾照片文件ID（V63，必传） */
+    private Long rearPhotoFileId;
+
+    /** 整车照片文件ID（V63，必传） */
+    private Long wholePhotoFileId;
 
     private String ownerName;
 

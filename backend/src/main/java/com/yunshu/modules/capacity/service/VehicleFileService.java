@@ -9,7 +9,9 @@ import com.yunshu.modules.capacity.mapper.SysVehicleFileMapper;
 import com.yunshu.modules.capacity.support.VehicleFileStorage;
 import com.yunshu.modules.capacity.vo.VehicleFileVO;
 import com.yunshu.modules.capacity.vo.VehicleOcrResultVO;
+import com.yunshu.modules.transport.entity.SysDriver;
 import com.yunshu.modules.transport.entity.SysVehicle;
+import com.yunshu.modules.transport.mapper.SysDriverMapper;
 import com.yunshu.modules.transport.mapper.SysVehicleMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,7 +23,8 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 
 /**
- * 车辆证件文件：上传落盘、按登录态鉴权读取、OCR 占位。
+ * 运力证件/照片文件：上传落盘、按登录态鉴权读取、OCR 占位。
+ * 车辆与司机档案共用（doc_type 区分），文件被引用或上传人本人可读。
  */
 @Service
 @RequiredArgsConstructor
@@ -30,6 +33,8 @@ public class VehicleFileService {
     private final SysVehicleFileMapper fileMapper;
 
     private final SysVehicleMapper vehicleMapper;
+
+    private final SysDriverMapper driverMapper;
 
     private final VehicleFileStorage storage;
 
@@ -52,7 +57,8 @@ public class VehicleFileService {
         if (!VehicleDocType.isValidSide(normalizedDoc, normalizedSide)) {
             throw new BizException("证件正反面参数不合法");
         }
-        VehicleFileStorage.StoredFile stored = storage.store(file);
+        VehicleFileStorage.StoredFile stored = storage.store(file,
+                VehicleDocType.isDriverDoc(normalizedDoc) ? "driver" : "vehicle");
 
         SysVehicleFile entity = new SysVehicleFile();
         entity.setDocType(normalizedDoc);
@@ -72,7 +78,8 @@ public class VehicleFileService {
     public FileContent load(Long id) {
         DataScopeContext context = requireLogin();
         SysVehicleFile file = require(id);
-        if (!referencedByVehicle(id) && !Objects.equals(file.getCreateBy(), context.getUserId())) {
+        if (!referencedByVehicle(id) && !referencedByDriver(id)
+                && !Objects.equals(file.getCreateBy(), context.getUserId())) {
             throw new BizException(403, "无权查看该证件文件");
         }
         Path path = storage.resolve(file.getRelativePath());
@@ -101,8 +108,22 @@ public class VehicleFileService {
                 .or().eq("driver_license_back_file_id", fileId)
                 .or().eq("vehicle_license_front_file_id", fileId)
                 .or().eq("vehicle_license_back_file_id", fileId)
+                .or().eq("front_photo_file_id", fileId)
+                .or().eq("rear_photo_file_id", fileId)
+                .or().eq("whole_photo_file_id", fileId)
                 .or().eq("transport_permit_file_id", fileId));
         Long count = vehicleMapper.selectCount(wrapper);
+        return count != null && count > 0;
+    }
+
+    /** 司机档案引用的证件/照片：被任意司机引用即可读 */
+    private boolean referencedByDriver(Long fileId) {
+        QueryWrapper<SysDriver> wrapper = new QueryWrapper<>();
+        wrapper.and(w -> w.eq("id_card_front_file_id", fileId)
+                .or().eq("id_card_back_file_id", fileId)
+                .or().eq("license_front_file_id", fileId)
+                .or().eq("license_back_file_id", fileId));
+        Long count = driverMapper.selectCount(wrapper);
         return count != null && count > 0;
     }
 

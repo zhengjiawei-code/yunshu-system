@@ -2,6 +2,9 @@ import request from '@/utils/request'
 import type {
   CapacityPage,
   DeptOption,
+  DriverFormOptions,
+  DriverSavePayload,
+  DriverVO,
   VehicleFormOptions,
   VehicleFileInfo,
   VehicleModelOption,
@@ -82,6 +85,36 @@ export function updateVehicleStatus(id: number, status: boolean) {
 
 export function deleteVehicle(id: number) {
   return request<void>({ url: `/v1/capacity/vehicles/${id}`, method: 'delete' })
+}
+
+/* ------------------------------ 司机 ------------------------------ */
+
+export function getDriverPage(params: Record<string, unknown>) {
+  return request<CapacityPage<DriverVO>>({ url: '/v1/capacity/drivers/page', method: 'get', params })
+}
+
+export function getDriverFormOptions() {
+  return request<DriverFormOptions>({ url: '/v1/capacity/drivers/form-options', method: 'get' })
+}
+
+export function getDriverDetail(id: number) {
+  return request<DriverVO>({ url: `/v1/capacity/drivers/${id}`, method: 'get' })
+}
+
+export function createDriver(data: DriverSavePayload) {
+  return request<number>({ url: '/v1/capacity/drivers', method: 'post', data })
+}
+
+export function updateDriver(id: number, data: DriverSavePayload) {
+  return request<void>({ url: `/v1/capacity/drivers/${id}`, method: 'put', data })
+}
+
+export function updateDriverStatus(id: number, status: boolean) {
+  return request<void>({ url: `/v1/capacity/drivers/${id}/status`, method: 'put', data: { status } })
+}
+
+export function deleteDriver(id: number) {
+  return request<void>({ url: `/v1/capacity/drivers/${id}`, method: 'delete' })
 }
 
 /* ------------------------------ 证件文件 ------------------------------ */

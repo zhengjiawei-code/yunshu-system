@@ -11,7 +11,7 @@ import lombok.Data;
 import java.math.BigDecimal;
 import java.util.List;
 
-/** 车辆新增/编辑请求；证件文件 ID 由上传接口返回后回填 */
+/** 车辆新增/编辑请求；证件/照片文件 ID 由上传接口返回后回填 */
 @Data
 public class VehicleSaveRequest {
 
@@ -67,17 +67,18 @@ public class VehicleSaveRequest {
     @Size(max = 500, message = "备注不能超过500个字符")
     private String remark;
 
-    private Long driverLicenseFrontFileId;
+    /** 车头/车尾/整车照片：新增必传；存量编辑不强制补图，但补图需三张齐全 */
+    private Long frontPhotoFileId;
 
-    private Long driverLicenseBackFileId;
+    private Long rearPhotoFileId;
 
-    @Size(max = 30, message = "驾驶证号不能超过30个字符")
-    private String driverLicenseNo;
+    private Long wholePhotoFileId;
 
     private Long vehicleLicenseFrontFileId;
 
     private Long vehicleLicenseBackFileId;
 
+    /** 行驶证号/VIN：非必填 */
     @Size(max = 30, message = "VIN 不能超过30个字符")
     private String vehicleLicenseNo;
 

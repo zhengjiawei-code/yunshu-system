@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -55,8 +56,6 @@ public class VehicleService {
     private static final int MAX_PAGE_SIZE = 100;
 
     private static final Pattern VIN = Pattern.compile("^[A-HJ-NPR-Z0-9]{17}$");
-
-    private static final Pattern DRIVER_LICENSE = Pattern.compile("^\\d{17}[\\dX]$");
 
     private static final Pattern TRANSPORT_PERMIT = Pattern.compile("^[A-Za-z0-9\\u4e00-\\u9fa5-]{5,40}$");
 
@@ -109,6 +108,8 @@ public class VehicleService {
                         query.getVehicleVolumeMax()))
                 .filter(item -> inRange(modelLength(models, item.getModelId()),
                         query.getModelLengthMin(), query.getModelLengthMax()))
+                .filter(item -> inTimeRange(item.getUpdateTime(),
+                        query.getUpdateTimeStart(), query.getUpdateTimeEnd()))
                 .filter(item -> query.getIds() == null || query.getIds().isEmpty()
                         || query.getIds().contains(item.getId()))
                 .sorted(comparator(query, depts, models, userNames))
@@ -223,11 +224,11 @@ public class VehicleService {
         scopeService.validateScope(request.getUsageScope(), dept.getId(), request.getScopeDeptIds());
         SysVehicleModel model = resolveModel(request.getModelId());
         validateNumbers(request, null);
+        validatePhotos(request, null);
         validateFiles(request);
 
         SysVehicle vehicle = new SysVehicle();
         apply(vehicle, request, plateNo, dept.getId(), model, true, org.userId());
-        vehicle.setDriverLicenseOcrStatus(OCR_NOT_CONFIGURED);
         vehicle.setVehicleLicenseOcrStatus(OCR_NOT_CONFIGURED);
         vehicle.setTransportPermitOcrStatus(OCR_NOT_CONFIGURED);
         vehicleMapper.insert(vehicle);
@@ -246,6 +247,7 @@ public class VehicleService {
         scopeService.validateScope(request.getUsageScope(), dept.getId(), request.getScopeDeptIds());
         SysVehicleModel model = resolveModel(request.getModelId());
         validateNumbers(request, id);
+        validatePhotos(request, existing);
         validateFiles(request);
         UserOrgService.UserOrg org = userOrgService.current();
 
@@ -268,9 +270,9 @@ public class VehicleService {
                 .set(SysVehicle::getStatus,
                         request.getStatus() == null ? existing.getStatus() : request.getStatus())
                 .set(SysVehicle::getRemark, trim(request.getRemark()))
-                .set(SysVehicle::getDriverLicenseFrontFileId, request.getDriverLicenseFrontFileId())
-                .set(SysVehicle::getDriverLicenseBackFileId, request.getDriverLicenseBackFileId())
-                .set(SysVehicle::getDriverLicenseNo, normalizeDriverLicense(request.getDriverLicenseNo()))
+                .set(SysVehicle::getFrontPhotoFileId, request.getFrontPhotoFileId())
+                .set(SysVehicle::getRearPhotoFileId, request.getRearPhotoFileId())
+                .set(SysVehicle::getWholePhotoFileId, request.getWholePhotoFileId())
                 .set(SysVehicle::getVehicleLicenseFrontFileId, request.getVehicleLicenseFrontFileId())
                 .set(SysVehicle::getVehicleLicenseBackFileId, request.getVehicleLicenseBackFileId())
                 .set(SysVehicle::getVehicleLicenseNo, normalizeVin(request.getVehicleLicenseNo()))
@@ -318,9 +320,9 @@ public class VehicleService {
         vehicle.setDriverPhone(trim(request.getDriverPhone()));
         vehicle.setStatus(request.getStatus() == null || request.getStatus());
         vehicle.setRemark(trim(request.getRemark()));
-        vehicle.setDriverLicenseFrontFileId(request.getDriverLicenseFrontFileId());
-        vehicle.setDriverLicenseBackFileId(request.getDriverLicenseBackFileId());
-        vehicle.setDriverLicenseNo(normalizeDriverLicense(request.getDriverLicenseNo()));
+        vehicle.setFrontPhotoFileId(request.getFrontPhotoFileId());
+        vehicle.setRearPhotoFileId(request.getRearPhotoFileId());
+        vehicle.setWholePhotoFileId(request.getWholePhotoFileId());
         vehicle.setVehicleLicenseFrontFileId(request.getVehicleLicenseFrontFileId());
         vehicle.setVehicleLicenseBackFileId(request.getVehicleLicenseBackFileId());
         vehicle.setVehicleLicenseNo(normalizeVin(request.getVehicleLicenseNo()));
@@ -345,20 +347,36 @@ public class VehicleService {
                 throw new BizException("VIN 已存在：" + vin);
             }
         }
-        String licenseNo = normalizeDriverLicense(request.getDriverLicenseNo());
-        if (licenseNo != null && !DRIVER_LICENSE.matcher(licenseNo).matches()) {
-            throw new BizException("驾驶证号需为 18 位身份证号");
-        }
         String permitNo = trim(request.getTransportPermitNo());
         if (permitNo != null && !TRANSPORT_PERMIT.matcher(permitNo).matches()) {
             throw new BizException("营运许可证号需为 5-40 位汉字、字母、数字或短横线");
         }
     }
 
+    /**
+     * 车辆三图口径：新增必传三张；存量编辑不强制补图，但一旦补图必须三张齐全。
+     * existing 为空表示新增。
+     */
+    private void validatePhotos(VehicleSaveRequest request, SysVehicle existing) {
+        int filled = (request.getFrontPhotoFileId() == null ? 0 : 1)
+                + (request.getRearPhotoFileId() == null ? 0 : 1)
+                + (request.getWholePhotoFileId() == null ? 0 : 1);
+        if (existing == null) {
+            if (filled != 3) {
+                throw new BizException("请上传车头、车尾、整车三张照片");
+            }
+            return;
+        }
+        if (filled != 0 && filled != 3) {
+            throw new BizException("车头、车尾、整车照片需三张齐全后再保存");
+        }
+    }
+
     private void validateFiles(VehicleSaveRequest request) {
         List<Long> ids = new ArrayList<>();
-        addIfPresent(ids, request.getDriverLicenseFrontFileId());
-        addIfPresent(ids, request.getDriverLicenseBackFileId());
+        addIfPresent(ids, request.getFrontPhotoFileId());
+        addIfPresent(ids, request.getRearPhotoFileId());
+        addIfPresent(ids, request.getWholePhotoFileId());
         addIfPresent(ids, request.getVehicleLicenseFrontFileId());
         addIfPresent(ids, request.getVehicleLicenseBackFileId());
         addIfPresent(ids, request.getTransportPermitFileId());
@@ -425,8 +443,9 @@ public class VehicleService {
 
     private List<VehicleFileVO> loadFiles(SysVehicle vehicle) {
         List<Long> ids = new ArrayList<>();
-        addIfPresent(ids, vehicle.getDriverLicenseFrontFileId());
-        addIfPresent(ids, vehicle.getDriverLicenseBackFileId());
+        addIfPresent(ids, vehicle.getFrontPhotoFileId());
+        addIfPresent(ids, vehicle.getRearPhotoFileId());
+        addIfPresent(ids, vehicle.getWholePhotoFileId());
         addIfPresent(ids, vehicle.getVehicleLicenseFrontFileId());
         addIfPresent(ids, vehicle.getVehicleLicenseBackFileId());
         addIfPresent(ids, vehicle.getTransportPermitFileId());
@@ -522,15 +541,14 @@ public class VehicleService {
         vo.setDriverPhone(vehicle.getDriverPhone());
         vo.setStatus(vehicle.getStatus());
         vo.setRemark(vehicle.getRemark());
-        vo.setDriverLicenseNo(vehicle.getDriverLicenseNo());
         vo.setVehicleLicenseNo(vehicle.getVehicleLicenseNo());
         vo.setTransportPermitNo(vehicle.getTransportPermitNo());
-        vo.setDriverLicenseFrontFileId(vehicle.getDriverLicenseFrontFileId());
-        vo.setDriverLicenseBackFileId(vehicle.getDriverLicenseBackFileId());
+        vo.setFrontPhotoFileId(vehicle.getFrontPhotoFileId());
+        vo.setRearPhotoFileId(vehicle.getRearPhotoFileId());
+        vo.setWholePhotoFileId(vehicle.getWholePhotoFileId());
         vo.setVehicleLicenseFrontFileId(vehicle.getVehicleLicenseFrontFileId());
         vo.setVehicleLicenseBackFileId(vehicle.getVehicleLicenseBackFileId());
         vo.setTransportPermitFileId(vehicle.getTransportPermitFileId());
-        vo.setDriverLicenseOcrStatus(vehicle.getDriverLicenseOcrStatus());
         vo.setVehicleLicenseOcrStatus(vehicle.getVehicleLicenseOcrStatus());
         vo.setTransportPermitOcrStatus(vehicle.getTransportPermitOcrStatus());
         vo.setCreateBy(vehicle.getCreateBy());
@@ -577,11 +595,6 @@ public class VehicleService {
     }
 
     private String normalizeVin(String value) {
-        String text = trim(value);
-        return text == null ? null : text.toUpperCase(Locale.ROOT);
-    }
-
-    private String normalizeDriverLicense(String value) {
         String text = trim(value);
         return text == null ? null : text.toUpperCase(Locale.ROOT);
     }
@@ -633,6 +646,16 @@ public class VehicleService {
             return false;
         }
         return max == null || value.compareTo(max) <= 0;
+    }
+
+    private boolean inTimeRange(LocalDateTime value, LocalDateTime start, LocalDateTime end) {
+        if (start == null && end == null) {
+            return true;
+        }
+        if (value == null) {
+            return false;
+        }
+        return (start == null || !value.isBefore(start)) && (end == null || !value.isAfter(end));
     }
 
     private boolean contains(String source, String keyword) {

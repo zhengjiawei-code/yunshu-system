@@ -33,6 +33,17 @@ export function labelOf(options: CapacityDictOption[], value?: number | null) {
   return options.find((item) => item.value === value)?.label ?? String(value)
 }
 
+/** 司机使用范围：口径与车辆一致，文案按司机管理统一为「全部机构 / 指定机构」 */
+export const DRIVER_USAGE_SCOPE_OPTIONS: CapacityDictOption[] = [
+  { value: 1, label: '全部机构' },
+  { value: 2, label: '本机构' },
+  { value: 3, label: '本机构及下级' },
+  { value: 4, label: '指定机构' }
+]
+
+/** 准驾车型：固定五档 */
+export const VEHICLE_CLASS_OPTIONS: string[] = ['A1', 'A2', 'B1', 'B2', 'C1']
+
 /** 车辆类型标签色：提货蓝、干线绿、送货橙 */
 export type CapacityTagType = 'primary' | 'success' | 'warning' | 'info' | 'danger'
 

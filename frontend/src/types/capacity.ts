@@ -85,11 +85,11 @@ export interface VehicleVO {
   driverPhone?: string
   status?: boolean
   remark?: string
-  driverLicenseNo?: string
   vehicleLicenseNo?: string
   transportPermitNo?: string
-  driverLicenseFrontFileId?: number | null
-  driverLicenseBackFileId?: number | null
+  frontPhotoFileId?: number | null
+  rearPhotoFileId?: number | null
+  wholePhotoFileId?: number | null
   vehicleLicenseFrontFileId?: number | null
   vehicleLicenseBackFileId?: number | null
   transportPermitFileId?: number | null
@@ -135,9 +135,9 @@ export interface VehicleSavePayload {
   driverPhone?: string | null
   status?: boolean
   remark?: string | null
-  driverLicenseFrontFileId?: number | null
-  driverLicenseBackFileId?: number | null
-  driverLicenseNo?: string | null
+  frontPhotoFileId?: number | null
+  rearPhotoFileId?: number | null
+  wholePhotoFileId?: number | null
   vehicleLicenseFrontFileId?: number | null
   vehicleLicenseBackFileId?: number | null
   vehicleLicenseNo?: string | null
@@ -167,3 +167,51 @@ export interface VehicleModelQueryParams {
   sortBy?: string
   sortOrder?: string
 }
+
+/* ------------------------------ 司机 ------------------------------ */
+
+export interface DriverVO {
+  id: number
+  driverName: string
+  driverPhone: string
+  deptId: number
+  deptName?: string
+  usageScope: number
+  usageScopeText?: string
+  scopeDeptIds?: number[]
+  idCardNo?: string
+  licenseExpiryDate?: string | null
+  vehicleClass?: string
+  idCardFrontFileId?: number | null
+  idCardBackFileId?: number | null
+  licenseFrontFileId?: number | null
+  licenseBackFileId?: number | null
+  status?: boolean
+  createTime?: string
+  updateByName?: string
+  updateTime?: string
+  files?: VehicleFileInfo[]
+}
+
+export interface DriverSavePayload {
+  driverName: string
+  driverPhone: string
+  deptId: number
+  usageScope: number
+  scopeDeptIds?: number[]
+  idCardNo?: string | null
+  idCardFrontFileId?: number | null
+  idCardBackFileId?: number | null
+  licenseFrontFileId?: number | null
+  licenseBackFileId?: number | null
+  licenseExpiryDate?: string | null
+  vehicleClass?: string | null
+  status?: boolean
+}
+
+export interface DriverFormOptions {
+  usageScopes: DictOption[]
+  vehicleClasses: string[]
+  depts: DeptOption[]
+}
+

@@ -1,5 +1,6 @@
 package com.yunshu.modules.capacity.vo;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -55,15 +56,15 @@ public class VehicleVO {
 
     private String remark;
 
-    private String driverLicenseNo;
-
     private String vehicleLicenseNo;
 
     private String transportPermitNo;
 
-    private Long driverLicenseFrontFileId;
+    private Long frontPhotoFileId;
 
-    private Long driverLicenseBackFileId;
+    private Long rearPhotoFileId;
+
+    private Long wholePhotoFileId;
 
     private Long vehicleLicenseFrontFileId;
 
@@ -71,20 +72,20 @@ public class VehicleVO {
 
     private Long transportPermitFileId;
 
-    private Integer driverLicenseOcrStatus;
-
     private Integer vehicleLicenseOcrStatus;
 
     private Integer transportPermitOcrStatus;
 
     private Long createBy;
 
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;
 
     private Long updateBy;
 
     private String updateByName;
 
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
 
     private List<Long> scopeDeptIds;

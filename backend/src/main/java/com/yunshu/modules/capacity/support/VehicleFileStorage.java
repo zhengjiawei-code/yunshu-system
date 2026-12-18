@@ -18,7 +18,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 车辆证件文件落盘：yunshu.upload.dir 下按 vehicle/yyyyMM/uuid.ext 存储，DB 只存相对路径。
+ * 运力证件/照片文件落盘：yunshu.upload.dir 下按 {module}/yyyyMM/uuid.ext 存储，
+ * module=vehicle（车辆）/ driver（司机），DB 只存相对路径。
  */
 @Component
 public class VehicleFileStorage {
@@ -38,7 +39,10 @@ public class VehicleFileStorage {
     public record StoredFile(String relativePath, String originalName, String contentType, long size) {
     }
 
-    public StoredFile store(MultipartFile file) {
+    /**
+     * @param module 落盘一级目录：vehicle（车辆证件/照片）/ driver（司机证件照片）
+     */
+    public StoredFile store(MultipartFile file, String module) {
         if (file == null || file.isEmpty()) {
             throw new BizException("请选择要上传的文件");
         }
@@ -56,7 +60,8 @@ public class VehicleFileStorage {
             throw new BizException("仅支持 jpg / png / pdf 文件");
         }
 
-        String folder = "vehicle/" + LocalDate.now().format(MONTH);
+        String folder = (module == null || module.isBlank() ? "vehicle" : module)
+                + "/" + LocalDate.now().format(MONTH);
         String fileName = UUID.randomUUID().toString().replace("-", "") + "." + extension;
         Path root = root();
         Path target = root.resolve(folder).resolve(fileName).normalize();

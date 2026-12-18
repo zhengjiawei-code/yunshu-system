@@ -110,57 +110,73 @@
       </div>
 
       <div class="form-section">
-        <div class="form-section__title">证件信息 <span class="subtle">本期 OCR 未配置，编号请手工填写</span></div>
+        <div class="form-section__title">车辆照片 <span class="subtle">车头 / 车尾 / 整车均为必传</span></div>
         <div class="doc-list">
-          <VehicleDocUpload
-            v-model="form.driverLicenseFrontFileId"
-            doc-type="DRIVER_LICENSE"
+          <ImageUpload
+            v-model="form.frontPhotoFileId"
+            doc-type="VEHICLE_PHOTO"
             side="FRONT"
-            label="驾驶证正面"
-            :file-name="fileNames.DRIVER_LICENSE_FRONT"
-            @uploaded="(vo) => handleUploaded('DRIVER_LICENSE_FRONT', vo)"
+            label="车头照片"
+            required
+            :file-name="fileNames.VEHICLE_PHOTO_FRONT"
+            @uploaded="(vo) => handleUploaded('VEHICLE_PHOTO_FRONT', vo)"
           />
-          <VehicleDocUpload
-            v-model="form.driverLicenseBackFileId"
-            doc-type="DRIVER_LICENSE"
+          <ImageUpload
+            v-model="form.rearPhotoFileId"
+            doc-type="VEHICLE_PHOTO"
             side="BACK"
-            label="驾驶证反面"
-            :file-name="fileNames.DRIVER_LICENSE_BACK"
-            @uploaded="(vo) => handleUploaded('DRIVER_LICENSE_BACK', vo)"
+            label="车尾照片"
+            required
+            :file-name="fileNames.VEHICLE_PHOTO_BACK"
+            @uploaded="(vo) => handleUploaded('VEHICLE_PHOTO_BACK', vo)"
           />
-          <el-form-item label="驾驶证号" class="doc-number">
-            <el-input v-model="form.driverLicenseNo" maxlength="30" placeholder="18 位身份证号" />
-          </el-form-item>
+          <ImageUpload
+            v-model="form.wholePhotoFileId"
+            doc-type="VEHICLE_PHOTO"
+            side="FULL"
+            label="整车照片"
+            required
+            :file-name="fileNames.VEHICLE_PHOTO_FULL"
+            @uploaded="(vo) => handleUploaded('VEHICLE_PHOTO_FULL', vo)"
+          />
+        </div>
+      </div>
 
-          <VehicleDocUpload
+      <div class="form-section">
+        <div class="form-section__title">证件信息 <span class="subtle">本期 OCR 未配置，编号请手工填写（非必填）</span></div>
+        <div class="doc-list">
+          <ImageUpload
             v-model="form.vehicleLicenseFrontFileId"
             doc-type="VEHICLE_LICENSE"
             side="FRONT"
             label="行驶证正面"
+            accept="image/jpeg,image/png,application/pdf"
             :file-name="fileNames.VEHICLE_LICENSE_FRONT"
             @uploaded="(vo) => handleUploaded('VEHICLE_LICENSE_FRONT', vo)"
           />
-          <VehicleDocUpload
+          <ImageUpload
             v-model="form.vehicleLicenseBackFileId"
             doc-type="VEHICLE_LICENSE"
             side="BACK"
             label="行驶证反面"
+            accept="image/jpeg,image/png,application/pdf"
             :file-name="fileNames.VEHICLE_LICENSE_BACK"
             @uploaded="(vo) => handleUploaded('VEHICLE_LICENSE_BACK', vo)"
           />
-          <el-form-item label="VIN" class="doc-number">
-            <el-input v-model="form.vehicleLicenseNo" maxlength="30" placeholder="17 位车架号" />
+          <el-form-item label="证件号(VIN)" class="doc-number">
+            <el-input v-model="form.vehicleLicenseNo" maxlength="30" placeholder="选填，17 位车架号" />
           </el-form-item>
 
-          <VehicleDocUpload
+          <ImageUpload
             v-model="form.transportPermitFileId"
             doc-type="TRANSPORT_PERMIT"
             label="营运许可证"
+            accept="image/jpeg,image/png,application/pdf"
             :file-name="fileNames.TRANSPORT_PERMIT"
             @uploaded="(vo) => handleUploaded('TRANSPORT_PERMIT', vo)"
           />
           <el-form-item label="许可证号" class="doc-number">
-            <el-input v-model="form.transportPermitNo" maxlength="50" placeholder="5-40 位汉字/字母/数字/短横线" />
+            <el-input v-model="form.transportPermitNo" maxlength="50" placeholder="选填，5-40 位汉字/字母/数字/短横线" />
           </el-form-item>
         </div>
       </div>
@@ -183,7 +199,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import PageDrawer from '@/components/base/PageDrawer.vue'
-import VehicleDocUpload from './VehicleDocUpload.vue'
+import ImageUpload from '@/components/base/ImageUpload.vue'
 import {
   createVehicle,
   getVehicleDetail,
@@ -241,9 +257,9 @@ const form = reactive({
   driverPhone: '',
   status: true,
   remark: '',
-  driverLicenseFrontFileId: null as number | null,
-  driverLicenseBackFileId: null as number | null,
-  driverLicenseNo: '',
+  frontPhotoFileId: null as number | null,
+  rearPhotoFileId: null as number | null,
+  wholePhotoFileId: null as number | null,
   vehicleLicenseFrontFileId: null as number | null,
   vehicleLicenseBackFileId: null as number | null,
   vehicleLicenseNo: '',
@@ -284,9 +300,9 @@ function resetForm() {
   form.driverPhone = ''
   form.status = true
   form.remark = ''
-  form.driverLicenseFrontFileId = null
-  form.driverLicenseBackFileId = null
-  form.driverLicenseNo = ''
+  form.frontPhotoFileId = null
+  form.rearPhotoFileId = null
+  form.wholePhotoFileId = null
   form.vehicleLicenseFrontFileId = null
   form.vehicleLicenseBackFileId = null
   form.vehicleLicenseNo = ''
@@ -328,9 +344,9 @@ async function loadDetail() {
   form.driverPhone = detail.driverPhone || ''
   form.status = detail.status !== false
   form.remark = detail.remark || ''
-  form.driverLicenseFrontFileId = detail.driverLicenseFrontFileId ?? null
-  form.driverLicenseBackFileId = detail.driverLicenseBackFileId ?? null
-  form.driverLicenseNo = detail.driverLicenseNo || ''
+  form.frontPhotoFileId = detail.frontPhotoFileId ?? null
+  form.rearPhotoFileId = detail.rearPhotoFileId ?? null
+  form.wholePhotoFileId = detail.wholePhotoFileId ?? null
   form.vehicleLicenseFrontFileId = detail.vehicleLicenseFrontFileId ?? null
   form.vehicleLicenseBackFileId = detail.vehicleLicenseBackFileId ?? null
   form.vehicleLicenseNo = detail.vehicleLicenseNo || ''
@@ -365,9 +381,13 @@ function validateFormat(): string | null {
   if (!form.id && form.energyType == null) {
     return '请选择能源类型'
   }
-  const licenseNo = form.driverLicenseNo.trim().toUpperCase()
-  if (licenseNo && !/^\d{17}[\dX]$/.test(licenseNo)) {
-    return '驾驶证号需为 18 位身份证号'
+  const photoFilled = [form.frontPhotoFileId, form.rearPhotoFileId, form.wholePhotoFileId]
+    .filter((item) => !!item).length
+  if (photoFilled !== 0 && photoFilled !== 3) {
+    return '车头、车尾、整车照片需三张齐全后再保存'
+  }
+  if (!form.id && photoFilled === 0) {
+    return '请上传车头、车尾、整车三张照片'
   }
   const vin = form.vehicleLicenseNo.trim().toUpperCase()
   if (vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) {
@@ -408,9 +428,9 @@ async function submit() {
     driverPhone: form.driverPhone.trim() || null,
     status: form.status,
     remark: form.remark.trim() || null,
-    driverLicenseFrontFileId: form.driverLicenseFrontFileId,
-    driverLicenseBackFileId: form.driverLicenseBackFileId,
-    driverLicenseNo: form.driverLicenseNo.trim().toUpperCase() || null,
+    frontPhotoFileId: form.frontPhotoFileId,
+    rearPhotoFileId: form.rearPhotoFileId,
+    wholePhotoFileId: form.wholePhotoFileId,
     vehicleLicenseFrontFileId: form.vehicleLicenseFrontFileId,
     vehicleLicenseBackFileId: form.vehicleLicenseBackFileId,
     vehicleLicenseNo: form.vehicleLicenseNo.trim().toUpperCase() || null,
