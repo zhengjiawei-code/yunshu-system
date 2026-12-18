@@ -48,8 +48,12 @@ public class VehicleVO {
 
     private String deptName;
 
+    private Long driverId;
+
+    /** 司机姓名：优先取司机档案实时值，无关联时回退历史冗余值 */
     private String driverName;
 
+    /** 司机电话：同司机姓名口径 */
     private String driverPhone;
 
     private Boolean status;

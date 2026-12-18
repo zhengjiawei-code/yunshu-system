@@ -81,6 +81,7 @@ export interface VehicleVO {
   usageScopeText?: string
   deptId: number
   deptName?: string
+  driverId?: number | null
   driverName?: string
   driverPhone?: string
   status?: boolean
@@ -131,8 +132,7 @@ export interface VehicleSavePayload {
   usageScope: number
   scopeDeptIds?: number[]
   deptId: number
-  driverName?: string | null
-  driverPhone?: string | null
+  driverId?: number | null
   status?: boolean
   remark?: string | null
   frontPhotoFileId?: number | null

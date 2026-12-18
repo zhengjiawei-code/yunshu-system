@@ -97,11 +97,28 @@
           <el-form-item label="额定体积(m³)">
             <el-input-number v-model="form.vehicleVolume" :min="0" :controls="false" class="w-full" placeholder="选填" />
           </el-form-item>
-          <el-form-item label="司机姓名">
-            <el-input v-model="form.driverName" maxlength="50" placeholder="选填" />
+          <el-form-item label="司机">
+            <el-select
+              v-model="form.driverId"
+              filterable
+              remote
+              clearable
+              :remote-method="searchDrivers"
+              :loading="driverLoading"
+              class="w-full"
+              placeholder="从司机档案中选择（仅启用）"
+            >
+              <el-option
+                v-for="item in driverOptions"
+                :key="item.id"
+                :label="`${item.name}（${item.phone || '无电话'}）`"
+                :value="item.id"
+              />
+            </el-select>
           </el-form-item>
           <el-form-item label="司机电话">
-            <el-input v-model="form.driverPhone" maxlength="20" placeholder="选填" />
+            <el-input :model-value="selectedDriverPhone" readonly placeholder="选择司机后自动带出" />
+            <div v-if="legacyDriverText" class="driver-legacy">{{ legacyDriverText }}（请重新选择司机以关联档案）</div>
           </el-form-item>
           <el-form-item label="状态">
             <el-switch v-model="form.status" active-text="启用" inactive-text="停用" />
@@ -207,6 +224,7 @@ import {
   updateVehicle
 } from '@/api/capacity'
 import type { VehicleFileInfo, VehicleFormOptions, VehicleModelOption, VehicleSavePayload } from '@/types/capacity'
+import { getTripOptions } from '@/api/transport'
 import { useUserStore } from '@/stores/user'
 
 const props = defineProps<{
@@ -229,6 +247,33 @@ const visible = computed({
 const formRef = ref<FormInstance>()
 const loading = ref(false)
 const saving = ref(false)
+const driverOptions = ref<{ id: number; name: string; phone: string }[]>([])
+const driverLoading = ref(false)
+const driverPhoneFallback = ref('')
+const legacyDriverText = ref('')
+
+/** 电话只读回填：优先取司机档案实时值，编辑回显时用详情里的值兜底 */
+const selectedDriverPhone = computed(() => {
+  if (!form.driverId) return ''
+  const hit = driverOptions.value.find((item) => item.id === form.driverId)
+  return hit?.phone || driverPhoneFallback.value || ''
+})
+
+async function searchDrivers(keyword?: string) {
+  driverLoading.value = true
+  try {
+    const list = await getTripOptions('driver', keyword || undefined)
+    driverOptions.value = list.map((item) => ({
+      id: item.id as number,
+      name: item.name || '',
+      phone: item.phone || ''
+    }))
+  } catch {
+    // 请求层已提示
+  } finally {
+    driverLoading.value = false
+  }
+}
 const formOptions = ref<VehicleFormOptions>({
   categories: [],
   energyTypes: [],
@@ -253,8 +298,7 @@ const form = reactive({
   usageScope: 1,
   scopeDeptIds: [] as number[],
   deptId: null as number | null,
-  driverName: '',
-  driverPhone: '',
+  driverId: null as number | null,
   status: true,
   remark: '',
   frontPhotoFileId: null as number | null,
@@ -274,6 +318,18 @@ const rules: FormRules = {
   usageScope: [{ required: true, message: '请选择使用范围', trigger: 'change' }],
   deptId: [{ required: true, message: '请选择归属部门', trigger: 'change' }]
 }
+
+/** 清空选择时电话一并清空 */
+watch(
+  () => form.driverId,
+  (value) => {
+    if (!value) {
+      driverPhoneFallback.value = ''
+    } else if (legacyDriverText.value) {
+      legacyDriverText.value = ''
+    }
+  }
+)
 
 const modelOptions = computed<VehicleModelOption[]>(() => {
   const list = [...formOptions.value.models]
@@ -296,8 +352,9 @@ function resetForm() {
   form.usageScope = 1
   form.scopeDeptIds = []
   form.deptId = userStore.currentOrgId
-  form.driverName = ''
-  form.driverPhone = ''
+  form.driverId = null
+  driverOptions.value = []
+  legacyDriverText.value = ''
   form.status = true
   form.remark = ''
   form.frontPhotoFileId = null
@@ -340,8 +397,18 @@ async function loadDetail() {
   form.usageScope = detail.usageScope
   form.scopeDeptIds = detail.scopeDeptIds || []
   form.deptId = detail.deptId
-  form.driverName = detail.driverName || ''
-  form.driverPhone = detail.driverPhone || ''
+  form.driverId = detail.driverId ?? null
+  legacyDriverText.value = detail.driverId || !detail.driverName
+    ? ''
+    : `历史司机：${detail.driverName}${detail.driverPhone ? ` / ${detail.driverPhone}` : ''}`
+  driverPhoneFallback.value = detail.driverId ? detail.driverPhone || '' : ''
+  if (detail.driverId && !driverOptions.value.some((item) => item.id === detail.driverId)) {
+    driverOptions.value.unshift({
+      id: detail.driverId,
+      name: detail.driverName || '',
+      phone: detail.driverPhone || ''
+    })
+  }
   form.status = detail.status !== false
   form.remark = detail.remark || ''
   form.frontPhotoFileId = detail.frontPhotoFileId ?? null
@@ -424,8 +491,7 @@ async function submit() {
     usageScope: form.usageScope,
     scopeDeptIds: form.usageScope === 4 ? form.scopeDeptIds : [],
     deptId: form.deptId as number,
-    driverName: form.driverName.trim() || null,
-    driverPhone: form.driverPhone.trim() || null,
+    driverId: form.driverId,
     status: form.status,
     remark: form.remark.trim() || null,
     frontPhotoFileId: form.frontPhotoFileId,
@@ -462,7 +528,7 @@ watch(
     loading.value = true
     resetForm()
     try {
-      await loadOptions()
+      await Promise.all([loadOptions(), searchDrivers()])
       if (props.vehicleId) {
         await loadDetail()
       }
@@ -498,6 +564,13 @@ watch(
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2px 16px;
+}
+
+.driver-legacy {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.4;
 }
 
 .doc-list {

@@ -46,8 +46,13 @@ public class SysVehicle {
 
     private String remark;
 
+    /** 司机ID（sys_driver.id，V64 起为唯一关联依据） */
+    private Long driverId;
+
+    /** @deprecated V64 起假删：停止写入，仅用于历史数据回退展示 */
     private String driverName;
 
+    /** @deprecated V64 起假删：停止写入，仅用于历史数据回退展示 */
     private String driverPhone;
 
     private Long vehicleLicenseFrontFileId;

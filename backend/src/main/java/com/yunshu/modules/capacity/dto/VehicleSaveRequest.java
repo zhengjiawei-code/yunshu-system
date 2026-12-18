@@ -56,11 +56,8 @@ public class VehicleSaveRequest {
     @NotNull(message = "请选择归属部门")
     private Long deptId;
 
-    @Size(max = 50, message = "司机姓名不能超过50个字符")
-    private String driverName;
-
-    @Size(max = 20, message = "司机电话不能超过20个字符")
-    private String driverPhone;
+    /** 司机：存 sys_driver.id，姓名/电话由司机档案实时带出 */
+    private Long driverId;
 
     private Boolean status;
 

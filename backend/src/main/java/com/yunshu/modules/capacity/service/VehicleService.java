@@ -24,7 +24,9 @@ import com.yunshu.modules.capacity.vo.VehicleVO;
 import com.yunshu.modules.system.dept.entity.SysDept;
 import com.yunshu.modules.system.dept.mapper.SysDeptMapper;
 import com.yunshu.modules.system.dept.service.UserOrgService;
+import com.yunshu.modules.transport.entity.SysDriver;
 import com.yunshu.modules.transport.entity.SysVehicle;
+import com.yunshu.modules.transport.mapper.SysDriverMapper;
 import com.yunshu.modules.transport.mapper.SysVehicleMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -67,6 +69,8 @@ public class VehicleService {
 
     private final SysVehicleFileMapper fileMapper;
 
+    private final SysDriverMapper driverMapper;
+
     private final SysDeptMapper deptMapper;
 
     private final UserOrgService userOrgService;
@@ -82,16 +86,17 @@ public class VehicleService {
         List<SysVehicle> all = vehicleMapper.selectList(Wrappers.<SysVehicle>lambdaQuery()
                 .orderByAsc(SysVehicle::getId));
         Map<Long, String> userNames = resolveUserNames(all);
+        Map<Long, SysDriver> drivers = driverMap(all);
 
         List<SysVehicle> filtered = all.stream()
                 .filter(item -> keyword == null
                         || contains(item.getPlateNo(), keyword)
                         || contains(item.getVehicleType(), keyword)
-                        || contains(item.getDriverName(), keyword))
+                        || contains(driverName(drivers, item), keyword))
                 .filter(item -> contains(item.getPlateNo(), query.getPlateNo()))
                 .filter(item -> contains(item.getVehicleType(), query.getVehicleType())
                         || contains(modelName(models, item.getModelId()), query.getVehicleType()))
-                .filter(item -> contains(item.getDriverName(), query.getDriverName()))
+                .filter(item -> contains(driverName(drivers, item), query.getDriverName()))
                 .filter(item -> contains(item.getRemark(), query.getRemark()))
                 .filter(item -> query.getUpdateByName() == null
                         || contains(userNames.get(item.getUpdateBy()), query.getUpdateByName()))
@@ -123,8 +128,8 @@ public class VehicleService {
 
         CapacityPageVO<VehicleVO> result = new CapacityPageVO<>();
         result.setRecords(filtered.subList(from, to).stream()
-                .map(item -> toVO(item, depts, models, userNames, scopeMap.getOrDefault(item.getId(), Set.of()),
-                        List.of()))
+                .map(item -> toVO(item, depts, models, userNames, drivers,
+                        scopeMap.getOrDefault(item.getId(), Set.of()), List.of()))
                 .toList());
         result.setTotal(filtered.size());
         result.setPage(pageNum);
@@ -207,7 +212,8 @@ public class VehicleService {
         SysVehicle vehicle = require(id);
         Map<Long, SysVehicleModel> models = modelMap();
         List<VehicleFileVO> files = loadFiles(vehicle);
-        return toVO(vehicle, userOrgService.deptMap(), models, resolveUserNames(List.of(vehicle)),
+        Map<Long, SysDriver> drivers = driverMap(List.of(vehicle));
+        return toVO(vehicle, userOrgService.deptMap(), models, resolveUserNames(List.of(vehicle)), drivers,
                 new HashSet<>(scopeService.scopeDeptIds(VehicleScopeService.BIZ_VEHICLE, id)), files);
     }
 
@@ -223,6 +229,7 @@ public class VehicleService {
         SysDept dept = requireDept(request.getDeptId());
         scopeService.validateScope(request.getUsageScope(), dept.getId(), request.getScopeDeptIds());
         SysVehicleModel model = resolveModel(request.getModelId());
+        validateDriver(request.getDriverId(), null);
         validateNumbers(request, null);
         validatePhotos(request, null);
         validateFiles(request);
@@ -246,6 +253,7 @@ public class VehicleService {
         SysDept dept = requireDept(request.getDeptId());
         scopeService.validateScope(request.getUsageScope(), dept.getId(), request.getScopeDeptIds());
         SysVehicleModel model = resolveModel(request.getModelId());
+        validateDriver(request.getDriverId(), existing.getDriverId());
         validateNumbers(request, id);
         validatePhotos(request, existing);
         validateFiles(request);
@@ -265,8 +273,7 @@ public class VehicleService {
                 .set(SysVehicle::getFleetOwnership, request.getFleetOwnership())
                 .set(SysVehicle::getUsageScope, request.getUsageScope())
                 .set(SysVehicle::getDeptId, dept.getId())
-                .set(SysVehicle::getDriverName, trim(request.getDriverName()))
-                .set(SysVehicle::getDriverPhone, trim(request.getDriverPhone()))
+                .set(SysVehicle::getDriverId, request.getDriverId())
                 .set(SysVehicle::getStatus,
                         request.getStatus() == null ? existing.getStatus() : request.getStatus())
                 .set(SysVehicle::getRemark, trim(request.getRemark()))
@@ -316,8 +323,7 @@ public class VehicleService {
         vehicle.setFleetOwnership(request.getFleetOwnership());
         vehicle.setUsageScope(request.getUsageScope());
         vehicle.setDeptId(deptId);
-        vehicle.setDriverName(trim(request.getDriverName()));
-        vehicle.setDriverPhone(trim(request.getDriverPhone()));
+        vehicle.setDriverId(request.getDriverId());
         vehicle.setStatus(request.getStatus() == null || request.getStatus());
         vehicle.setRemark(trim(request.getRemark()));
         vehicle.setFrontPhotoFileId(request.getFrontPhotoFileId());
@@ -516,7 +522,8 @@ public class VehicleService {
     }
 
     private VehicleVO toVO(SysVehicle vehicle, Map<Long, SysDept> depts, Map<Long, SysVehicleModel> models,
-                           Map<Long, String> userNames, Set<Long> scopeDeptIds, List<VehicleFileVO> files) {
+                           Map<Long, String> userNames, Map<Long, SysDriver> drivers,
+                           Set<Long> scopeDeptIds, List<VehicleFileVO> files) {
         SysVehicleModel model = vehicle.getModelId() == null ? null : models.get(vehicle.getModelId());
         VehicleVO vo = new VehicleVO();
         vo.setId(vehicle.getId());
@@ -537,8 +544,10 @@ public class VehicleService {
         vo.setUsageScopeText(UsageScope.labelOf(vehicle.getUsageScope()));
         vo.setDeptId(vehicle.getDeptId());
         vo.setDeptName(deptName(depts, vehicle.getDeptId()));
-        vo.setDriverName(vehicle.getDriverName());
-        vo.setDriverPhone(vehicle.getDriverPhone());
+        vo.setDriverId(vehicle.getDriverId());
+        SysDriver driver = vehicle.getDriverId() == null ? null : drivers.get(vehicle.getDriverId());
+        vo.setDriverName(driver == null ? driverName(drivers, vehicle) : driver.getDriverName());
+        vo.setDriverPhone(driver == null ? vehicle.getDriverPhone() : driver.getDriverPhone());
         vo.setStatus(vehicle.getStatus());
         vo.setRemark(vehicle.getRemark());
         vo.setVehicleLicenseNo(vehicle.getVehicleLicenseNo());
@@ -597,6 +606,45 @@ public class VehicleService {
     private String normalizeVin(String value) {
         String text = trim(value);
         return text == null ? null : text.toUpperCase(Locale.ROOT);
+    }
+
+    /** 车辆司机关联：按 driver_id 批量取司机档案，供实时姓名/电话与筛选使用 */
+    private Map<Long, SysDriver> driverMap(List<SysVehicle> vehicles) {
+        Set<Long> ids = new HashSet<>();
+        vehicles.forEach(item -> {
+            if (item.getDriverId() != null) {
+                ids.add(item.getDriverId());
+            }
+        });
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, SysDriver> result = new HashMap<>();
+        driverMapper.selectBatchIds(ids).forEach(item -> result.put(item.getId(), item));
+        return result;
+    }
+
+    /** 司机姓名：有司机档案取实时值，无关联时回退历史冗余值（V64 假删列） */
+    private String driverName(Map<Long, SysDriver> drivers, SysVehicle vehicle) {
+        if (vehicle.getDriverId() == null) {
+            return vehicle.getDriverName();
+        }
+        SysDriver driver = drivers.get(vehicle.getDriverId());
+        return driver == null ? vehicle.getDriverName() : driver.getDriverName();
+    }
+
+    /** 司机必须存在；新选或换人要求启用，沿用已停用的原司机允许保存 */
+    private void validateDriver(Long driverId, Long currentDriverId) {
+        if (driverId == null) {
+            return;
+        }
+        SysDriver driver = driverMapper.selectById(driverId);
+        if (driver == null) {
+            throw new BizException("所选司机不存在或已删除");
+        }
+        if (!Boolean.TRUE.equals(driver.getStatus()) && !Objects.equals(driverId, currentDriverId)) {
+            throw new BizException("所选司机已停用，请重新选择");
+        }
     }
 
     private Map<Long, String> resolveUserNames(List<SysVehicle> vehicles) {
