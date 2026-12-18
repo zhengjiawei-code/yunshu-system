@@ -146,6 +146,13 @@ public class TransferOutQueryService {
             }
             wrapper.in("id", recordMatchedIds);
         }
+        List<Long> arriveMatchedIds = arriveMatchedIds(query.getFilters());
+        if (arriveMatchedIds != null) {
+            if (arriveMatchedIds.isEmpty()) {
+                return null;
+            }
+            wrapper.in("id", arriveMatchedIds);
+        }
         if (query.getIds() != null && !query.getIds().isEmpty()) {
             wrapper.in("id", query.getIds());
         }
@@ -260,6 +267,28 @@ public class TransferOutQueryService {
             }
         }
         return ids;
+    }
+
+    /**
+     * 表头「到站时间」筛选：运单表无该字段，先按车次目的网点到站时间取运单 ID。
+     * 未使用该筛选时返回 null（与 recordMatchedIds 语义一致：null=不筛，空集合=无命中）。
+     */
+    private List<Long> arriveMatchedIds(Map<String, String> filters) {
+        String raw = filters == null ? null : filters.get("arriveTime");
+        if (!StringUtils.hasText(raw) || !raw.contains("~")) {
+            return null;
+        }
+        String[] parts = raw.split("~", -1);
+        if (parts.length != 2) {
+            return null;
+        }
+        LocalDateTime start = parseStart(parts[0].trim());
+        LocalDateTime end = parseEnd(parts[1].trim());
+        if (start == null && end == null) {
+            return null;
+        }
+        return DataScopeContext.runAsSystem(
+                () -> listMapper.selectWaybillIdsByArriveRange(start, end));
     }
 
     private void applyRecordText(QueryWrapper<BizTransferRecord> wrapper, String column, String raw,
@@ -440,6 +469,13 @@ public class TransferOutQueryService {
             }
             wrapper.in("w.id", recordMatchedIds);
         }
+        List<Long> arriveMatchedIds = arriveMatchedIds(query.getFilters());
+        if (arriveMatchedIds != null) {
+            if (arriveMatchedIds.isEmpty()) {
+                return null;
+            }
+            wrapper.in("w.id", arriveMatchedIds);
+        }
         applyFilters(wrapper, query.getFilters(), modes, "w.");
         return wrapper;
     }
@@ -454,6 +490,13 @@ public class TransferOutQueryService {
                 return zeroSummary();
             }
             wrapper.in("id", recordMatchedIds);
+        }
+        List<Long> arriveMatchedIds = arriveMatchedIds(query.getFilters());
+        if (arriveMatchedIds != null) {
+            if (arriveMatchedIds.isEmpty()) {
+                return zeroSummary();
+            }
+            wrapper.in("id", arriveMatchedIds);
         }
         String[] selects = new String[SUMMARY_FIELDS.length];
         for (int i = 0; i < SUMMARY_FIELDS.length; i++) {

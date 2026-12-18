@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -61,4 +62,23 @@ public interface DispatchListMapper {
             </script>
             """)
     List<DispatchArrivalDTO> selectLatestArrival(@Param("waybillIds") List<Long> waybillIds);
+
+    /**
+     * 按到站时间区间取运单 ID，供列表把「车次到站时间」当表头筛选（先查 ID 再 IN 落主查询）。
+     * 区间条件全部下沉到 JOIN ON，避免数据权限守卫误判 WHERE 子查询。
+     */
+    @Select("""
+            <script>
+            SELECT tw.waybill_id AS waybill_id
+            FROM biz_trip_waybill tw
+            INNER JOIN biz_trip_dest d ON d.id = tw.trip_dest_id
+                                       AND tw.deleted = 0
+                                       AND d.deleted = 0
+              <if test="start != null">AND d.arrive_time &gt;= #{start}</if>
+              <if test="end != null">AND d.arrive_time &lt;= #{end}</if>
+            GROUP BY tw.waybill_id
+            </script>
+            """)
+    List<Long> selectWaybillIdsByArriveRange(@Param("start") LocalDateTime start,
+                                             @Param("end") LocalDateTime end);
 }

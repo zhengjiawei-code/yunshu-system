@@ -290,7 +290,7 @@ const signedSchema = reactive<SignatureColumn[]>([
   { key: 'customerName', label: '落货客户', prop: 'customerName', width: 160, filterType: 'text', filterMode: 'multi' },
   { key: 'waybillNo', label: '运单号', prop: 'waybillNo', width: 180, filterType: 'text', filterMode: 'multi', locked: true },
   { key: 'status', label: '运单状态', prop: 'status', width: 110, filterType: 'select', selectMultiple: false, filterOptions: SIGNED_STATUS_OPTIONS, sortable: false },
-  { key: 'arriveTime', label: '到货时间', prop: 'arriveTime', width: 170, filterType: 'none', sortable: false },
+  { key: 'arriveTime', label: '到货时间', prop: 'arriveTime', width: 170, filterType: 'daterange', sortable: false },
   { key: 'signTime', label: '签收时间', prop: 'signTime', width: 170, filterType: 'daterange' },
   { key: 'signName', label: '签收人', prop: 'signName', width: 110, filterType: 'text', filterMode: 'multi' },
   { key: 'approveStatus', label: '审批状态', prop: 'approveStatus', width: 120, filterType: 'select', selectMultiple: false, filterOptions: APPROVE_STATUS_OPTIONS, sortable: false },

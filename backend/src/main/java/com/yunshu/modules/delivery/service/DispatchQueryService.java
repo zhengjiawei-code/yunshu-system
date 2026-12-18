@@ -110,10 +110,35 @@ public class DispatchQueryService {
     private QueryWrapper<BizWaybill> listWrapper(DispatchListQuery query, Map<String, TextFilterMode> modes) {
         QueryWrapper<BizWaybill> wrapper = fixedWrapper();
         applyFilters(wrapper, query.getFilters(), modes);
+        applyArriveTimeFilter(wrapper, query.getFilters());
         if (query.getIds() != null && !query.getIds().isEmpty()) {
             wrapper.in("id", query.getIds());
         }
         return wrapper;
+    }
+
+    /** 表头「到站时间」筛选：运单表无该字段，先按车次目的网点到站时间取运单 ID，再 IN 落主查询 */
+    private void applyArriveTimeFilter(QueryWrapper<BizWaybill> wrapper, Map<String, String> filters) {
+        String raw = filters == null ? null : filters.get("arriveTime");
+        if (!StringUtils.hasText(raw) || !raw.contains("~")) {
+            return;
+        }
+        String[] parts = raw.split("~", -1);
+        if (parts.length != 2) {
+            return;
+        }
+        LocalDateTime start = parseStart(parts[0].trim());
+        LocalDateTime end = parseEnd(parts[1].trim());
+        if (start == null && end == null) {
+            return;
+        }
+        List<Long> ids = DataScopeContext.runAsSystem(
+                () -> dispatchListMapper.selectWaybillIdsByArriveRange(start, end));
+        if (ids.isEmpty()) {
+            wrapper.eq("id", -1L);
+            return;
+        }
+        wrapper.in("id", ids);
     }
 
     /** 固定筛选条件：送货方式=1；110 待派送/派送中，或 130 且派送完成 */
@@ -362,6 +387,7 @@ public class DispatchQueryService {
         }
         map.put("createTime", new FilterField("create_time", FilterType.DATETIME_RANGE));
         map.put("updateTime", new FilterField("update_time", FilterType.DATETIME_RANGE));
+        map.put("signTime", new FilterField("sign_time", FilterType.DATETIME_RANGE));
         return Map.copyOf(map);
     }
 

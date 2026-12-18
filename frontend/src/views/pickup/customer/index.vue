@@ -261,7 +261,7 @@ const schema = reactive<PickupColumn[]>([
   { key: 'totalReceivable', label: '应收合计', prop: 'totalReceivable', width: 130, filterType: 'numberrange', numeric: 'money', align: 'right', sortable: false },
   { key: 'createTime', label: '开单时间', prop: 'createTime', width: 170, filterType: 'daterange' },
   // 到站时间归属车次目的网点；跨机构取数，不做服务端筛选/排序，避免被车次数据权限过滤成空
-  { key: 'arriveTime', label: '到站时间', prop: 'arriveTime', width: 170, filterType: 'none', sortable: false },
+  { key: 'arriveTime', label: '到站时间', prop: 'arriveTime', width: 170, filterType: 'daterange', sortable: false },
   { key: 'updateTime', label: '最后修改时间', prop: 'updateTime', width: 170, filterType: 'daterange' }
 ])
 

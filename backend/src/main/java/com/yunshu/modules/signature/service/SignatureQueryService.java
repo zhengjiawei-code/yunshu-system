@@ -88,6 +88,7 @@ public class SignatureQueryService {
         QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
         wrapper.in("status", SignatureEnums.SIGNABLE_STATUS);
         applyFilters(wrapper, query.getFilters(), modes, "");
+        applyArriveTimeFilter(wrapper, query.getFilters(), "");
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
         if (query.getIds() != null && !query.getIds().isEmpty()) {
             wrapper.in("id", query.getIds());
@@ -146,6 +147,7 @@ public class SignatureQueryService {
         QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
         wrapper.eq(prefix + "status", SignatureEnums.SIGNED);
         applyFilters(wrapper, filters, modes, prefix);
+        applyArriveTimeFilter(wrapper, filters, prefix);
         applyApproveFilter(wrapper, filters.get("approveStatus"), prefix, empty);
         applyFeeFilter(wrapper, filters, prefix, empty);
         if (prefix.isEmpty()) {
@@ -569,6 +571,31 @@ public class SignatureQueryService {
         if (end != null) {
             wrapper.le(column, end);
         }
+    }
+
+    /** 表头「到货时间」筛选：运单表无该字段，先按车次目的网点到货时间取运单 ID，再 IN 落主查询 */
+    private void applyArriveTimeFilter(QueryWrapper<BizWaybill> wrapper, Map<String, String> filters,
+                                       String prefix) {
+        String raw = filters == null ? null : filters.get("arriveTime");
+        if (!StringUtils.hasText(raw) || !raw.contains("~")) {
+            return;
+        }
+        String[] parts = raw.split("~", -1);
+        if (parts.length != 2) {
+            return;
+        }
+        LocalDateTime start = parseStart(parts[0].trim());
+        LocalDateTime end = parseEnd(parts[1].trim());
+        if (start == null && end == null) {
+            return;
+        }
+        List<Long> ids = DataScopeContext.runAsSystem(
+                () -> queryMapper.selectWaybillIdsByArriveRange(start, end));
+        if (ids.isEmpty()) {
+            wrapper.eq(prefix + "id", -1L);
+            return;
+        }
+        wrapper.in(prefix + "id", ids);
     }
 
     private void applySort(QueryWrapper<BizWaybill> wrapper, String sortBy, String sortOrder) {

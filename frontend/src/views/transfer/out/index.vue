@@ -256,7 +256,7 @@ const schema = reactive<TransferColumn[]>([
   { key: 'signName', label: '签收人', prop: 'signName', width: 100, filterType: 'text', filterMode: 'multi' },
   { key: 'signTime', label: '签收时间', prop: 'signTime', width: 170, filterType: 'daterange', sortable: false },
   { key: 'transferRemark', label: '转出备注', prop: 'transferRemark', width: 160, filterType: 'text', filterMode: 'multi', defaultHidden: true },
-  { key: 'arriveTime', label: '到站时间', prop: 'arriveTime', width: 170, filterType: 'none', sortable: false },
+  { key: 'arriveTime', label: '到站时间', prop: 'arriveTime', width: 170, filterType: 'daterange', sortable: false },
   { key: 'createTime', label: '开单时间', prop: 'createTime', width: 170, filterType: 'daterange' },
   { key: 'updateTime', label: '最后修改时间', prop: 'updateTime', width: 170, filterType: 'daterange', defaultHidden: true },
   { key: 'deliveryMethod', label: '送货方式', prop: 'deliveryMethod', width: 110, filterType: 'select', selectMultiple: true, filterOptions: DELIVERY_METHOD_OPTIONS, defaultHidden: true }

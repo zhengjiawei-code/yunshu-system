@@ -67,6 +67,7 @@ public class PickupQueryService {
 
         QueryWrapper<BizWaybill> wrapper = fixedWrapper();
         applyFilters(wrapper, query.getFilters(), modes);
+        applyArriveTimeFilter(wrapper, query.getFilters());
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
         if (query.getIds() != null && !query.getIds().isEmpty()) {
             wrapper.in("id", query.getIds());
@@ -112,6 +113,30 @@ public class PickupQueryService {
         for (BizWaybill record : records) {
             record.setArriveTime(arrivals.get(record.getId()));
         }
+    }
+
+    /** 表头「到站时间」筛选：运单表无该字段，先按车次目的网点到站时间取运单 ID，再 IN 落主查询 */
+    private void applyArriveTimeFilter(QueryWrapper<BizWaybill> wrapper, Map<String, String> filters) {
+        String raw = filters == null ? null : filters.get("arriveTime");
+        if (!StringUtils.hasText(raw) || !raw.contains("~")) {
+            return;
+        }
+        String[] parts = raw.split("~", -1);
+        if (parts.length != 2) {
+            return;
+        }
+        LocalDateTime start = parseStart(parts[0].trim());
+        LocalDateTime end = parseEnd(parts[1].trim());
+        if (start == null && end == null) {
+            return;
+        }
+        List<Long> ids = DataScopeContext.runAsSystem(
+                () -> arrivalMapper.selectWaybillIdsByArriveRange(start, end));
+        if (ids.isEmpty()) {
+            wrapper.eq("id", -1L);
+            return;
+        }
+        wrapper.in("id", ids);
     }
 
     /** 固定筛选条件：到站待提 + 自提 + 直达 */
@@ -228,6 +253,7 @@ public class PickupQueryService {
         Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
         QueryWrapper<BizWaybill> wrapper = fixedWrapper();
         applyFilters(wrapper, query.getFilters(), modes);
+        applyArriveTimeFilter(wrapper, query.getFilters());
         String[] selects = new String[SUMMARY_FIELDS.length];
         for (int i = 0; i < SUMMARY_FIELDS.length; i++) {
             selects[i] = "IFNULL(SUM(" + SUMMARY_FIELDS[i][0] + "), 0) AS " + SUMMARY_FIELDS[i][1];
