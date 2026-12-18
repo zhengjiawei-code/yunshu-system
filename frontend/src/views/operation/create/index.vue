@@ -1838,7 +1838,8 @@ onBeforeUnmount(() => {
 
 .dest-row {
   grid-template-columns: 1fr 3fr;
-  margin-top: 5px;
+  /* 目的地/线路是基本信息里的第二行字段，同样走行间距变量 */
+  margin-top: var(--row-gap, 16px);
 }
 
 .dest-field,
@@ -2183,7 +2184,7 @@ onBeforeUnmount(() => {
 }
 
 .goods-add {
-  margin-top: 3px;
+  margin-top: var(--row-gap, 16px);
 }
 
 .fee-hint {
@@ -2263,6 +2264,12 @@ onBeforeUnmount(() => {
   color: var(--color-danger);
 }
 
+/* 支付与配送：内部所有字段行（单选组、金额行、成对字段行）统一走行间距变量，
+   与左侧费用项同一节奏；第一块保持标题下 4px，与其它卡片一致 */
+.pay-card > :not(.sec-head) + :not(.sec-head) {
+  margin-top: var(--row-gap, 16px);
+}
+
 .pay-block {
   display: flex;
   align-items: center;
@@ -2289,12 +2296,7 @@ onBeforeUnmount(() => {
   flex: 1;
 }
 
-.pay-amounts {
-  margin: 4px 0 3px;
-}
-
 .diff-bar {
-  margin: 2px 0 5px;
   padding: 4px 10px;
   border-radius: 4px;
   font-size: 11px;
@@ -2309,10 +2311,6 @@ onBeforeUnmount(() => {
   background: var(--color-warning-light-5);
   color: var(--color-warning-text);
   border-left: 3px solid var(--color-warning);
-}
-
-.pay-extra {
-  margin-top: 4px;
 }
 
 .cod-tip {
