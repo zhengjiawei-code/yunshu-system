@@ -6,10 +6,14 @@ import com.yunshu.modules.system.carrier.dto.CarrierSaveRequest;
 import com.yunshu.modules.system.carrier.service.SysCarrierService;
 import com.yunshu.modules.system.carrier.vo.CarrierPageVO;
 import com.yunshu.modules.system.carrier.vo.CarrierVO;
+import com.yunshu.modules.system.export.service.SystemCsvService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,11 +35,22 @@ import java.util.List;
 public class SysCarrierController {
 
     private final SysCarrierService carrierService;
+    private final SystemCsvService csvService;
 
     @Operation(summary = "分页查询承运商（服务端筛选、排序、分页）")
     @GetMapping("/page")
     public ApiResult<CarrierPageVO> page(CarrierQuery query) {
         return ApiResult.ok(carrierService.page(query));
+    }
+
+    @Operation(summary = "导出承运商列表（当前筛选全量；传 ids 只导勾选记录）")
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> export(CarrierQuery query) {
+        byte[] data = csvService.exportCarriers(query);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=system-carriers.csv")
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(data);
     }
 
     @Operation(summary = "启用承运商下拉（路由外转选择用，按管理范围过滤）")

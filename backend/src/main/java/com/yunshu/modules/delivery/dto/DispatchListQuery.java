@@ -2,7 +2,9 @@ package com.yunshu.modules.delivery.dto;
 
 import lombok.Data;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -22,6 +24,9 @@ public class DispatchListQuery {
 
     private String filterModes;
 
+    /** 导出指定ID集合；非空时仅导出这些记录，优先于筛选条件 */
+    private List<Long> ids = new ArrayList<>();
+
     private final Map<String, String> filters = new LinkedHashMap<>();
 
     public static DispatchListQuery from(Map<String, String> params) {
@@ -39,6 +44,7 @@ public class DispatchListQuery {
                 case "sortBy" -> query.setSortBy(value.trim());
                 case "sortOrder" -> query.setSortOrder(value.trim());
                 case "filterModes" -> query.setFilterModes(value);
+                case "ids", "ids[]" -> query.setIds(parseLongs(value));
                 default -> {
                     if (key.startsWith("f_") && key.length() > 2) {
                         query.filters.put(key.substring(2), value);
@@ -55,5 +61,24 @@ public class DispatchListQuery {
         } catch (Exception ex) {
             return fallback;
         }
+    }
+
+    private static List<Long> parseLongs(String value) {
+        List<Long> result = new ArrayList<>();
+        if (value == null || value.isBlank()) {
+            return result;
+        }
+        for (String part : value.split("[,，]")) {
+            String item = part.trim();
+            if (item.isEmpty()) {
+                continue;
+            }
+            try {
+                result.add(Long.parseLong(item));
+            } catch (NumberFormatException ignored) {
+                // 非法 ID 忽略
+            }
+        }
+        return result;
     }
 }

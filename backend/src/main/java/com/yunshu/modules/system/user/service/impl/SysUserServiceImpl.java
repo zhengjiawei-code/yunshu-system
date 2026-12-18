@@ -76,7 +76,36 @@ public class SysUserServiceImpl implements SysUserService {
     public UserPageVO page(UserQuery query) {
         List<SysUser> all = userMapper.selectList(Wrappers.<SysUser>lambdaQuery());
         Context context = new Context(all);
+        List<SysUser> filtered = filterUsers(query, all, context);
 
+        int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
+        int pageSize = query.getPageSize() == null || query.getPageSize() < 1
+                ? 20 : Math.min(query.getPageSize(), 10000);
+        int from = Math.min((pageNum - 1) * pageSize, filtered.size());
+        int to = Math.min(from + pageSize, filtered.size());
+
+        List<UserVO> records = filtered.subList(from, to).stream()
+                .map(user -> toVO(user, context))
+                .toList();
+
+        UserPageVO result = new UserPageVO();
+        result.setRecords(records);
+        result.setTotal(filtered.size());
+        return result;
+    }
+
+    @Override
+    @DS("slave")
+    public List<UserVO> listAll(UserQuery query) {
+        List<SysUser> all = userMapper.selectList(Wrappers.<SysUser>lambdaQuery());
+        Context context = new Context(all);
+        return filterUsers(query, all, context).stream()
+                .map(user -> toVO(user, context))
+                .toList();
+    }
+
+    /** 列表与导出共用的筛选/排序逻辑；ids 非空时优先按 id 集合圈定 */
+    private List<SysUser> filterUsers(UserQuery query, List<SysUser> all, Context context) {
         String username = trim(query.getUsername());
         String realName = trim(query.getRealName());
         String phone = trim(query.getPhone());
@@ -86,7 +115,9 @@ public class SysUserServiceImpl implements SysUserService {
         LocalDateTime end = parseEnd(query.getUpdateTimeEnd());
         Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
 
-        List<SysUser> filtered = all.stream()
+        return all.stream()
+                .filter(user -> CollectionUtils.isEmpty(query.getIds())
+                        || query.getIds().contains(user.getId()))
                 .filter(user -> TextFilterMode.match(user.getUsername(), username,
                         TextFilterMode.modeOf(modes, "username")))
                 .filter(user -> TextFilterMode.match(user.getRealName(), realName,
@@ -111,21 +142,6 @@ public class SysUserServiceImpl implements SysUserService {
                         || (user.getUpdateTime() != null && !user.getUpdateTime().isAfter(end)))
                 .sorted(buildComparator(query, context))
                 .toList();
-
-        int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
-        int pageSize = query.getPageSize() == null || query.getPageSize() < 1
-                ? 20 : Math.min(query.getPageSize(), 10000);
-        int from = Math.min((pageNum - 1) * pageSize, filtered.size());
-        int to = Math.min(from + pageSize, filtered.size());
-
-        List<UserVO> records = filtered.subList(from, to).stream()
-                .map(user -> toVO(user, context))
-                .toList();
-
-        UserPageVO result = new UserPageVO();
-        result.setRecords(records);
-        result.setTotal(filtered.size());
-        return result;
     }
 
     @Override

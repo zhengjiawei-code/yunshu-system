@@ -5,6 +5,11 @@ export function getCarrierPage(query: CarrierQuery): Promise<CarrierPage> {
   return request({ url: '/v1/system/carriers/page', method: 'get', params: query })
 }
 
+/** CSV 全量导出（ids 非空时只导勾选） */
+export function exportCarriers(params: Record<string, unknown>): Promise<Blob> {
+  return request({ url: '/v1/system/carriers/export', method: 'get', params, responseType: 'blob' })
+}
+
 export function getCarrierOptions(): Promise<CarrierRecord[]> {
   return request({ url: '/v1/system/carriers/options', method: 'get' })
 }

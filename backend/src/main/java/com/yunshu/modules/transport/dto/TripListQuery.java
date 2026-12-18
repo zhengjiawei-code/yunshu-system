@@ -13,6 +13,9 @@ import java.util.Map;
 @Data
 public class TripListQuery {
 
+    /** 导出选中项：勾选记录 id 集合；非空时仅查询这些记录（优先于其它筛选） */
+    private java.util.List<Long> ids;
+
     private int page = 1;
 
     private int pageSize = 20;

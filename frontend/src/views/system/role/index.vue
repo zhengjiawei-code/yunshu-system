@@ -15,7 +15,12 @@
 
         <div class="action-right">
           <el-button class="tool-reset" @click="resetFilters">重置</el-button>
-          <el-button class="tool-export" :icon="Download" @click="handleExport">导出</el-button>
+          <ExportActions
+            :selected-count="selectedIds.length"
+            :exporting="exporting"
+            @export-all="handleExport()"
+            @export-selected="handleExport(selectedIds)"
+          />
 
           <column-setting-trigger
             :schema="schema"
@@ -60,6 +65,7 @@
           scrollbar-always-on
           class="role-table"
           @sort-change="handleSortChange"
+          @selection-change="onSelectionChange"
         >
           <el-table-column type="index" label="序号" width="80" align="center" :index="indexMethod" />
 
@@ -242,15 +248,16 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Download } from '@element-plus/icons-vue'
 import type { RoleQuery, RoleRecord } from '@/types/role'
 import type { ColumnDef, ColumnItemState } from '@/composables/useColumnConfig'
-import { deleteRole, getRolePage } from '@/api/system/role'
+import { deleteRole, exportRoles, getRolePage } from '@/api/system/role'
 import { useColumnConfig } from '@/composables/useColumnConfig'
 import { isTextMatchMode, type TextMatchMode } from '@/utils/textFilter'
+import { downloadCsv } from '@/utils/download'
 import SmartTable from '@/components/base/SmartTable.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
+import ExportActions from '@/components/base/ExportActions.vue'
 import RoleFormDrawer from './components/RoleFormDrawer.vue'
 import RoleAuthDialog from './components/RoleAuthDialog.vue'
 
@@ -296,6 +303,8 @@ const {
 
 const roleTableRef = ref<InstanceType<typeof SmartTable>>()
 const loading = ref(false)
+const exporting = ref(false)
+const selectedIds = ref<number[]>([])
 const rows = ref<RoleRecord[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -482,39 +491,26 @@ function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
   return columns.map((_, index) => (index === 0 ? `合计 ${total.value} 个角色` : ''))
 }
 
-/** 导出：跟随当前筛选与可见列，导出全部页 */
-async function handleExport() {
-  const exportColumns = schema.filter(
-    (item) => item.key !== 'operation' && isVisible(item.key)
-  )
+/** 导出：后端按当前筛选全量导出；传 ids 时只导勾选记录 */
+async function handleExport(ids?: number[]) {
+  exporting.value = true
   try {
-    const result = await getRolePage(buildQuery(1, 10000))
-    const header = exportColumns.map((item) => item.label)
-    const body = result.records.map((row) =>
-      exportColumns.map((item) => {
-        const value = row[item.key as keyof RoleRecord]
-        return value === undefined || value === null || value === '' ? '—' : String(value)
-      })
-    )
-    const csv = [header, ...body]
-      .map((line) => line.map(csvCell).join(','))
-      .join('\r\n')
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `角色管理_${exportStamp()}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
-    ElMessage.success(`已导出 ${result.total} 条`)
+    const params = buildQuery() as unknown as Record<string, unknown>
+    delete params.pageNum
+    delete params.pageSize
+    if (ids && ids.length) params.ids = ids.join(',')
+    const blob = await exportRoles(params)
+    downloadCsv(blob, `角色管理_${exportStamp()}.csv`)
   } catch (error) {
     const message = (error as { message?: string })?.message
     if (message) ElMessage.error(message)
+  } finally {
+    exporting.value = false
   }
 }
 
-function csvCell(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+function onSelectionChange(selection: RoleRecord[]) {
+  selectedIds.value = selection.map((row) => row.id)
 }
 
 function exportStamp(): string {

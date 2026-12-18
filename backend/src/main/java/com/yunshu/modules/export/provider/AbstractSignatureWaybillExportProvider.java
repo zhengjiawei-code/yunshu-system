@@ -107,7 +107,10 @@ abstract class AbstractSignatureWaybillExportProvider implements ExportProvider 
                 });
             }
         }
-        return query;
+                if (snapshot != null && snapshot.getIds() != null) {
+            query.setIds(snapshot.getIds());
+        }
+return query;
     }
 
     protected static String formatDateTime(LocalDateTime value) {

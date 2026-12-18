@@ -12,6 +12,9 @@ public interface SysUserService {
 
     UserPageVO page(UserQuery query);
 
+    /** 导出用：按当前筛选返回全部记录（不分页） */
+    List<UserVO> listAll(UserQuery query);
+
     UserVO detail(Long id);
 
     Long create(UserSaveRequest request, Long currentUserId);

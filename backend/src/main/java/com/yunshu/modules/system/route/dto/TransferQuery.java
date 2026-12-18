@@ -64,6 +64,9 @@ public class TransferQuery extends BaseListQuery {
 
     private String sortOrder;
 
+    /** 导出指定ID集合；非空时仅导出这些记录，优先于筛选条件 */
+    private List<Long> ids;
+
     private Integer pageNum;
 
     private Integer pageSize;

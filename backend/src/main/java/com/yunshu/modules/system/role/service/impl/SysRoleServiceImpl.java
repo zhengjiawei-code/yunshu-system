@@ -20,6 +20,7 @@ import com.yunshu.modules.system.role.vo.RoleVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
@@ -49,11 +50,51 @@ public class SysRoleServiceImpl implements SysRoleService {
     @Override
     @DS("slave")
     public RolePageVO page(RoleQuery query) {
-        List<SysRole> all = roleMapper.selectList(Wrappers.<SysRole>lambdaQuery());
+        RoleContext context = loadContext();
+        List<SysRole> filtered = filterRoles(query, context);
 
+        int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
+        int pageSize = query.getPageSize() == null || query.getPageSize() < 1
+                ? 20 : Math.min(query.getPageSize(), 10000);
+        int from = Math.min((pageNum - 1) * pageSize, filtered.size());
+        int to = Math.min(from + pageSize, filtered.size());
+
+        List<RoleVO> records = filtered.subList(from, to).stream()
+                .map(item -> toVO(item, context.userNames()))
+                .toList();
+
+        RolePageVO result = new RolePageVO();
+        result.setRecords(records);
+        result.setTotal(filtered.size());
+        return result;
+    }
+
+    @Override
+    @DS("slave")
+    public List<RoleVO> listAll(RoleQuery query) {
+        RoleContext context = loadContext();
+        return filterRoles(query, context).stream()
+                .map(item -> toVO(item, context.userNames()))
+                .toList();
+    }
+
+    /** 列表/导出共用上下文：全量角色 + 修改人姓名解析结果 */
+    private record RoleContext(Map<Long, String> userNames, boolean userTableReady) {
+    }
+
+    private RoleContext loadContext() {
+        List<SysRole> all = roleMapper.selectList(Wrappers.<SysRole>lambdaQuery());
         // sys_user 未建表时：姓名列显示“—”，姓名筛选项整体忽略（不能把所有行过滤掉）
         boolean userTableReady = roleMapper.countTable("sys_user") > 0;
         Map<Long, String> userNames = userTableReady ? resolveUserNames(all) : Map.of();
+        return new RoleContext(userNames, userTableReady);
+    }
+
+    /** 列表与导出共用的筛选/排序逻辑；ids 非空时优先按 id 集合圈定 */
+    private List<SysRole> filterRoles(RoleQuery query, RoleContext context) {
+        List<SysRole> all = roleMapper.selectList(Wrappers.<SysRole>lambdaQuery());
+        boolean userTableReady = context.userTableReady();
+        Map<Long, String> userNames = context.userNames();
 
         String name = trim(query.getRoleName());
         String code = trim(query.getRoleCode());
@@ -63,7 +104,9 @@ public class SysRoleServiceImpl implements SysRoleService {
         LocalDateTime updateEnd = parseEnd(query.getUpdateTimeEnd());
         Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
 
-        List<SysRole> filtered = all.stream()
+        return all.stream()
+                .filter(item -> CollectionUtils.isEmpty(query.getIds())
+                        || query.getIds().contains(item.getId()))
                 .filter(item -> TextFilterMode.match(item.getRoleName(), name,
                         TextFilterMode.modeOf(modes, "roleName")))
                 .filter(item -> TextFilterMode.match(item.getRoleCode(), code,
@@ -79,21 +122,6 @@ public class SysRoleServiceImpl implements SysRoleService {
                         || (item.getUpdateTime() != null && !item.getUpdateTime().isAfter(updateEnd)))
                 .sorted(buildComparator(query, userNames))
                 .toList();
-
-        int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
-        int pageSize = query.getPageSize() == null || query.getPageSize() < 1
-                ? 20 : Math.min(query.getPageSize(), 10000);
-        int from = Math.min((pageNum - 1) * pageSize, filtered.size());
-        int to = Math.min(from + pageSize, filtered.size());
-
-        List<RoleVO> records = filtered.subList(from, to).stream()
-                .map(item -> toVO(item, userNames))
-                .toList();
-
-        RolePageVO result = new RolePageVO();
-        result.setRecords(records);
-        result.setTotal(filtered.size());
-        return result;
     }
 
     @Override

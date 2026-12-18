@@ -23,6 +23,7 @@
     :summary-method="summaryMethod"
     :show-export="canExport"
     :exporting="exporting"
+    :selected-count="selectedRows.length"
     :refreshing="loading"
     action-width="100"
     show-selection
@@ -35,7 +36,8 @@
     @sort-change="onSortChange"
     @filter-change="onFilterChange"
     @refresh="loadPage"
-    @export="handleExport"
+    @export-all="handleExport()"
+    @export-selected="handleExport(selectedRows.map((row) => row.id))"
     @column-save="handleColumnSave"
     @column-reset="handleColumnReset"
     @update:states="onStatesUpdate"
@@ -137,9 +139,9 @@ import {
   VERIFY_STATUS_OPTIONS,
   VERIFY_STATUS_TEXT,
   docStatusText,
-  downloadCsv,
   type VerifyTabDef
 } from '@/utils/financeDict'
+import { downloadCsv } from '@/utils/download'
 import { WAYBILL_STATUS_OPTIONS, formatMoney } from '@/utils/operationDict'
 import { useUserStore } from '@/stores/user'
 
@@ -577,10 +579,14 @@ function startRow(row: VerificationRow) {
   emit('start', [row])
 }
 
-async function handleExport() {
+async function handleExport(ids?: number[]) {
   exporting.value = true
   try {
-    const blob = await exportVerification(buildParams(false))
+    const params = buildParams(false)
+    if (ids && ids.length) {
+      params.ids = ids.join(',')
+    }
+    const blob = await exportVerification(params)
     downloadCsv(blob, `核销管理_${props.tab.label}.csv`)
   } finally {
     exporting.value = false

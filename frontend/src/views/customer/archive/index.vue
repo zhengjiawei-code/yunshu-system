@@ -82,14 +82,13 @@
             <el-button @click="resetFilters">重置</el-button>
           </div>
           <div class="toolbar-right">
-            <el-button
+            <ExportActions
               v-if="canExport"
-              :icon="Download"
-              :loading="exportSubmitting"
-              @click="handleExport"
-            >
-              导出
-            </el-button>
+              :selected-count="selectedIds.length"
+              :exporting="exportSubmitting"
+              @export-all="handleExport()"
+              @export-selected="handleExport(selectedIds)"
+            />
 
             <el-popover v-if="exportTasks.length" placement="bottom-end" :width="420" trigger="click">
               <template #reference>
@@ -170,6 +169,7 @@
             :empty-text="emptyText"
             @responsive-hidden-change="onResponsiveHiddenChange"
             @sort-change="handleSortChange"
+            @selection-change="onSelectionChange"
           >
             <el-table-column type="index" label="序号" width="60" align="center" fixed="left" :index="indexMethod" />
 
@@ -278,7 +278,6 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   CreditCard,
-  Download,
   OfficeBuilding,
   Plus,
   Tickets,
@@ -287,6 +286,7 @@ import {
 import SmartTable from '@/components/base/SmartTable.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
+import ExportActions from '@/components/base/ExportActions.vue'
 import type { ColumnDef, ColumnItemState, ColumnOption } from '@/composables/useColumnConfig'
 import { useColumnConfig } from '@/composables/useColumnConfig'
 import type { TextMatchMode } from '@/utils/textFilter'
@@ -414,6 +414,7 @@ const {
 
 const tableRef = ref<InstanceType<typeof SmartTable>>()
 const loading = ref(false)
+const selectedIds = ref<number[]>([])
 const rows = ref<CustomerRecord[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -799,7 +800,7 @@ const activeExportCount = computed(
   () => exportTasks.value.filter((item) => item.status === 0 || item.status === 10).length
 )
 
-async function handleExport() {
+async function handleExport(ids?: number[]) {
   if (exportSubmitting.value) return
   exportSubmitting.value = true
   try {
@@ -811,7 +812,8 @@ async function handleExport() {
       taskType: 'customer',
       filters,
       sort: { sortBy: sortState.sortBy, sortOrder: sortState.sortOrder },
-      columns: visibleColumns.value.map((item) => item.key)
+      columns: visibleColumns.value.map((item) => item.key),
+      ids: ids && ids.length ? ids : undefined
     })
     ElMessage.success('已提交，可在导出任务中查看')
     await refreshExportTask(result.taskId)
@@ -821,6 +823,10 @@ async function handleExport() {
   } finally {
     exportSubmitting.value = false
   }
+}
+
+function onSelectionChange(selection: CustomerRecord[]) {
+  selectedIds.value = selection.map((row) => row.id)
 }
 
 async function refreshExportTask(id: number) {

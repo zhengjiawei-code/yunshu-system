@@ -26,6 +26,11 @@ export function getRoutePage(query: RouteQuery): Promise<RoutePage> {
   return request({ url: '/v1/system/routes/page', method: 'get', params: query })
 }
 
+/** CSV 全量导出（ids 非空时只导勾选） */
+export function exportRoutes(params: Record<string, unknown>): Promise<Blob> {
+  return request({ url: '/v1/system/routes/export', method: 'get', params, responseType: 'blob' })
+}
+
 export function getRouteDetail(id: number): Promise<RouteRecord> {
   return request({ url: `/v1/system/routes/${id}`, method: 'get' })
 }
@@ -54,6 +59,11 @@ export function deleteRoute(id: number): Promise<void> {
 /* Tab2 直达/外转（捕鱼式双栏：区划库 + 已配置列表） */
 export function getTransferPage(query: TransferQuery): Promise<TransferPage> {
   return request({ url: '/v1/system/routes/transfers/page', method: 'get', params: query })
+}
+
+/** 外转/直达 CSV 全量导出（ids 非空时只导勾选） */
+export function exportTransfers(params: Record<string, unknown>): Promise<Blob> {
+  return request({ url: '/v1/system/routes/transfers/export', method: 'get', params, responseType: 'blob' })
 }
 
 export function getTransferDetail(id: number): Promise<TransferRecord> {

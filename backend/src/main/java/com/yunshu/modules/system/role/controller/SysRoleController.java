@@ -1,6 +1,7 @@
 package com.yunshu.modules.system.role.controller;
 
 import com.yunshu.common.result.ApiResult;
+import com.yunshu.modules.system.export.service.SystemCsvService;
 import com.yunshu.modules.system.role.dto.RoleMenuRequest;
 import com.yunshu.modules.system.role.dto.RoleQuery;
 import com.yunshu.modules.system.role.dto.RoleSaveRequest;
@@ -11,6 +12,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,11 +37,22 @@ import java.util.List;
 public class SysRoleController {
 
     private final SysRoleService roleService;
+    private final SystemCsvService csvService;
 
     @Operation(summary = "分页查询角色列表（服务端筛选、排序、分页与合计）")
     @GetMapping("/page")
     public ApiResult<RolePageVO> page(RoleQuery query) {
         return ApiResult.ok(roleService.page(query));
+    }
+
+    @Operation(summary = "导出角色列表（当前筛选全量；传 ids 只导勾选记录）")
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> export(RoleQuery query) {
+        byte[] data = csvService.exportRoles(query);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=system-roles.csv")
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(data);
     }
 
     @Operation(summary = "查询角色详情")

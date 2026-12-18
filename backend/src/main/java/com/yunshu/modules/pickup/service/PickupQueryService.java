@@ -68,6 +68,9 @@ public class PickupQueryService {
         QueryWrapper<BizWaybill> wrapper = fixedWrapper();
         applyFilters(wrapper, query.getFilters(), modes);
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
+        if (query.getIds() != null && !query.getIds().isEmpty()) {
+            wrapper.in("id", query.getIds());
+        }
 
         Page<BizWaybill> page = waybillMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);
         List<BizWaybill> records = page.getRecords();

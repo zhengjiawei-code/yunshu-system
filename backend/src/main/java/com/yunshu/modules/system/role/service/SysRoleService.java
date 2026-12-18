@@ -11,6 +11,9 @@ public interface SysRoleService {
 
     RolePageVO page(RoleQuery query);
 
+    /** 导出用：按当前筛选返回全部记录（不分页） */
+    List<RoleVO> listAll(RoleQuery query);
+
     RoleVO detail(Long id);
 
     Long create(RoleSaveRequest request);

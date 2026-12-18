@@ -108,6 +108,11 @@ export async function getRolePage(query: RoleQuery): Promise<RolePage> {
   return request({ url: '/v1/system/roles/page', method: 'get', params: query })
 }
 
+/** GET /api/v1/system/roles/export —— CSV 全量导出（ids 非空时只导勾选） */
+export function exportRoles(params: Record<string, unknown>): Promise<Blob> {
+  return request({ url: '/v1/system/roles/export', method: 'get', params, responseType: 'blob' })
+}
+
 /** GET /api/v1/system/roles/{id} */
 export async function getRoleDetail(id: number): Promise<RoleRecord> {
   if (useMock) return { ...findMock(id) }

@@ -145,6 +145,7 @@ public class ExportTaskService {
         }
         snapshot.setColumns(request.getColumns() == null ? new ArrayList<>() : new ArrayList<>(request.getColumns()));
         snapshot.setPageSize(request.getPageSize());
+        snapshot.setIds(request.getIds() == null ? new ArrayList<>() : new ArrayList<>(request.getIds()));
         return snapshot;
     }
 

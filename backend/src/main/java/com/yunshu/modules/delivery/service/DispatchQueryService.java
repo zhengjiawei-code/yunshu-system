@@ -78,8 +78,7 @@ public class DispatchQueryService {
         int pageSize = query.getPageSize() < 1 ? 20 : Math.min(query.getPageSize(), MAX_PAGE_SIZE);
         Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
 
-        QueryWrapper<BizWaybill> wrapper = fixedWrapper();
-        applyFilters(wrapper, query.getFilters(), modes);
+        QueryWrapper<BizWaybill> wrapper = listWrapper(query, modes);
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
 
         Page<BizWaybill> page = waybillMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);
@@ -94,6 +93,27 @@ public class DispatchQueryService {
         vo.setPageSize(pageSize);
         vo.setSummary(summary(query));
         return vo;
+    }
+
+    /** 导出用：当前筛选全量（不分页），ids 非空时只取勾选记录 */
+    public List<BizWaybill> listAll(DispatchListQuery query) {
+        Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
+        QueryWrapper<BizWaybill> wrapper = listWrapper(query, modes);
+        applySort(wrapper, query.getSortBy(), query.getSortOrder());
+        List<BizWaybill> records = waybillMapper.selectList(wrapper);
+        enrichArriveTime(records);
+        enrichDispatch(records);
+        return records;
+    }
+
+    /** 列表与导出共用的筛选条件：固定口径 + 列筛选 + 勾选 ids */
+    private QueryWrapper<BizWaybill> listWrapper(DispatchListQuery query, Map<String, TextFilterMode> modes) {
+        QueryWrapper<BizWaybill> wrapper = fixedWrapper();
+        applyFilters(wrapper, query.getFilters(), modes);
+        if (query.getIds() != null && !query.getIds().isEmpty()) {
+            wrapper.in("id", query.getIds());
+        }
+        return wrapper;
     }
 
     /** 固定筛选条件：送货方式=1；110 待派送/派送中，或 130 且派送完成 */

@@ -30,6 +30,9 @@ public interface SysRouteService {
 
     RoutePageVO page(RouteQuery query);
 
+    /** 导出用：按当前筛选返回授权范围内全部记录（不分页） */
+    List<RouteVO> listAll(RouteQuery query);
+
     RouteVO detail(Long id);
 
     RouteSaveResultVO create(RouteSaveRequest request);
@@ -42,6 +45,9 @@ public interface SysRouteService {
     void delete(Long id);
 
     TransferPageVO transferPage(TransferQuery query);
+
+    /** 导出用：按当前筛选返回授权范围内全部外转/直达记录（不分页） */
+    List<RouteTransferVO> transferListAll(TransferQuery query);
 
     RouteTransferVO transferDetail(Long id);
 

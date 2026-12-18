@@ -38,4 +38,7 @@ public class ExportSnapshot {
 
     /** 单次取数页大小建议值（0/空按 provider 默认） */
     private Integer pageSize;
+
+    /** 导出选中项：勾选记录 id 集合；非空时优先于 filters */
+    private List<Long> ids = new ArrayList<>();
 }

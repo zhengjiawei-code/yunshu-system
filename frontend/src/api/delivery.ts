@@ -14,6 +14,16 @@ export function getDispatchWaybillPage(params: Record<string, unknown>) {
   return request<DispatchPage>({ url: '/v1/delivery/dispatch/waybills', method: 'get', params })
 }
 
+/** 派送运单列表 CSV 导出（当前筛选全量；ids 非空时只导勾选） */
+export function exportDispatchList(params: Record<string, unknown>) {
+  return request<Blob>({
+    url: '/v1/delivery/dispatch/export',
+    method: 'get',
+    params,
+    responseType: 'blob'
+  })
+}
+
 /** 派送任务详情（修改抽屉回显） */
 export function getDispatchDetail(dispatchId: number) {
   return request<DispatchDetail>({ url: `/v1/delivery/dispatch/${dispatchId}`, method: 'get' })

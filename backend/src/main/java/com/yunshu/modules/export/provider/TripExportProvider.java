@@ -184,6 +184,7 @@ public class TripExportProvider implements ExportProvider {
         if (snapshot != null) {
             query.setSortBy(snapshot.getSortBy());
             query.setSortOrder(snapshot.getSortOrder());
+            query.setIds(snapshot.getIds());
         }
         return query;
     }

@@ -15,7 +15,12 @@
 
         <div class="action-right">
           <el-button @click="resetFilters">重置</el-button>
-          <el-button :icon="Download" @click="handleExport">导出</el-button>
+          <ExportActions
+            :selected-count="selectedIds.length"
+            :exporting="exporting"
+            @export-all="handleExport()"
+            @export-selected="handleExport(selectedIds)"
+          />
 
           <column-setting-trigger
             :schema="schema"
@@ -60,6 +65,7 @@
           scrollbar-always-on
           class="carrier-table"
           @sort-change="handleSortChange"
+          @selection-change="onSelectionChange"
         >
           <el-table-column type="index" label="序号" width="64" align="center" :index="rowIndex" />
 
@@ -306,18 +312,19 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Download } from '@element-plus/icons-vue'
 import type { CarrierQuery, CarrierRecord } from '@/types/carrier'
 import type { ManageScopeNode } from '@/types/dept'
 import type { ColumnDef, ColumnItemState } from '@/composables/useColumnConfig'
-import { deleteCarrier, getCarrierPage } from '@/api/system/carrier'
+import { deleteCarrier, exportCarriers, getCarrierPage } from '@/api/system/carrier'
 import { getManageScope } from '@/api/system/dept'
 import { useColumnConfig } from '@/composables/useColumnConfig'
 import { isTextMatchMode, type TextMatchMode } from '@/utils/textFilter'
+import { downloadCsv } from '@/utils/download'
 import StatusTag from '@/components/base/StatusTag.vue'
 import SmartTable from '@/components/base/SmartTable.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
+import ExportActions from '@/components/base/ExportActions.vue'
 import CarrierFormDrawer from './components/CarrierFormDrawer.vue'
 
 defineOptions({ name: 'SystemCarrier' })
@@ -371,6 +378,8 @@ const {
 
 const tableRef = ref<InstanceType<typeof SmartTable>>()
 const loading = ref(false)
+const exporting = ref(false)
+const selectedIds = ref<number[]>([])
 const rows = ref<CarrierRecord[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -611,38 +620,26 @@ function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
   return columns.map((_, index) => (index === 0 ? '' : index === 1 ? `合计 ${total.value} 个承运商` : ''))
 }
 
-async function handleExport() {
-  const exportColumns = schema.filter(
-    (item) => item.key !== 'operation' && isVisible(item.key)
-  )
+/** 导出：后端按当前筛选全量导出；传 ids 时只导勾选记录 */
+async function handleExport(ids?: number[]) {
+  exporting.value = true
   try {
-    const result = await getCarrierPage(buildQuery(1, 10000))
-    const header = ['序号', ...exportColumns.map((item) => item.label)]
-    const body = result.records.map((row, index) => [
-      String(index + 1),
-      ...exportColumns.map((item) => {
-        if (item.key === 'status') return row.status ? '启用' : '停用'
-        const value = row[item.key as keyof CarrierRecord]
-        return value === undefined || value === null || value === '' ? '—' : String(value)
-      })
-    ])
-    const csv = [header, ...body].map((line) => line.map(csvCell).join(',')).join('\r\n')
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `承运商管理_${exportStamp()}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
-    ElMessage.success(`已导出 ${result.total} 条`)
+    const params = buildQuery() as unknown as Record<string, unknown>
+    delete params.pageNum
+    delete params.pageSize
+    if (ids && ids.length) params.ids = ids.join(',')
+    const blob = await exportCarriers(params)
+    downloadCsv(blob, `承运商管理_${exportStamp()}.csv`)
   } catch (error) {
     const message = (error as { message?: string })?.message
     if (message) ElMessage.error(message)
+  } finally {
+    exporting.value = false
   }
 }
 
-function csvCell(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+function onSelectionChange(selection: CarrierRecord[]) {
+  selectedIds.value = selection.map((row) => row.id)
 }
 
 function exportStamp(): string {

@@ -8,6 +8,7 @@ import com.yunshu.modules.transport.dto.ReasonRequest;
 import com.yunshu.modules.transport.dto.UnloadListQuery;
 import com.yunshu.modules.transport.dto.UnloadRequest;
 import com.yunshu.modules.transport.service.TripUnloadService;
+import com.yunshu.modules.transport.service.UnloadListCsvService;
 import com.yunshu.modules.transport.vo.ArrivalFeeVO;
 import com.yunshu.modules.transport.vo.DestActionVO;
 import com.yunshu.modules.transport.vo.UnloadListPageVO;
@@ -16,6 +17,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,10 +43,22 @@ public class TransportUnloadController {
 
     private final TripUnloadService unloadService;
 
+    private final UnloadListCsvService unloadListCsvService;
+
     @Operation(summary = "到货卸车列表：一行 = 一个子车次，数量排除大车直送")
     @GetMapping("/unload/page")
     public ApiResult<UnloadListPageVO> list(@RequestParam Map<String, String> params) {
         return ApiResult.ok(unloadService.list(UnloadListQuery.from(params)));
+    }
+
+    @Operation(summary = "导出到货卸车列表（当前筛选全量；传 ids=子车次ID 只导勾选记录）")
+    @GetMapping("/unload/export")
+    public ResponseEntity<byte[]> export(@RequestParam Map<String, String> params) {
+        byte[] data = unloadListCsvService.exportUnloadList(UnloadListQuery.from(params));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=transport-unload.csv")
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(data);
     }
 
     @Operation(summary = "到站卸车页：信息条 + Tab 计数 + 运单列表 + 费用区（排除大车直送）")

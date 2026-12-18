@@ -89,6 +89,9 @@ public class SignatureQueryService {
         wrapper.in("status", SignatureEnums.SIGNABLE_STATUS);
         applyFilters(wrapper, query.getFilters(), modes, "");
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
+        if (query.getIds() != null && !query.getIds().isEmpty()) {
+            wrapper.in("id", query.getIds());
+        }
         return wrapper;
     }
 
@@ -147,6 +150,9 @@ public class SignatureQueryService {
         applyFeeFilter(wrapper, filters, prefix, empty);
         if (prefix.isEmpty()) {
             applySort(wrapper, query.getSortBy(), query.getSortOrder());
+        }
+        if (query.getIds() != null && !query.getIds().isEmpty()) {
+            wrapper.in(prefix + "id", query.getIds());
         }
         return wrapper;
     }

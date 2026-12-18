@@ -138,13 +138,3 @@ export function docStatusText(entity: string, code?: number | null): string {
 export function optionsOf(map: Record<number, string>) {
   return Object.entries(map).map(([value, label]) => ({ label, value: Number(value) }))
 }
-
-/** 触发浏览器下载 CSV */
-export function downloadCsv(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  link.click()
-  URL.revokeObjectURL(url)
-}

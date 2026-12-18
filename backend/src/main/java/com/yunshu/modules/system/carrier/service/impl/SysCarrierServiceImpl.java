@@ -46,13 +46,48 @@ public class SysCarrierServiceImpl implements SysCarrierService {
     @Override
     @DS("slave")
     public CarrierPageVO page(CarrierQuery query) {
+        CarrierContext context = loadContext();
+        List<SysCarrier> filtered = filterCarriers(query, context);
+
+        int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
+        int pageSize = query.getPageSize() == null || query.getPageSize() < 1
+                ? 20 : Math.min(query.getPageSize(), 10000);
+        int from = Math.min((pageNum - 1) * pageSize, filtered.size());
+        int to = Math.min(from + pageSize, filtered.size());
+
+        CarrierPageVO result = new CarrierPageVO();
+        result.setRecords(filtered.subList(from, to).stream()
+                .map(item -> toVO(item, context.depts(), context.userNames())).toList());
+        result.setTotal(filtered.size());
+        return result;
+    }
+
+    @Override
+    @DS("slave")
+    public List<CarrierVO> listAll(CarrierQuery query) {
+        CarrierContext context = loadContext();
+        return filterCarriers(query, context).stream()
+                .map(item -> toVO(item, context.depts(), context.userNames()))
+                .toList();
+    }
+
+    /** 列表/导出共用上下文：管理范围内可见承运商 + 机构/修改人解析结果 */
+    private record CarrierContext(List<SysCarrier> visible, Map<Long, SysDept> depts,
+                                  Map<Long, String> userNames) {
+    }
+
+    private CarrierContext loadContext() {
         UserOrgService.UserOrg org = userOrgService.current();
         Set<Long> scope = userOrgService.manageDeptIds(org);
-        List<SysCarrier> all = carrierMapper.selectList(Wrappers.<SysCarrier>lambdaQuery());
-        List<SysCarrier> visible = all.stream().filter(item -> scope.contains(item.getDeptId())).toList();
+        List<SysCarrier> visible = carrierMapper.selectList(Wrappers.<SysCarrier>lambdaQuery())
+                .stream().filter(item -> scope.contains(item.getDeptId())).toList();
+        return new CarrierContext(visible, userOrgService.deptMap(), resolveUserNames(visible));
+    }
 
-        Map<Long, SysDept> depts = userOrgService.deptMap();
-        Map<Long, String> userNames = resolveUserNames(visible);
+    /** 列表与导出共用的筛选/排序逻辑；ids 非空时优先按 id 集合圈定 */
+    private List<SysCarrier> filterCarriers(CarrierQuery query, CarrierContext context) {
+        Map<Long, SysDept> depts = context.depts();
+        Map<Long, String> userNames = context.userNames();
 
         String code = trim(query.getCarrierCode());
         String name = trim(query.getCarrierName());
@@ -64,7 +99,9 @@ public class SysCarrierServiceImpl implements SysCarrierService {
         LocalDateTime updateEnd = parseEnd(query.getUpdateTimeEnd());
         Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
 
-        List<SysCarrier> filtered = visible.stream()
+        return context.visible().stream()
+                .filter(item -> CollectionUtils.isEmpty(query.getIds())
+                        || query.getIds().contains(item.getId()))
                 .filter(item -> TextFilterMode.match(item.getCarrierCode(), code,
                         TextFilterMode.modeOf(modes, "carrierCode")))
                 .filter(item -> TextFilterMode.match(item.getCarrierName(), name,
@@ -85,18 +122,6 @@ public class SysCarrierServiceImpl implements SysCarrierService {
                 .filter(item -> inTimeRange(item.getUpdateTime(), updateStart, updateEnd))
                 .sorted(buildComparator(query, depts, userNames))
                 .toList();
-
-        int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
-        int pageSize = query.getPageSize() == null || query.getPageSize() < 1
-                ? 20 : Math.min(query.getPageSize(), 10000);
-        int from = Math.min((pageNum - 1) * pageSize, filtered.size());
-        int to = Math.min(from + pageSize, filtered.size());
-
-        CarrierPageVO result = new CarrierPageVO();
-        result.setRecords(filtered.subList(from, to).stream()
-                .map(item -> toVO(item, depts, userNames)).toList());
-        result.setTotal(filtered.size());
-        return result;
     }
 
     @Override

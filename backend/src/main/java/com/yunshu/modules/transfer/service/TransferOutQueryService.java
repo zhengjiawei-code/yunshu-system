@@ -94,20 +94,15 @@ public class TransferOutQueryService {
         int pageSize = query.getPageSize() < 1 ? 20 : Math.min(query.getPageSize(), MAX_PAGE_SIZE);
         Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
 
-        QueryWrapper<BizWaybill> wrapper = fixedWrapper();
-        applyFilters(wrapper, query.getFilters(), modes);
-        List<Long> recordMatchedIds = recordMatchedIds(query.getFilters(), modes);
-        if (recordMatchedIds != null) {
-            if (recordMatchedIds.isEmpty()) {
-                TransferOutPageVO empty = new TransferOutPageVO();
-                empty.setData(List.of());
-                empty.setTotal(0);
-                empty.setPage(pageNum);
-                empty.setPageSize(pageSize);
-                empty.setSummary(zeroSummary());
-                return empty;
-            }
-            wrapper.in("id", recordMatchedIds);
+        QueryWrapper<BizWaybill> wrapper = listWrapper(query, modes);
+        if (wrapper == null) {
+            TransferOutPageVO empty = new TransferOutPageVO();
+            empty.setData(List.of());
+            empty.setTotal(0);
+            empty.setPage(pageNum);
+            empty.setPageSize(pageSize);
+            empty.setSummary(zeroSummary());
+            return empty;
         }
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
 
@@ -122,6 +117,39 @@ public class TransferOutQueryService {
         vo.setPageSize(pageSize);
         vo.setSummary(summary(query));
         return vo;
+    }
+
+    /** 导出用：当前筛选全量（不分页），ids 非空时只取勾选记录 */
+    public List<BizWaybill> listAll(TransferOutListQuery query) {
+        Map<String, TextFilterMode> modes = TextFilterMode.parse(query.getFilterModes());
+        QueryWrapper<BizWaybill> wrapper = listWrapper(query, modes);
+        if (wrapper == null) {
+            return List.of();
+        }
+        applySort(wrapper, query.getSortBy(), query.getSortOrder());
+        List<BizWaybill> records = waybillMapper.selectList(wrapper);
+        enrich(records);
+        return records;
+    }
+
+    /**
+     * 列表与导出共用的筛选条件：固定口径 + 列筛选 + 记录表筛选 + 勾选 ids。
+     * 记录表筛选无命中时返回 null，调用方直接给出空结果。
+     */
+    private QueryWrapper<BizWaybill> listWrapper(TransferOutListQuery query, Map<String, TextFilterMode> modes) {
+        QueryWrapper<BizWaybill> wrapper = fixedWrapper();
+        applyFilters(wrapper, query.getFilters(), modes);
+        List<Long> recordMatchedIds = recordMatchedIds(query.getFilters(), modes);
+        if (recordMatchedIds != null) {
+            if (recordMatchedIds.isEmpty()) {
+                return null;
+            }
+            wrapper.in("id", recordMatchedIds);
+        }
+        if (query.getIds() != null && !query.getIds().isEmpty()) {
+            wrapper.in("id", query.getIds());
+        }
+        return wrapper;
     }
 
     /** 固定筛选条件：路由末端=外转；120 待转/已转出，或 130 已签收且外转状态=已签收 */

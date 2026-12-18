@@ -27,6 +27,12 @@
         </div>
         <div class="action-right">
           <el-button :icon="Refresh" :loading="loading" @click="loadPage">刷新</el-button>
+          <ExportActions
+            :selected-count="selectedIds.length"
+            :exporting="exporting"
+            @export-all="handleExport()"
+            @export-selected="handleExport(selectedIds)"
+          />
           <column-setting-trigger
             :schema="schema"
             :states="states"
@@ -69,6 +75,7 @@
           :column-sortable="sortableMap"
           :empty-text="loading ? ' ' : '暂无到货卸车数据'"
           @sort-change="handleSortChange"
+          @selection-change="handleSelectionChange"
         >
           <el-table-column type="index" label="序号" width="56" align="center" fixed="left" :index="indexMethod" />
 
@@ -174,10 +181,12 @@ import SmartTable from '@/components/base/SmartTable.vue'
 import StatusTag from '@/components/base/StatusTag.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
+import ExportActions from '@/components/base/ExportActions.vue'
 import type { ColumnDef, ColumnItemState, ColumnOption } from '@/composables/useColumnConfig'
 import { useColumnConfig } from '@/composables/useColumnConfig'
 import type { TextMatchMode } from '@/utils/textFilter'
-import { getTripOptions, getUnloadList } from '@/api/transport'
+import { exportUnloadList, getTripOptions, getUnloadList } from '@/api/transport'
+import { downloadCsv, exportStamp } from '@/utils/download'
 import type { UnloadListRow, UnloadListSummary } from '@/types/transport'
 import { formatDateTime, formatMoney, formatQuantity } from '@/utils/operationDict'
 import {
@@ -323,6 +332,9 @@ const rows = ref<UnloadListRow[]>([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
+const exporting = ref(false)
+/** 勾选的子车次 ID（row-key = destId），跨页保留 */
+const selectedIds = ref<number[]>([])
 const summary = ref<Partial<UnloadListSummary>>({})
 const sortState = reactive<{ sortBy?: string; sortOrder?: 'asc' | 'desc' }>({
   sortBy: undefined,
@@ -532,6 +544,32 @@ function buildQuery(): Record<string, unknown> {
     pageSize: pageSize.value,
     sortBy: sortState.sortBy,
     sortOrder: sortState.sortOrder
+  }
+}
+
+/** 勾选行为跨页保留，这里始终以当前全部勾选行同步 ID 集合 */
+function handleSelectionChange(list: UnloadListRow[]) {
+  selectedIds.value = list.map((row) => row.destId)
+}
+
+/** 导出：不传 ids = 当前筛选全量；传 ids = 仅勾选子车次 */
+async function handleExport(ids?: number[]) {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    const params: Record<string, unknown> = {
+      ...buildFilterParams(),
+      sortBy: sortState.sortBy,
+      sortOrder: sortState.sortOrder
+    }
+    if (ids && ids.length) params.ids = ids.join(',')
+    const blob = await exportUnloadList(params)
+    downloadCsv(blob, `卸货列表_${exportStamp()}.csv`)
+  } catch (error) {
+    const message = (error as { message?: string })?.message
+    if (message) ElMessage.error(message)
+  } finally {
+    exporting.value = false
   }
 }
 

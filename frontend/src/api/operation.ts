@@ -94,6 +94,7 @@ export function createExportTask(data: {
   filters: Record<string, string>
   sort: { sortBy?: string; sortOrder?: string }
   columns: string[]
+  ids?: number[]
 }) {
   return request<{ taskId: number }>({ url: '/v1/export/tasks', method: 'post', data })
 }

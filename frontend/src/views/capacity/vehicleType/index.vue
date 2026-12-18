@@ -14,9 +14,12 @@
         </div>
         <div class="action-right">
           <el-button class="tool-reset" @click="resetFilters">重置</el-button>
-          <el-button class="tool-export" :icon="Download" :loading="exportSubmitting" @click="handleExport">
-            导出
-          </el-button>
+          <ExportActions
+            :selected-count="selectedIds.length"
+            :exporting="exportSubmitting"
+            @export-all="handleExport()"
+            @export-selected="handleExport(selectedIds)"
+          />
 
           <el-popover v-if="exportTasks.length" placement="bottom-end" :width="420" trigger="click">
             <template #reference>
@@ -42,7 +45,7 @@
                     link
                     type="primary"
                     size="small"
-                    @click="handleExport"
+                    @click="handleExport()"
                   >
                     重新导出
                   </el-button>
@@ -96,6 +99,7 @@
           class="model-table"
           empty-text="暂无匹配的车型"
           @sort-change="handleSortChange"
+          @selection-change="onSelectionChange"
         >
           <el-table-column type="index" label="序号" width="60" align="center" fixed="left" :index="indexMethod" />
 
@@ -192,8 +196,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { Download, Tickets } from '@element-plus/icons-vue'
+import { Tickets } from '@element-plus/icons-vue'
 import SmartTable from '@/components/base/SmartTable.vue'
+import ExportActions from '@/components/base/ExportActions.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
 import type { ColumnDef, ColumnItemState } from '@/composables/useColumnConfig'
@@ -278,6 +283,7 @@ const {
 
 const tableRef = ref<InstanceType<typeof SmartTable>>()
 const loading = ref(false)
+const selectedIds = ref<number[]>([])
 const rows = ref<VehicleModelVO[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -462,7 +468,7 @@ const activeExportCount = computed(
   () => exportTasks.value.filter((item) => item.status === 0 || item.status === 10).length
 )
 
-async function handleExport() {
+async function handleExport(ids?: number[]) {
   if (exportSubmitting.value) return
   exportSubmitting.value = true
   try {
@@ -471,7 +477,8 @@ async function handleExport() {
       taskType: 'vehicle-model',
       filters: buildFilterParams(),
       sort: { sortBy: sortState.sortBy, sortOrder: sortState.sortOrder },
-      columns
+      columns,
+      ids: ids && ids.length ? ids : undefined
     })
     ElMessage.success('已提交，可在导出任务中查看')
     await refreshExportTask(result.taskId)
@@ -481,6 +488,10 @@ async function handleExport() {
   } finally {
     exportSubmitting.value = false
   }
+}
+
+function onSelectionChange(selection: VehicleModelVO[]) {
+  selectedIds.value = selection.map((row) => row.id)
 }
 
 async function refreshExportTask(id: number) {

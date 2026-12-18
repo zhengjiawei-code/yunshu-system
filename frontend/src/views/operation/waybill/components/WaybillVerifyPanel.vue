@@ -21,6 +21,7 @@
 
       <div v-else class="verify-table-wrap">
         <smart-table
+            :selection="false"
           v-loading="loading"
           :data="rows"
           row-key="feeCode"
@@ -129,9 +130,9 @@ import {
   VERIFY_MODE_TEXT,
   VERIFY_STATUS_OPTIONS,
   VERIFY_STATUS_TEXT,
-  downloadCsv,
   optionsOf
 } from '@/utils/financeDict'
+import { downloadCsv } from '@/utils/download'
 import { formatDateTime, formatMoney } from '@/utils/operationDict'
 import { useUserStore } from '@/stores/user'
 

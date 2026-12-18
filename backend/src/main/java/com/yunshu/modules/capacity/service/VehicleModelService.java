@@ -74,6 +74,8 @@ public class VehicleModelService {
                         || Objects.equals(query.getUsageScope(), item.getUsageScope()))
                 .filter(item -> query.getStatus() == null || Objects.equals(query.getStatus(), item.getStatus()))
                 .filter(item -> inRange(item.getLengthM(), query.getLengthMMin(), query.getLengthMMax()))
+                .filter(item -> query.getIds() == null || query.getIds().isEmpty()
+                        || query.getIds().contains(item.getId()))
                 .sorted(comparator(query, depts, userNames))
                 .toList();
 

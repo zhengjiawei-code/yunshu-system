@@ -5,6 +5,7 @@ import com.yunshu.modules.delivery.dto.DispatchListQuery;
 import com.yunshu.modules.delivery.dto.DispatchRemoveRequest;
 import com.yunshu.modules.delivery.dto.DispatchSaveRequest;
 import com.yunshu.modules.delivery.dto.DispatchSignRequest;
+import com.yunshu.modules.delivery.service.DispatchCsvService;
 import com.yunshu.modules.delivery.service.DispatchQueryService;
 import com.yunshu.modules.delivery.service.DispatchService;
 import com.yunshu.modules.delivery.vo.DispatchDetailVO;
@@ -15,6 +16,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -40,10 +44,22 @@ public class DeliveryDispatchController {
 
     private final DispatchService dispatchService;
 
+    private final DispatchCsvService dispatchCsvService;
+
     @Operation(summary = "派送运单列表（列筛选/排序/合计）")
     @GetMapping("/waybills")
     public ApiResult<DispatchPageVO> page(@RequestParam Map<String, String> params) {
         return ApiResult.ok(dispatchQueryService.page(DispatchListQuery.from(params)));
+    }
+
+    @Operation(summary = "导出派送运单列表（当前筛选全量；传 ids 只导勾选记录）")
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> export(@RequestParam Map<String, String> params) {
+        byte[] data = dispatchCsvService.exportDispatch(DispatchListQuery.from(params));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=delivery-dispatch.csv")
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(data);
     }
 
     @Operation(summary = "派送任务详情（修改抽屉回显）")

@@ -105,7 +105,7 @@ public class VerificationQueryService {
     public List<VerificationRowVO> listAll(VerificationListQuery query) {
         VerifyTab tab = VerifyTab.of(query.getTab());
         VerificationSqlQuery q = buildSqlQuery(tab, query, 1, EXPORT_BATCH);
-        q.setIds(null);
+        q.setIds(query.getIds());
         List<VerificationRowVO> all = new ArrayList<>();
         int offset = 0;
         while (true) {

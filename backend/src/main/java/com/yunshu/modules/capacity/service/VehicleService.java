@@ -109,6 +109,8 @@ public class VehicleService {
                         query.getVehicleVolumeMax()))
                 .filter(item -> inRange(modelLength(models, item.getModelId()),
                         query.getModelLengthMin(), query.getModelLengthMax()))
+                .filter(item -> query.getIds() == null || query.getIds().isEmpty()
+                        || query.getIds().contains(item.getId()))
                 .sorted(comparator(query, depts, models, userNames))
                 .toList();
 

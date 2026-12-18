@@ -10,9 +10,12 @@
           <el-button :disabled="!selectedRows.length" @click="openReprint('LABEL')">补打标签</el-button>
           <el-button :disabled="!selectedRows.length" @click="openReprint('RECEIPT')">补打小票</el-button>
           <el-button class="tool-reset" @click="resetFilters">重置</el-button>
-          <el-button class="tool-export" :icon="Download" :loading="exportSubmitting" @click="handleExport">
-            导出
-          </el-button>
+          <ExportActions
+            :selected-count="selectedRows.length"
+            :exporting="exportSubmitting"
+            @export-all="handleExport()"
+            @export-selected="handleExport(selectedRows.map((row) => row.id))"
+          />
 
           <el-popover v-if="exportTasks.length" placement="bottom-end" :width="420" trigger="click">
             <template #reference>
@@ -44,7 +47,7 @@
                     link
                     type="primary"
                     size="small"
-                    @click="handleExport"
+                    @click="handleExport()"
                   >
                     重新导出
                   </el-button>
@@ -102,7 +105,6 @@
           @sort-change="handleSortChange"
           @selection-change="onSelectionChange"
         >
-          <el-table-column type="selection" width="46" fixed="left" reserve-selection />
           <el-table-column type="index" label="序号" width="60" align="center" fixed="left" :index="indexMethod" />
 
           <el-table-column
@@ -203,8 +205,9 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Download, Tickets } from '@element-plus/icons-vue'
+import { Tickets } from '@element-plus/icons-vue'
 import SmartTable from '@/components/base/SmartTable.vue'
+import ExportActions from '@/components/base/ExportActions.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
 import type { ColumnDef, ColumnItemState, ColumnOption } from '@/composables/useColumnConfig'
@@ -643,7 +646,7 @@ const activeExportCount = computed(
   () => exportTasks.value.filter((item) => item.status === 0 || item.status === 10).length
 )
 
-async function handleExport() {
+async function handleExport(ids?: number[]) {
   if (exportSubmitting.value) return
   exportSubmitting.value = true
   try {
@@ -652,7 +655,8 @@ async function handleExport() {
       taskType: 'waybill',
       filters: buildFilterParams(),
       sort: { sortBy: sortState.sortBy, sortOrder: sortState.sortOrder },
-      columns
+      columns,
+      ids: ids && ids.length ? ids : undefined
     })
     ElMessage.success('已提交，可在导出任务中查看')
     await refreshExportTask(result.taskId)

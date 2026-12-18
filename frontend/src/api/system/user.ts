@@ -12,6 +12,11 @@ export function getUserPage(query: UserQuery): Promise<UserPage> {
   return request({ url: '/v1/system/users/page', method: 'get', params: query })
 }
 
+/** GET /api/v1/system/users/export —— CSV 全量导出（ids 非空时只导勾选） */
+export function exportUsers(params: Record<string, unknown>): Promise<Blob> {
+  return request({ url: '/v1/system/users/export', method: 'get', params, responseType: 'blob' })
+}
+
 /** GET /api/v1/system/users/{id} */
 export function getUserDetail(id: number): Promise<UserRecord> {
   return request({ url: `/v1/system/users/${id}`, method: 'get' })

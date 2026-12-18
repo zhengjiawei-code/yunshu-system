@@ -149,7 +149,10 @@ public class WaybillExportProvider implements ExportProvider {
                 });
             }
         }
-        return query;
+                if (snapshot != null && snapshot.getIds() != null) {
+            query.setIds(snapshot.getIds());
+        }
+return query;
     }
 
     private int normalizePageSize(Integer pageSize) {

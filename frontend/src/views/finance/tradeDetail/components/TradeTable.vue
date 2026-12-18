@@ -20,7 +20,13 @@
       </div>
       <div class="panel-right">
         <el-button class="tool-reset" @click="resetFilters">重置</el-button>
-        <el-button v-if="canExport" :icon="Download" :loading="exporting" @click="handleExport">导出</el-button>
+        <ExportActions
+          v-if="canExport"
+          :selected-count="selectedIds.length"
+          :exporting="exporting"
+          @export-all="handleExport()"
+          @export-selected="handleExport(selectedIds)"
+        />
         <column-setting-trigger
           :schema="schema"
           :states="states"
@@ -51,6 +57,7 @@
 
     <div class="table-wrap">
       <smart-table
+        @selection-change="onSelectionChange"
         ref="tableRef"
         v-loading="loading"
         :data="rows"
@@ -152,8 +159,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Download } from '@element-plus/icons-vue'
 import SmartTable from '@/components/base/SmartTable.vue'
+import ExportActions from '@/components/base/ExportActions.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
 import type { ColumnDef, ColumnItemState } from '@/composables/useColumnConfig'
@@ -168,9 +175,9 @@ import {
   TRADE_MODE_TEXT,
   TRADE_STATUS_TEXT,
   TRADE_TYPE_TEXT,
-  downloadCsv,
   optionsOf
 } from '@/utils/financeDict'
+import { downloadCsv } from '@/utils/download'
 import { formatDateTime, formatMoney } from '@/utils/operationDict'
 import { useUserStore } from '@/stores/user'
 
@@ -187,6 +194,11 @@ const canExport = computed(() => userStore.hasPerm('finance:trade:export'))
 const tableRef = ref<InstanceType<typeof SmartTable>>()
 const loading = ref(false)
 const exporting = ref(false)
+const selectedIds = ref<number[]>([])
+
+function onSelectionChange(rows: FinanceTradeRecord[]) {
+  selectedIds.value = (rows || []).map((row) => row.id)
+}
 const rows = ref<FinanceTradeRecord[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -531,12 +543,15 @@ function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
   })
 }
 
-async function handleExport() {
+async function handleExport(ids?: number[]) {
   exporting.value = true
   try {
     const params = buildParams()
     delete params.page
     delete params.pageSize
+    if (ids && ids.length) {
+      params.ids = ids.join(',')
+    }
     const blob = await exportTrades(params)
     const now = new Date()
     const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}`

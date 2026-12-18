@@ -141,6 +141,9 @@ public class WaybillQueryService {
 
         QueryWrapper<BizWaybill> wrapper = new QueryWrapper<>();
         wrapper.eq("is_child", 0);
+        if (query.getIds() != null && !query.getIds().isEmpty()) {
+            wrapper.in("id", query.getIds());
+        }
         applyFeeFilter(wrapper, feeFilter);
         applyFilters(wrapper, query.getFilters(), modes, statusFilter);
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
@@ -181,6 +184,9 @@ public class WaybillQueryService {
 
         QueryWrapper<BizWaybill> base = new QueryWrapper<>();
         base.eq("is_child", 0);
+        if (query.getIds() != null && !query.getIds().isEmpty()) {
+            base.in("id", query.getIds());
+        }
         applyFeeFilter(base, feeFilter);
         applyFilters(base, query.getFilters(), modes, null);
         // 只取自身状态命中选中范围的母单，避免全量 20 万行回传

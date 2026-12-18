@@ -93,6 +93,9 @@ public class TripService {
         List<Long> destTripIds = resolveDestTripIds(query.getDestDeptId());
         applyFilters(wrapper, query, destTripIds);
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
+        if (query.getIds() != null && !query.getIds().isEmpty()) {
+            wrapper.in("id", query.getIds());
+        }
 
         Page<BizTrip> page = tripMapper.selectPage(new Page<>(pageNum, pageSize), wrapper);
 

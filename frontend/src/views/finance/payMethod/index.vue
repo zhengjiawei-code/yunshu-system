@@ -15,7 +15,13 @@
       </div>
       <div class="panel-right">
         <el-button class="tool-reset" @click="resetFilters">重置</el-button>
-        <el-button v-if="canList" :icon="Download" :loading="exporting" @click="handleExport">导出</el-button>
+        <ExportActions
+          v-if="canList"
+          :selected-count="selectedIds.length"
+          :exporting="exporting"
+          @export-all="handleExport()"
+          @export-selected="handleExport(selectedIds)"
+        />
         <column-setting-trigger
           :schema="schema"
           :states="states"
@@ -42,6 +48,7 @@
 
     <div class="table-wrap">
       <smart-table
+        @selection-change="onSelectionChange"
         ref="tableRef"
         v-loading="loading"
         :data="rows"
@@ -117,8 +124,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Download } from '@element-plus/icons-vue'
 import SmartTable from '@/components/base/SmartTable.vue'
+import ExportActions from '@/components/base/ExportActions.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
 import type { ColumnDef, ColumnItemState, ColumnOption } from '@/composables/useColumnConfig'
@@ -127,7 +134,8 @@ import type { TextMatchMode } from '@/utils/textFilter'
 import { getPayChannelPage, togglePayChannel, exportPayChannels } from '@/api/finance'
 import { getDeptOptions } from '@/api/system/dept'
 import type { PayChannel } from '@/types/finance'
-import { PAY_CHANNEL_TYPE_TEXT, PAY_USAGE_TEXT, downloadCsv, optionsOf } from '@/utils/financeDict'
+import { PAY_CHANNEL_TYPE_TEXT, PAY_USAGE_TEXT, optionsOf } from '@/utils/financeDict'
+import { downloadCsv } from '@/utils/download'
 import { deptScopeText } from '@/utils/deptScope'
 import { useUserStore } from '@/stores/user'
 import PayChannelDialog from './components/PayChannelDialog.vue'
@@ -155,6 +163,11 @@ const deptOptions = ref<ColumnOption[]>([])
 const dialogVisible = ref(false)
 const editing = ref<PayChannel | null>(null)
 const exporting = ref(false)
+const selectedIds = ref<number[]>([])
+
+function onSelectionChange(rows: Array<{ id: number }>) {
+  selectedIds.value = (rows || []).map((row) => row.id)
+}
 
 const schema = reactive<ColumnDef[]>(buildSchema())
 
@@ -354,10 +367,14 @@ async function refresh() {
   await loadPage()
 }
 
-async function handleExport() {
+async function handleExport(ids?: number[]) {
   exporting.value = true
   try {
-    const blob = await exportPayChannels(buildParams())
+    const params = buildParams()
+    if (ids && ids.length) {
+      params.ids = ids.join(',')
+    }
+    const blob = await exportPayChannels(params)
     downloadCsv(blob, '收支方式.csv')
   } finally {
     exporting.value = false

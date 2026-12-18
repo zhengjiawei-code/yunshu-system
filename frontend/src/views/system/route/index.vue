@@ -20,7 +20,12 @@
               </div>
               <div class="action-right">
                 <el-button @click="resetRouteFilters">重置</el-button>
-                <el-button :icon="Download" @click="handleRouteExport">导出</el-button>
+                <ExportActions
+                  :selected-count="routeSelectedIds.length"
+                  :exporting="routeExporting"
+                  @export-all="handleRouteExport()"
+                  @export-selected="handleRouteExport(routeSelectedIds)"
+                />
                 <column-setting-trigger
                   :schema="routeSchema"
                   :states="routeStates"
@@ -63,6 +68,7 @@
                 scrollbar-always-on
                 class="route-table"
                 @sort-change="handleRouteSort"
+                @selection-change="onRouteSelection"
               >
                 <el-table-column type="index" label="序号" width="64" align="center" :index="routeRowIndex" />
 
@@ -499,6 +505,7 @@
                 <div class="pane-table">
                   <smart-table
                     ref="regionTableRef"
+                    :selectable="regionSelectable"
                     v-loading="regionLoading"
                     :data="regionRows"
                     row-key="code"
@@ -513,7 +520,6 @@
                     @sort-change="handleRegionSort"
                     @selection-change="onRegionSelection"
                   >
-                    <el-table-column type="selection" width="40" :selectable="regionSelectable" />
                     <el-table-column v-if="regionVisible('level')" prop="level" label="级别" width="110" align="center">
                       <template #header>
                         <div class="col-head">
@@ -687,7 +693,12 @@
                       </span>
                     </el-tooltip>
                     <el-button size="small" @click="resetTransferFilters">重置</el-button>
-                    <el-button size="small" :icon="Download" @click="handleTransferExport">导出</el-button>
+                    <ExportActions
+                      :selected-count="transferSelectedIds.length"
+                      :exporting="transferExporting"
+                      @export-all="handleTransferExport()"
+                      @export-selected="handleTransferExport(transferSelectedIds)"
+                    />
                     <column-setting-trigger
                       size="small"
                       :schema="transferSchema"
@@ -718,7 +729,6 @@
                     @sort-change="handleTransferSort"
                     @selection-change="onTransferSelection"
                   >
-                    <el-table-column type="selection" width="40" />
                     <el-table-column type="index" label="序号" width="60" align="center" :index="transferRowIndex" />
 
                     <el-table-column v-if="transferColumnState.routeCode" prop="routeCode" label="路由编码" min-width="140" sortable="custom">
@@ -1213,7 +1223,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Download, Search } from '@element-plus/icons-vue'
+import { Search } from '@element-plus/icons-vue'
 import type { CarrierRecord } from '@/types/carrier'
 import type { ManageScopeNode } from '@/types/dept'
 import type {
@@ -1230,6 +1240,8 @@ import {
   batchTransferStatus,
   deleteRoute,
   deleteTransfer,
+  exportRoutes,
+  exportTransfers,
   getRegionLibrary,
   getRoutePage,
   getTransferPage,
@@ -1244,9 +1256,11 @@ import type { ColumnDef, ColumnItemState } from '@/composables/useColumnConfig'
 import { useColumnConfig } from '@/composables/useColumnConfig'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
+import ExportActions from '@/components/base/ExportActions.vue'
 import StatusTag from '@/components/base/StatusTag.vue'
 import SmartTable from '@/components/base/SmartTable.vue'
 import { isTextMatchMode, type TextMatchMode } from '@/utils/textFilter'
+import { downloadCsv as downloadBlob } from '@/utils/download'
 import RouteFormDrawer from './components/RouteFormDrawer.vue'
 import RouteFieldEditor from './components/RouteFieldEditor.vue'
 import { formatRatioN } from '@/utils/volumeRatio'
@@ -1566,6 +1580,8 @@ const routeTotal = ref(0)
 const routePage = ref(1)
 const routePageSize = ref(20)
 const routeLoading = ref(false)
+const routeExporting = ref(false)
+const routeSelectedIds = ref<number[]>([])
 const routeFilters = reactive<{
   routeCode: string
   routeName: string
@@ -1609,9 +1625,12 @@ const transferTotal = ref(0)
 const transferPage = ref(1)
 const transferPageSize = ref(20)
 const transferLoading = ref(false)
+const transferExporting = ref(false)
 const transferApplyDeptId = ref<number>()
 const transferApplyDeptName = ref('')
 const selectedTransferRows = ref<TransferRecord[]>([])
+// 导出选中项按勾选 id 走后端，跨页勾选由 SmartTable 的 reserve-selection 保留
+const transferSelectedIds = computed(() => selectedTransferRows.value.map((row) => row.id))
 const transferFilters = reactive<{
   routeCode: string
   routeName: string
@@ -1790,25 +1809,10 @@ function flattenDeptOptions(nodes: ManageScopeNode[]): Array<{ label: string; va
   return result
 }
 
-function csvCell(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
-}
-
 function exportStamp(): string {
   const d = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
-}
-
-function downloadCsv(name: string, header: string[], body: string[][]) {
-  const csv = [header, ...body].map((line) => line.map(csvCell).join(',')).join('\r\n')
-  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${name}_${exportStamp()}.csv`
-  link.click()
-  URL.revokeObjectURL(url)
 }
 
 /* ---------------- Tab1 ---------------- */
@@ -2033,31 +2037,25 @@ function applyTextDefault(key: string, value: unknown, setter: (value: string) =
   setter(String(value))
 }
 
-async function handleRouteExport() {
-  const columns = routeSchema.filter(
-    (item) => item.key !== 'operation' && routeColumnState.value[item.key]
-  )
+async function handleRouteExport(ids?: number[]) {
+  routeExporting.value = true
   try {
-    const result = await getRoutePage(buildRouteQuery(1, 10000))
-    const header = ['序号', ...columns.map((item) => item.label)]
-    const body = result.records.map((row, index) => [
-      String(index + 1),
-      ...columns.map((item) => {
-        const value = row[item.key as keyof RouteRecord]
-        if (item.key === 'routeCategory') return row.routeCategory === 2 ? '干线' : '短驳'
-        if (item.key === 'status') return row.status ? '启用' : '停用'
-        if (item.key === 'grantScope') {
-          return row.grantScope === 'ALL' ? '全部' : `${row.grantCount ?? 0} 家`
-        }
-        return value === undefined || value === null || value === '' ? '—' : String(value)
-      })
-    ])
-    downloadCsv('路由管理_短驳干线', header, body)
-    ElMessage.success(`已导出 ${result.total} 条`)
+    const params = buildRouteQuery() as unknown as Record<string, unknown>
+    delete params.pageNum
+    delete params.pageSize
+    if (ids && ids.length) params.ids = ids.join(',')
+    const blob = await exportRoutes(params)
+    downloadBlob(blob, `路由管理_短驳干线_${exportStamp()}.csv`)
   } catch (error) {
     const message = (error as { message?: string })?.message
     if (message) ElMessage.error(message)
+  } finally {
+    routeExporting.value = false
   }
+}
+
+function onRouteSelection(selection: RouteRecord[]) {
+  routeSelectedIds.value = selection.map((row) => row.id)
 }
 
 function openRouteCreate() {
@@ -2809,33 +2807,25 @@ async function resetRegionColumns() {
   await resetRegionColumnConfig()
 }
 
-async function handleTransferExport() {
-  const columns = transferSchema.filter(
-    (item) => item.key !== 'operation' && transferColumnState.value[item.key]
-  )
+async function handleTransferExport(ids?: number[]) {
+  // 与列表口径一致：未选配置网点时列表为空，不允许导出其它网点数据
+  if (!transferApplyDeptId.value) {
+    ElMessage.warning('请先选择配置网点')
+    return
+  }
+  transferExporting.value = true
   try {
-    const result = await getTransferPage(buildTransferQuery(1, 10000))
-    const header = ['序号', ...columns.map((item) => item.label)]
-    const body = result.records.map((row, index) => [
-      String(index + 1),
-      ...columns.map((item) => {
-        if (item.key === 'regionFullName') return row.destLeafName || '—'
-        if (item.key === 'transferType') return row.transferType === 1 ? '直达' : '外转'
-        if (item.key === 'status') return row.status ? '启用' : '停用'
-        if (item.key === 'regionLevel') return levelText(row.regionLevel)
-        if (item.key === 'carrierName') return row.carrierName || (row.transferType === 2 ? '未配置' : '—')
-        if (item.key === 'grantScope') {
-          return row.grantScope === 'ALL' ? '全部' : `${row.grantCount ?? 0} 家`
-        }
-        const value = row[item.key as keyof TransferRecord]
-        return value === undefined || value === null || value === '' ? '—' : String(value)
-      })
-    ])
-    downloadCsv('路由管理_直达外转', header, body)
-    ElMessage.success(`已导出 ${result.total} 条`)
+    const params = buildTransferQuery(1, 10000) as unknown as Record<string, unknown>
+    delete params.pageNum
+    delete params.pageSize
+    if (ids && ids.length) params.ids = ids.join(',')
+    const blob = await exportTransfers(params)
+    downloadBlob(blob, `路由管理_外转直达_${exportStamp()}.csv`)
   } catch (error) {
     const message = (error as { message?: string })?.message
     if (message) ElMessage.error(message)
+  } finally {
+    transferExporting.value = false
   }
 }
 

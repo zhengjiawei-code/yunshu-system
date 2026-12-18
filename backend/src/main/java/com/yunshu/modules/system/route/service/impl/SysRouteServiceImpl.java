@@ -115,12 +115,57 @@ public class SysRouteServiceImpl implements SysRouteService {
     @Override
     @DS("slave")
     public RoutePageVO page(RouteQuery query) {
+        RouteContext context = loadRouteContext();
+        List<SysRoute> filtered = filterRoutes(query, context);
+
+        int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
+        int pageSize = query.getPageSize() == null || query.getPageSize() < 1
+                ? 20 : Math.min(query.getPageSize(), 10000);
+        int from = Math.min((pageNum - 1) * pageSize, filtered.size());
+        int to = Math.min(from + pageSize, filtered.size());
+
+        RoutePageVO result = new RoutePageVO();
+        BigDecimal fallbackRatio = volumeRatioService.currentCompanyRatio();
+        result.setRecords(filtered.subList(from, to).stream()
+                .map(item -> toRouteVO(item, context.depts(), context.grants().get(item.getId()),
+                        context.names(), context.org(), fallbackRatio)).toList());
+        result.setTotal(filtered.size());
+        return result;
+    }
+
+    @Override
+    @DS("slave")
+    public List<RouteVO> listAll(RouteQuery query) {
+        RouteContext context = loadRouteContext();
+        BigDecimal fallbackRatio = volumeRatioService.currentCompanyRatio();
+        return filterRoutes(query, context).stream()
+                .map(item -> toRouteVO(item, context.depts(), context.grants().get(item.getId()),
+                        context.names(), context.org(), fallbackRatio))
+                .toList();
+    }
+
+    /** 列表/导出共用上下文：当前账号授权范围 + 机构/授权/修改人解析结果 */
+    private record RouteContext(UserOrgService.UserOrg org, Set<Long> granted,
+                                Map<Long, SysDept> depts, Map<Long, List<SysRouteCompany>> grants,
+                                Map<Long, String> names) {
+    }
+
+    private RouteContext loadRouteContext() {
         UserOrgService.UserOrg org = userOrgService.current();
         Set<Long> granted = authorizedRouteIds(SCOPE_ROUTE, org);
         Map<Long, SysDept> depts = userOrgService.deptMap();
         Map<Long, List<SysRouteCompany>> grants = grantMap(SCOPE_ROUTE);
         Map<Long, String> names = resolveUserNames(routeMapper.selectList(Wrappers.<SysRoute>lambdaQuery())
                 .stream().map(SysRoute::getCreateBy).filter(Objects::nonNull).collect(Collectors.toSet()));
+        return new RouteContext(org, granted, depts, grants, names);
+    }
+
+    /** 列表与导出共用的筛选/排序逻辑；ids 非空时优先按 id 集合圈定 */
+    private List<SysRoute> filterRoutes(RouteQuery query, RouteContext context) {
+        UserOrgService.UserOrg org = context.org();
+        Set<Long> granted = context.granted();
+        Map<Long, SysDept> depts = context.depts();
+        Map<Long, List<SysRouteCompany>> grants = context.grants();
 
         String code = trim(query.getRouteCode());
         String name = trim(query.getRouteName());
@@ -128,7 +173,9 @@ public class SysRouteServiceImpl implements SysRouteService {
         Set<Long> ownerCompanyIds = parseIds(query.getOwnerCompanyIds());
         LocalDateTime updateStart = parseStart(query.getUpdateTimeStart());
         LocalDateTime updateEnd = parseEnd(query.getUpdateTimeEnd());
-        List<SysRoute> filtered = routeMapper.selectList(Wrappers.<SysRoute>lambdaQuery()).stream()
+        return routeMapper.selectList(Wrappers.<SysRoute>lambdaQuery()).stream()
+                .filter(item -> CollectionUtils.isEmpty(query.getIds())
+                        || query.getIds().contains(item.getId()))
                 .filter(item -> visibleRoute(item, org, granted))
                 .filter(item -> TextFilterMode.match(item.getRouteCode(), code,
                         TextFilterMode.modeOf(modes, "routeCode")))
@@ -159,19 +206,6 @@ public class SysRouteServiceImpl implements SysRouteService {
                 .filter(item -> grantFilterMatch(query.getGrantScope(), grants.get(item.getId())))
                 .sorted(buildRouteComparator(query, depts, grants))
                 .toList();
-
-        int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
-        int pageSize = query.getPageSize() == null || query.getPageSize() < 1
-                ? 20 : Math.min(query.getPageSize(), 10000);
-        int from = Math.min((pageNum - 1) * pageSize, filtered.size());
-        int to = Math.min(from + pageSize, filtered.size());
-
-        RoutePageVO result = new RoutePageVO();
-        BigDecimal fallbackRatio = volumeRatioService.currentCompanyRatio();
-        result.setRecords(filtered.subList(from, to).stream()
-                .map(item -> toRouteVO(item, depts, grants.get(item.getId()), names, org, fallbackRatio)).toList());
-        result.setTotal(filtered.size());
-        return result;
     }
 
     @Override
@@ -360,6 +394,45 @@ public class SysRouteServiceImpl implements SysRouteService {
     @Override
     @DS("slave")
     public TransferPageVO transferPage(TransferQuery query) {
+        TransferContext context = loadTransferContext(query);
+        List<SysRouteTransfer> visible = context.rows();
+
+        int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
+        int pageSize = query.getPageSize() == null || query.getPageSize() < 1
+                ? 20 : Math.min(query.getPageSize(), 10000);
+        int from = Math.min((pageNum - 1) * pageSize, visible.size());
+        int to = Math.min(from + pageSize, visible.size());
+
+        TransferPageVO result = new TransferPageVO();
+        result.setRecords(visible.subList(from, to).stream()
+                .map(item -> toTransferVO(item, context.depts(), context.carriers(),
+                        context.grants().get(item.getId()), context.names(), context.org(),
+                        context.regionNames()))
+                .toList());
+        result.setTotal(visible.size());
+        return result;
+    }
+
+    @Override
+    @DS("slave")
+    public List<RouteTransferVO> transferListAll(TransferQuery query) {
+        TransferContext context = loadTransferContext(query);
+        return context.rows().stream()
+                .map(item -> toTransferVO(item, context.depts(), context.carriers(),
+                        context.grants().get(item.getId()), context.names(), context.org(),
+                        context.regionNames()))
+                .toList();
+    }
+
+    /** 外转/直达 列表与导出共用上下文：授权范围 + 机构/承运商/授权/修改人/区划名解析结果 + 筛选排序后的全量行 */
+    private record TransferContext(UserOrgService.UserOrg org, Map<Long, SysDept> depts,
+                                   Map<Long, List<SysRouteCompany>> grants, Map<Long, SysCarrier> carriers,
+                                   Map<Long, String> names, Map<String, String> regionNames,
+                                   List<SysRouteTransfer> rows) {
+    }
+
+    /** 列表与导出共用的筛选/排序逻辑；ids 非空时优先按 id 集合圈定 */
+    private TransferContext loadTransferContext(TransferQuery query) {
         UserOrgService.UserOrg org = userOrgService.current();
         Set<Long> granted = authorizedRouteIds(SCOPE_TRANSFER, org);
         Map<Long, SysDept> depts = userOrgService.deptMap();
@@ -387,6 +460,8 @@ public class SysRouteServiceImpl implements SysRouteService {
                 .filter(Objects::nonNull).collect(Collectors.toSet()));
 
         List<SysRouteTransfer> candidates = allTransfers.stream()
+                .filter(item -> CollectionUtils.isEmpty(query.getIds())
+                        || query.getIds().contains(item.getId()))
                 .filter(item -> visibleTransfer(item, org, granted))
                 .filter(item -> TextFilterMode.match(item.getRouteCode(), code,
                         TextFilterMode.modeOf(modes, "routeCode")))
@@ -439,19 +514,7 @@ public class SysRouteServiceImpl implements SysRouteService {
         List<SysRouteTransfer> visible = candidates.stream()
                 .sorted(buildTransferComparator(query, depts, grants, names, regionNames))
                 .toList();
-
-        int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
-        int pageSize = query.getPageSize() == null || query.getPageSize() < 1
-                ? 20 : Math.min(query.getPageSize(), 10000);
-        int from = Math.min((pageNum - 1) * pageSize, visible.size());
-        int to = Math.min(from + pageSize, visible.size());
-
-        TransferPageVO result = new TransferPageVO();
-        result.setRecords(visible.subList(from, to).stream()
-                .map(item -> toTransferVO(item, depts, carriers, grants.get(item.getId()), names, org, regionNames))
-                .toList());
-        result.setTotal(visible.size());
-        return result;
+        return new TransferContext(org, depts, grants, carriers, names, regionNames, visible);
     }
 
     private TransferPageVO emptyTransferPage() {

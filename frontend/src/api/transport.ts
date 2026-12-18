@@ -220,6 +220,16 @@ export function getUnloadList(params: Record<string, unknown>) {
   return request<UnloadListPage>({ url: '/v1/transport/unload/page', method: 'get', params })
 }
 
+/** 到货卸车列表 CSV 导出（当前筛选全量；ids 为子车次 ID，非空时只导勾选） */
+export function exportUnloadList(params: Record<string, unknown>) {
+  return request<Blob>({
+    url: '/v1/transport/unload/export',
+    method: 'get',
+    params,
+    responseType: 'blob'
+  })
+}
+
 /** 到站卸车作业页（#33） */
 export function getUnloadPage(tripId: number, destId: number, params: Record<string, unknown>) {
   return request<UnloadPage>({

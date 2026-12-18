@@ -1,6 +1,7 @@
 package com.yunshu.modules.system.route.controller;
 
 import com.yunshu.common.result.ApiResult;
+import com.yunshu.modules.system.export.service.SystemCsvService;
 import com.yunshu.modules.system.route.dto.BatchGrantRequest;
 import com.yunshu.modules.system.route.dto.GrantRequest;
 import com.yunshu.modules.system.route.dto.RouteFieldRequest;
@@ -30,6 +31,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -53,6 +57,7 @@ import java.util.List;
 public class SysRouteController {
 
     private final SysRouteService routeService;
+    private final SystemCsvService csvService;
 
     /* ---------- Tab1 短驳/干线 ---------- */
 
@@ -60,6 +65,16 @@ public class SysRouteController {
     @GetMapping("/page")
     public ApiResult<RoutePageVO> page(RouteQuery query) {
         return ApiResult.ok(routeService.page(query));
+    }
+
+    @Operation(summary = "导出短驳/干线路由（当前筛选全量；传 ids 只导勾选记录）")
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> export(RouteQuery query) {
+        byte[] data = csvService.exportRoutes(query);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=system-routes.csv")
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(data);
     }
 
     @Operation(summary = "短驳/干线路由详情（越权 403）")
@@ -100,6 +115,16 @@ public class SysRouteController {
     @GetMapping("/transfers/page")
     public ApiResult<TransferPageVO> transferPage(TransferQuery query) {
         return ApiResult.ok(routeService.transferPage(query));
+    }
+
+    @Operation(summary = "导出外转/直达路由（当前筛选全量；传 ids 只导勾选记录）")
+    @GetMapping("/transfers/export")
+    public ResponseEntity<byte[]> transferExport(TransferQuery query) {
+        byte[] data = csvService.exportTransfers(query);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=system-transfers.csv")
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(data);
     }
 
     @Operation(summary = "外转/直达路由详情")

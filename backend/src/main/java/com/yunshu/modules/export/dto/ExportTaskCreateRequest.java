@@ -24,6 +24,9 @@ public class ExportTaskCreateRequest {
 
     private Integer pageSize;
 
+    /** 导出选中项：勾选记录 id 集合；非空时优先于 filters，仅导出这些记录 */
+    private List<Long> ids = new ArrayList<>();
+
     /** 列表排序 */
     @Data
     public static class Sort {

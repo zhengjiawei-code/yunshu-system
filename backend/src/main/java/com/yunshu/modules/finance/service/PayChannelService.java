@@ -47,6 +47,9 @@ public class PayChannelService {
 
     public PayChannelPageVO page(PayChannelListQuery query) {
         QueryWrapper<SysPayChannel> wrapper = new QueryWrapper<>();
+        if (query.getIds() != null && !query.getIds().isEmpty()) {
+            wrapper.in("id", query.getIds());
+        }
         applyFilters(wrapper, query.getFilters());
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
         int pageNum = Math.max(query.getPage(), 1);
@@ -63,6 +66,9 @@ public class PayChannelService {
 
     public List<SysPayChannel> listAll(PayChannelListQuery query) {
         QueryWrapper<SysPayChannel> wrapper = new QueryWrapper<>();
+        if (query.getIds() != null && !query.getIds().isEmpty()) {
+            wrapper.in("id", query.getIds());
+        }
         applyFilters(wrapper, query.getFilters());
         applySort(wrapper, query.getSortBy(), query.getSortOrder());
         return channelMapper.selectList(wrapper);

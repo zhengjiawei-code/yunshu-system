@@ -2,6 +2,7 @@ package com.yunshu.modules.system.user.controller;
 
 import com.yunshu.common.result.ApiResult;
 import com.yunshu.modules.auth.service.CurrentUserResolver;
+import com.yunshu.modules.system.export.service.SystemCsvService;
 import com.yunshu.modules.system.user.dto.UserPermRequest;
 import com.yunshu.modules.system.user.dto.UserQuery;
 import com.yunshu.modules.system.user.dto.UserSaveRequest;
@@ -15,6 +16,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,11 +39,22 @@ public class SysUserController {
 
     private final SysUserService userService;
     private final CurrentUserResolver currentUserResolver;
+    private final SystemCsvService csvService;
 
     @Operation(summary = "分页查询用户列表（服务端筛选、排序、分页）")
     @GetMapping("/page")
     public ApiResult<UserPageVO> page(UserQuery query) {
         return ApiResult.ok(userService.page(query));
+    }
+
+    @Operation(summary = "导出用户列表（当前筛选全量；传 ids 只导勾选记录）")
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> export(UserQuery query) {
+        byte[] data = csvService.exportUsers(query);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=system-users.csv")
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(data);
     }
 
     @Operation(summary = "查询用户详情（含角色、可登录机构、数据范围）")

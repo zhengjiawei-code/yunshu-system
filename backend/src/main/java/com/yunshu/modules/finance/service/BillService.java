@@ -338,6 +338,9 @@ public class BillService {
 
     private QueryWrapper<BizVerificationBill> buildWrapper(BillListQuery query) {
         QueryWrapper<BizVerificationBill> wrapper = new QueryWrapper<>();
+        if (query.getIds() != null && !query.getIds().isEmpty()) {
+            wrapper.in("id", query.getIds());
+        }
         if ("settle".equalsIgnoreCase(query.getTab())) {
             wrapper.eq("audit_status", FinanceEnums.AUDIT_PASSED);
         }

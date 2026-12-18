@@ -45,6 +45,9 @@ public class UnloadListQuery {
     /** 目的网点，可多选 */
     private List<Long> destDeptId = new ArrayList<>();
 
+    /** 导出指定子车次 ID 集合（biz_trip_dest.id）；非空时仅导出这些记录，优先于筛选条件 */
+    private List<Long> ids = new ArrayList<>();
+
     private String plateNo;
 
     private String driverName;
@@ -159,6 +162,7 @@ public class UnloadListQuery {
                 case "tripStatus", "tripStatus[]" -> query.setTripStatus(parseInts(text));
                 case "originDeptId" -> query.setOriginDeptId(parseLong(text));
                 case "destDeptId", "destDeptId[]" -> query.setDestDeptId(parseLongs(text));
+                case "ids", "ids[]" -> query.setIds(parseLongs(text));
                 case "plateNo" -> query.setPlateNo(text);
                 case "driverName" -> query.setDriverName(text);
                 case "driverPhone" -> query.setDriverPhone(text);

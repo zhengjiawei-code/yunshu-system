@@ -164,6 +164,9 @@ public class CustomerService {
         if (query.getUpdateTimeEnd() != null) {
             wrapper.lt(BizCustomer::getUpdateTime, query.getUpdateTimeEnd().plusDays(1).atStartOfDay());
         }
+        if (query.getIds() != null && !query.getIds().isEmpty()) {
+            wrapper.in(BizCustomer::getId, query.getIds());
+        }
         return wrapper;
     }
 

@@ -252,6 +252,36 @@ public class TripUnloadService {
         int pageNo = q.getPage() < 1 ? 1 : q.getPage();
         int size = q.getPageSize() < 1 ? 20 : Math.min(q.getPageSize(), 100);
 
+        List<UnloadListPageVO.Row> rows = new ArrayList<>();
+        UnloadListPageVO.Summary summary = collectRows(q, rows);
+        if (rows.isEmpty()) {
+            return emptyList(pageNo, size);
+        }
+        int from = Math.min((pageNo - 1) * size, rows.size());
+        int to = Math.min(from + size, rows.size());
+
+        UnloadListPageVO vo = new UnloadListPageVO();
+        vo.setRecords(rows.subList(from, to));
+        vo.setTotal(rows.size());
+        vo.setPage(pageNo);
+        vo.setPageSize(size);
+        vo.setSummary(summary);
+        return vo;
+    }
+
+    /** 导出用：当前筛选全量（不分页）；ids 非空时只取勾选子车次 */
+    @DS("slave")
+    public List<UnloadListPageVO.Row> listAll(UnloadListQuery query) {
+        UnloadListQuery q = query == null ? new UnloadListQuery() : query;
+        List<UnloadListPageVO.Row> rows = new ArrayList<>();
+        collectRows(q, rows);
+        return rows;
+    }
+
+    /** 列表与导出共用：按筛选条件构建全部行（已排序）并累计合计 */
+    private UnloadListPageVO.Summary collectRows(UnloadListQuery q, List<UnloadListPageVO.Row> rows) {
+        UnloadListPageVO.Summary summary = new UnloadListPageVO.Summary();
+
         UserOrgService.UserOrg org = userOrgService.current();
         List<Long> destDeptIds = new ArrayList<>(q.getDestDeptId() == null ? List.of() : q.getDestDeptId());
         if (!org.hq()) {
@@ -269,7 +299,7 @@ public class TripUnloadService {
                 .orderByAsc(BizTripDest::getSubStatus)
                 .orderByDesc(BizTripDest::getId));
         if (dests.isEmpty()) {
-            return emptyList(pageNo, size);
+            return summary;
         }
 
         Set<Long> tripIds = new HashSet<>();
@@ -296,7 +326,7 @@ public class TripUnloadService {
             filtered.add(dest);
         }
         if (filtered.isEmpty()) {
-            return emptyList(pageNo, size);
+            return summary;
         }
 
         List<BizTripWaybill> units = tripWaybillMapper.selectList(Wrappers.<BizTripWaybill>lambdaQuery()
@@ -318,7 +348,6 @@ public class TripUnloadService {
                         nvl(fee.getAmount()), BigDecimal::add));
 
         Map<String, TextFilterMode> textModes = TextFilterMode.parse(q.getFilterModes());
-        List<UnloadListPageVO.Row> rows = new ArrayList<>();
         long totalQuantity = 0;
         BigDecimal totalWeight = BigDecimal.ZERO;
         BigDecimal totalVolume = BigDecimal.ZERO;
@@ -419,18 +448,6 @@ public class TripUnloadService {
         }
 
         rows.sort(listComparator(q.getSortBy(), "desc".equalsIgnoreCase(q.getSortOrder())));
-        if (rows.isEmpty()) {
-            return emptyList(pageNo, size);
-        }
-        int from = Math.min((pageNo - 1) * size, rows.size());
-        int to = Math.min(from + size, rows.size());
-
-        UnloadListPageVO vo = new UnloadListPageVO();
-        vo.setRecords(rows.subList(from, to));
-        vo.setTotal(rows.size());
-        vo.setPage(pageNo);
-        vo.setPageSize(size);
-        UnloadListPageVO.Summary summary = new UnloadListPageVO.Summary();
         summary.setRowCount(rows.size());
         summary.setQuantity(totalQuantity);
         summary.setWeight(totalWeight);
@@ -440,8 +457,7 @@ public class TripUnloadService {
         summary.setArrivalTransportFee(totalArrivalTransport);
         summary.setArrivalUnloadFee(totalArrivalUnload);
         summary.setArrivalOtherFee(totalArrivalOther);
-        vo.setSummary(summary);
-        return vo;
+        return summary;
     }
 
     private UnloadListPageVO emptyList(Integer page, Integer pageSize) {
@@ -533,6 +549,10 @@ public class TripUnloadService {
     /** 列筛选（子车次口径）：文本按 filterModes，区间按 Start/End、Min/Max。 */
     private boolean matchesQuery(UnloadListPageVO.Row row, UnloadListQuery q,
                                  Map<String, TextFilterMode> modes) {
+        // 导出勾选项：ids 为子车次主键（biz_trip_dest.id），非空时只保留勾选行
+        if (q.getIds() != null && !q.getIds().isEmpty() && !q.getIds().contains(row.getDestId())) {
+            return false;
+        }
         if (q.getTripStatus() != null && !q.getTripStatus().isEmpty()
                 && !q.getTripStatus().contains(row.getTripStatus())) {
             return false;

@@ -4,6 +4,8 @@ import com.yunshu.common.query.BaseListQuery;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+import java.util.List;
+
 /**
  * 角色列表查询参数：筛选、排序与分页均走服务端。
  */
@@ -34,6 +36,9 @@ public class RoleQuery extends BaseListQuery {
 
     @Schema(description = "排序方向：asc / desc")
     private String sortOrder;
+
+    @Schema(description = "导出指定ID集合；非空时仅导出这些记录，优先于筛选条件")
+    private List<Long> ids;
 
     @Schema(description = "页码，从 1 开始")
     private Integer pageNum = 1;

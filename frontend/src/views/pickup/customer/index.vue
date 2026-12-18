@@ -33,9 +33,12 @@
 
         <div class="action-right">
           <el-button class="tool-reset" @click="resetFilters">重置</el-button>
-          <el-button class="tool-export" :icon="Download" :loading="exportSubmitting" @click="handleExport">
-            导出
-          </el-button>
+          <ExportActions
+            :selected-count="selection.length"
+            :exporting="exportSubmitting"
+            @export-all="handleExport()"
+            @export-selected="handleExport(selection.map((row) => row.id))"
+          />
 
           <el-popover v-if="exportTasks.length" placement="bottom-end" :width="420" trigger="click">
             <template #reference>
@@ -61,7 +64,7 @@
                     link
                     type="primary"
                     size="small"
-                    @click="handleExport"
+                    @click="handleExport()"
                   >
                     重新导出
                   </el-button>
@@ -119,7 +122,6 @@
           @sort-change="handleSortChange"
           @selection-change="handleSelectionChange"
         >
-          <el-table-column type="selection" width="44" align="center" fixed="left" />
           <el-table-column type="index" label="序号" width="60" align="center" fixed="left" :index="indexMethod" />
 
           <el-table-column
@@ -185,8 +187,9 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Download, ShoppingCart, Tickets, Van, Warning } from '@element-plus/icons-vue'
+import { ShoppingCart, Tickets, Van, Warning } from '@element-plus/icons-vue'
 import SmartTable from '@/components/base/SmartTable.vue'
+import ExportActions from '@/components/base/ExportActions.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
 import type { ColumnDef, ColumnItemState } from '@/composables/useColumnConfig'
@@ -525,7 +528,7 @@ const activeExportCount = computed(
   () => exportTasks.value.filter((item) => item.status === 0 || item.status === 10).length
 )
 
-async function handleExport() {
+async function handleExport(ids?: number[]) {
   if (exportSubmitting.value) return
   exportSubmitting.value = true
   try {
@@ -534,7 +537,8 @@ async function handleExport() {
       taskType: 'pickup',
       filters: buildFilterParams(),
       sort: { sortBy: sortState.sortBy, sortOrder: sortState.sortOrder },
-      columns
+      columns,
+      ids: ids && ids.length ? ids : undefined
     })
     ElMessage.success('已提交，可在导出任务中查看')
     await refreshExportTask(result.taskId)

@@ -47,6 +47,13 @@
         <div class="action-right">
           <el-button class="tool-reset" @click="resetFilters">重置</el-button>
 
+          <ExportActions
+            :selected-count="selectedIds.length"
+            :exporting="exporting"
+            @export-all="handleExport()"
+            @export-selected="handleExport(selectedIds)"
+          />
+
           <column-setting-trigger
             :schema="schema"
             :states="states"
@@ -74,6 +81,7 @@
 
       <div class="dispatch-table-wrap">
         <smart-table
+          :selectable="isRowSelectable"
           ref="tableRef"
           v-loading="loading"
           :data="rows"
@@ -94,13 +102,6 @@
           @sort-change="handleSortChange"
           @selection-change="handleSelectionChange"
         >
-          <el-table-column
-            type="selection"
-            width="44"
-            align="center"
-            fixed="left"
-            :selectable="isRowSelectable"
-          />
           <el-table-column type="index" label="序号" width="60" align="center" fixed="left" :index="indexMethod" />
 
           <el-table-column
@@ -186,6 +187,7 @@ import { Close, Edit, Select, Van, Warning } from '@element-plus/icons-vue'
 import SmartTable from '@/components/base/SmartTable.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
+import ExportActions from '@/components/base/ExportActions.vue'
 import type { ColumnDef, ColumnItemState } from '@/composables/useColumnConfig'
 import { useColumnConfig } from '@/composables/useColumnConfig'
 import type { TextMatchMode } from '@/utils/textFilter'
@@ -197,7 +199,8 @@ import {
   formatQuantity,
   statusText
 } from '@/utils/operationDict'
-import { getDispatchWaybillPage, removeDispatchItems } from '@/api/delivery'
+import { getDispatchWaybillPage, removeDispatchItems, exportDispatchList } from '@/api/delivery'
+import { downloadCsv, exportStamp } from '@/utils/download'
 import type { DispatchWaybillRecord } from '@/types/delivery'
 import { useUserStore } from '@/stores/user'
 import DispatchFormDrawer from './components/DispatchFormDrawer.vue'
@@ -462,6 +465,30 @@ function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
 
 /* ---------- 选择与按钮可用性 ---------- */
 const selection = ref<DispatchWaybillRecord[]>([])
+const exporting = ref(false)
+/** 勾选运单 ID（row-key = id），跨页保留 */
+const selectedIds = computed(() => selection.value.map((row) => row.id))
+
+/** 导出：不传 ids = 当前筛选全量；传 ids = 仅勾选运单 */
+async function handleExport(ids?: number[]) {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    const params: Record<string, unknown> = {
+      ...buildFilterParams(),
+      sortBy: sortState.sortBy,
+      sortOrder: sortState.sortOrder
+    }
+    if (ids && ids.length) params.ids = ids.join(',')
+    const blob = await exportDispatchList(params)
+    downloadCsv(blob, `货物派送_${exportStamp()}.csv`)
+  } catch (error) {
+    const message = (error as { message?: string })?.message
+    if (message) ElMessage.error(message)
+  } finally {
+    exporting.value = false
+  }
+}
 
 function isRowSelectable(row: DispatchWaybillRecord) {
   return row.status !== 130

@@ -13,6 +13,16 @@ export function getTransferOutPage(params: Record<string, unknown>) {
   return request<TransferOutPage>({ url: '/v1/operation/transfer/page', method: 'get', params })
 }
 
+/** 外转运单列表 CSV 导出（当前筛选全量；ids 非空时只导勾选） */
+export function exportTransferOutList(params: Record<string, unknown>) {
+  return request<Blob>({
+    url: '/v1/operation/transfer/export',
+    method: 'get',
+    params,
+    responseType: 'blob'
+  })
+}
+
 /** 外转详情（修改抽屉回显） */
 export function getTransferOutDetail(waybillIds: number[]) {
   return request<TransferOutDetail>({
