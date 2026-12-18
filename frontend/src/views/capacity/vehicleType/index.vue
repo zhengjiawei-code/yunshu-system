@@ -136,10 +136,7 @@
               <el-tag v-else-if="def.key === 'status'" :type="row.status ? 'success' : 'info'" size="small">
                 {{ row.status ? '启用' : '停用' }}
               </el-tag>
-              <div v-else-if="def.key === 'updateTime'" class="cell-stack">
-                <span>{{ row.updateByName || '—' }}</span>
-                <span class="cell-sub">{{ formatDateTime(row.updateTime) }}</span>
-              </div>
+              <span v-else-if="def.key === 'updateTime'">{{ formatDateTime(row.updateTime) }}</span>
               <span v-else>{{ cellText(row[def.key]) }}</span>
             </template>
           </el-table-column>
@@ -725,31 +722,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: var(--font-weight-medium);
-}
-
-/* 修改时间为日期区间筛选：170px 列宽内压缩显示 */
-.col-head :deep(.el-date-editor) {
-  width: 100%;
-}
-
-.col-head :deep(.el-range-separator) {
-  flex: 0 0 auto;
-  padding: 0 2px;
-}
-
-.col-head :deep(.el-range-input) {
-  font-size: 12px;
-}
-
-.cell-stack {
-  display: flex;
-  flex-direction: column;
-  line-height: 18px;
-}
-
-.cell-sub {
-  color: var(--color-text-secondary);
-  font-size: 12px;
 }
 
 .table-pager {

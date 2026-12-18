@@ -75,21 +75,40 @@
     @change="emit('change')"
   />
 
-  <el-date-picker
+  <el-popover
     v-else-if="type === 'daterange'"
-    :model-value="(modelValue as [string, string] | undefined)"
-    size="small"
-    type="daterange"
-    value-format="YYYY-MM-DD"
-    start-placeholder="开始"
-    end-placeholder="结束"
-    range-separator="~"
-    unlink-panels
-    clearable
+    ref="rangePopoverRef"
+    placement="bottom-start"
+    :width="286"
+    trigger="click"
     :teleported="true"
-    @update:model-value="onUpdate"
-    @change="emit('change')"
-  />
+    popper-class="col-filter-popper"
+    @show="syncRangeDraft"
+  >
+    <template #reference>
+      <button type="button" class="col-filter__trigger" :class="{ 'is-active': hasRange }" @click.stop>
+        <el-icon><Filter /></el-icon>
+        <span v-if="hasRange" class="col-filter__value">{{ rangeLabel }}</span>
+      </button>
+    </template>
+    <div class="col-filter__panel" @click.stop>
+      <el-date-picker
+        v-model="rangeDraft"
+        type="daterange"
+        value-format="YYYY-MM-DD"
+        start-placeholder="开始日期"
+        end-placeholder="结束日期"
+        range-separator="~"
+        unlink-panels
+        clearable
+        :teleported="false"
+      />
+      <div class="col-filter__ops">
+        <el-button link size="small" @click="clearRange">清空</el-button>
+        <el-button type="primary" size="small" @click="confirmRange">确定</el-button>
+      </div>
+    </div>
+  </el-popover>
 
   <div v-else-if="type === 'numberrange'" class="number-range">
     <el-input-number
@@ -115,7 +134,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { Filter } from '@element-plus/icons-vue'
 import type { ColumnOption, FilterMode, FilterType } from '@/composables/useColumnConfig'
 import { DEFAULT_TEXT_MATCH_MODE, type TextMatchMode } from '@/utils/textFilter'
 import TextModeFilter from '@/components/base/TextModeFilter.vue'
@@ -182,6 +202,49 @@ function onRangeUpdate(index: number, value: number | undefined) {
   next[index] = value
   emit('update:modelValue', next)
 }
+
+/* 日期区间：表头只留漏斗入口，区间在弹出层里选，确认后才回写并触发查询 */
+const rangePopoverRef = ref<{ hide?: () => void } | null>(null)
+const rangeDraft = ref<[string, string] | null>(null)
+
+const currentRange = computed<[string, string] | null>(() => {
+  const value = props.modelValue
+  if (!Array.isArray(value) || value.length !== 2) return null
+  const [start, end] = value
+  return start || end ? [start ?? '', end ?? ''] : null
+})
+
+const hasRange = computed(() => currentRange.value !== null)
+
+const rangeLabel = computed(() => {
+  const range = currentRange.value
+  if (!range) return ''
+  const short = (value: string) => (value ? value.slice(5) : '')
+  return `${short(range[0])}~${short(range[1])}`
+})
+
+function syncRangeDraft() {
+  const range = currentRange.value
+  rangeDraft.value = range && range[0] && range[1] ? [range[0], range[1]] : null
+}
+
+function confirmRange() {
+  const draft = rangeDraft.value
+  rangePopoverRef.value?.hide?.()
+  if (!draft || (!draft[0] && !draft[1])) {
+    emit('update:modelValue', [])
+  } else {
+    emit('update:modelValue', [draft[0] ?? '', draft[1] ?? ''])
+  }
+  emit('change')
+}
+
+function clearRange() {
+  rangeDraft.value = null
+  rangePopoverRef.value?.hide?.()
+  emit('update:modelValue', [])
+  emit('change')
+}
 </script>
 
 <style scoped>
@@ -190,16 +253,72 @@ function onRangeUpdate(index: number, value: number | undefined) {
   align-items: center;
   gap: 4px;
   width: 100%;
+  min-width: 0;
 }
 
+/* 数值区间：两个输入框必须能被压缩进列宽，覆盖 el-input-number 默认 150px 固定宽 */
 .number-range :deep(.el-input-number) {
-  flex: 1;
+  flex: 1 1 0;
+  width: auto;
   min-width: 0;
+}
+
+.number-range :deep(.el-input-number .el-input__inner) {
+  padding: 0 4px;
+  text-align: center;
 }
 
 .number-range__split {
   flex: none;
   font-size: var(--font-size-extra-small);
   color: var(--color-text-placeholder);
+}
+
+.col-filter__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-placeholder);
+  font-size: var(--font-size-extra-small);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.col-filter__trigger:hover {
+  background: var(--el-fill-color-light);
+  color: var(--color-text-secondary);
+}
+
+.col-filter__trigger.is-active {
+  color: var(--el-color-primary);
+}
+
+.col-filter__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.col-filter__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.col-filter__panel :deep(.el-date-editor) {
+  width: 100%;
+}
+
+.col-filter__ops {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 </style>

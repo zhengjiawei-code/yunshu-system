@@ -610,8 +610,8 @@ function tableContentWidth(): number {
 
 /** 单元格左右内边距 + 复制按钮占位合计（td 16 + .cell 34） */
 const FILL_CELL_PAD = 50
-/** 表头排序/筛选箭头与安全余量 */
-const FILL_HEADER_EXTRA = 24
+/** 表头排序/筛选箭头与安全余量（含排序箭头占位与筛选控件内边距，避免输入框/列名被裁） */
+const FILL_HEADER_EXTRA = 46
 /** 测量安全余量，规避亚像素取整与徽标外边距导致的省略号 */
 const FILL_SAFETY = 12
 /** 徽标/标签/状态列额外安全量 */
