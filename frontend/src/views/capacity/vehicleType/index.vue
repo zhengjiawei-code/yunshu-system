@@ -176,9 +176,6 @@
         <el-form-item label="排序">
           <el-input-number v-model="form.sortOrder" :min="0" :controls="false" class="w-full" />
         </el-form-item>
-        <el-form-item label="状态">
-          <el-switch v-model="form.status" active-text="启用" inactive-text="停用" />
-        </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="3" maxlength="500" show-word-limit />
         </el-form-item>
@@ -301,7 +298,6 @@ const form = reactive({
   usageScope: 1,
   scopeDeptIds: [] as number[],
   sortOrder: 0,
-  status: true,
   remark: ''
 })
 
@@ -590,7 +586,6 @@ function resetForm() {
   form.usageScope = 1
   form.scopeDeptIds = []
   form.sortOrder = 0
-  form.status = true
   form.remark = ''
 }
 
@@ -610,7 +605,6 @@ async function openEdit(row: VehicleModelVO) {
     form.usageScope = detail.usageScope
     form.scopeDeptIds = detail.scopeDeptIds || []
     form.sortOrder = detail.sortOrder || 0
-    form.status = detail.status !== false
     form.remark = detail.remark || ''
     dialogVisible.value = true
   } catch {
@@ -633,7 +627,6 @@ async function submit() {
       usageScope: form.usageScope,
       scopeDeptIds: form.usageScope === 4 ? form.scopeDeptIds : [],
       sortOrder: form.sortOrder || 0,
-      status: form.status,
       remark: form.remark?.trim() || null
     }
     if (form.id) {

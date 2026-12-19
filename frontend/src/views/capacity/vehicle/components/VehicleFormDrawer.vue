@@ -120,9 +120,6 @@
             <el-input :model-value="selectedDriverPhone" readonly placeholder="选择司机后自动带出" />
             <div v-if="legacyDriverText" class="driver-legacy">{{ legacyDriverText }}（请重新选择司机以关联档案）</div>
           </el-form-item>
-          <el-form-item label="状态">
-            <el-switch v-model="form.status" active-text="启用" inactive-text="停用" />
-          </el-form-item>
         </div>
       </div>
 
@@ -299,7 +296,6 @@ const form = reactive({
   scopeDeptIds: [] as number[],
   deptId: null as number | null,
   driverId: null as number | null,
-  status: true,
   remark: '',
   frontPhotoFileId: null as number | null,
   rearPhotoFileId: null as number | null,
@@ -355,7 +351,6 @@ function resetForm() {
   form.driverId = null
   driverOptions.value = []
   legacyDriverText.value = ''
-  form.status = true
   form.remark = ''
   form.frontPhotoFileId = null
   form.rearPhotoFileId = null
@@ -409,7 +404,6 @@ async function loadDetail() {
       phone: detail.driverPhone || ''
     })
   }
-  form.status = detail.status !== false
   form.remark = detail.remark || ''
   form.frontPhotoFileId = detail.frontPhotoFileId ?? null
   form.rearPhotoFileId = detail.rearPhotoFileId ?? null
@@ -492,7 +486,6 @@ async function submit() {
     scopeDeptIds: form.usageScope === 4 ? form.scopeDeptIds : [],
     deptId: form.deptId as number,
     driverId: form.driverId,
-    status: form.status,
     remark: form.remark.trim() || null,
     frontPhotoFileId: form.frontPhotoFileId,
     rearPhotoFileId: form.rearPhotoFileId,

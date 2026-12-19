@@ -53,9 +53,6 @@
                 placeholder="选择驾驶证有效期至"
               />
             </el-form-item>
-            <el-form-item label="状态">
-              <el-switch v-model="form.status" active-text="启用" inactive-text="停用" />
-            </el-form-item>
           </div>
         </div>
 
@@ -161,7 +158,6 @@ const form = reactive({
   idCardNo: '',
   licenseExpiryDate: null as string | null,
   vehicleClass: null as string | null,
-  status: true,
   idCardFrontFileId: null as number | null,
   idCardBackFileId: null as number | null,
   licenseFrontFileId: null as number | null,
@@ -189,7 +185,6 @@ function resetForm() {
   form.idCardNo = ''
   form.licenseExpiryDate = null
   form.vehicleClass = null
-  form.status = true
   form.idCardFrontFileId = null
   form.idCardBackFileId = null
   form.licenseFrontFileId = null
@@ -222,7 +217,6 @@ async function loadDetail() {
   form.idCardNo = detail.idCardNo || ''
   form.licenseExpiryDate = detail.licenseExpiryDate || null
   form.vehicleClass = detail.vehicleClass || null
-  form.status = detail.status !== false
   form.idCardFrontFileId = detail.idCardFrontFileId ?? null
   form.idCardBackFileId = detail.idCardBackFileId ?? null
   form.licenseFrontFileId = detail.licenseFrontFileId ?? null
@@ -279,7 +273,6 @@ async function submit() {
     idCardNo: form.idCardNo.trim().toUpperCase() || null,
     licenseExpiryDate: form.licenseExpiryDate || null,
     vehicleClass: form.vehicleClass || null,
-    status: form.status,
     idCardFrontFileId: form.idCardFrontFileId,
     idCardBackFileId: form.idCardBackFileId,
     licenseFrontFileId: form.licenseFrontFileId,
