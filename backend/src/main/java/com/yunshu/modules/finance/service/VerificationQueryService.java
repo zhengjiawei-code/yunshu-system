@@ -237,6 +237,7 @@ public class VerificationQueryService {
         String column = switch (sortBy) {
             case "sourceNo" -> "trip".equals(entity) ? "t.trip_no"
                     : "dest".equals(entity) ? "d.sub_trip_no" : "w.waybill_no";
+            case "relatedNo" -> "dest".equals(entity) ? "t.trip_no" : null;
             case "sourceName" -> "trip".equals(entity) ? "t.trip_name"
                     : "dest".equals(entity) ? "d.dest_dept_name" : "w.customer_name";
             case "statusCode" -> "trip".equals(entity) ? "t.trip_status"
@@ -274,6 +275,7 @@ public class VerificationQueryService {
             }
             switch (key) {
                 case "sourceNo" -> q.setSourceNo(value.trim().toLowerCase(Locale.ROOT));
+                case "relatedNo" -> q.setRelatedNo(value.trim().toLowerCase(Locale.ROOT));
                 case "sourceName" -> q.setSourceName(value.trim().toLowerCase(Locale.ROOT));
                 case "statusCode" -> q.setStatusCodes(parseInts(value));
                 case "deptName" -> q.setDeptNames(parseStrings(value));
@@ -359,6 +361,7 @@ public class VerificationQueryService {
         q.setCodes(source.getCodes());
         q.setFactAmount(source.isFactAmount());
         q.setSourceNo(source.getSourceNo());
+        q.setRelatedNo(source.getRelatedNo());
         q.setSourceName(source.getSourceName());
         q.setStatusCodes(new ArrayList<>(source.getStatusCodes()));
         q.setDeptNames(new ArrayList<>(source.getDeptNames()));

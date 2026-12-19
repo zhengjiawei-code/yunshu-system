@@ -27,6 +27,9 @@ public class VerificationSqlQuery {
 
     private String sourceNo;
 
+    /** 关联单号：仅子车次来源有值（所属车次号），与 sourceNo 分开筛选 */
+    private String relatedNo;
+
     private String sourceName;
 
     private List<Integer> statusCodes = new ArrayList<>();

@@ -58,13 +58,6 @@
 
     <template #metrics-extra>当前机构：{{ orgName }}</template>
 
-    <template #cell-sourceNo="{ row }">
-      <div class="list-cell-stack">
-        <span class="list-cell-main">
-          {{ row.relatedNo ? `${row.relatedNo} / ${row.sourceNo}` : row.sourceNo }}
-        </span>
-      </div>
-    </template>
     <template #cell-sourceName="{ row }">{{ row.sourceName || '—' }}</template>
     <template #cell-statusCode="{ row }">{{ docStatusText(tab.entity, row.statusCode) }}</template>
     <template #cell-createTime="{ row }">{{ formatDateTime(row.createTime) }}</template>
@@ -191,7 +184,7 @@ const sortBy = ref('')
 const sortOrder = ref<'asc' | 'desc' | ''>('')
 
 const noLabel = computed(() =>
-  props.tab.entity === 'waybill' ? '运单号' : props.tab.entity === 'trip' ? '车次号' : '车次 / 子车次'
+  props.tab.entity === 'waybill' ? '运单号' : props.tab.entity === 'trip' ? '车次号' : '子车次号'
 )
 const nameLabel = computed(() =>
   props.tab.entity === 'waybill' ? '客户' : props.tab.entity === 'trip' ? '车次名称' : '目的网点'
@@ -318,6 +311,8 @@ function buildSchema(): ColumnDef[] {
       filterOptions: []
     })
   } else {
+    // 子车次来源有两级单号：所属车次号（relatedNo）与子车次号（sourceNo），按规范各占一列，不拼不叠
+    list.push({ key: 'relatedNo', prop: 'relatedNo', label: '车次号', minWidth: 150, filterType: 'text', locked: true })
     list.push({ key: 'sourceNo', prop: 'sourceNo', label: noLabel.value, minWidth: 170, filterType: 'text', locked: true })
     list.push({ key: 'sourceName', prop: 'sourceName', label: nameLabel.value, minWidth: 130, filterType: 'text' })
     list.push({
@@ -388,7 +383,10 @@ const {
   load: loadColumnConfig,
   save: saveColumnConfig,
   reset: resetColumnConfig
-} = useColumnConfig(`finance:verification:${props.tab.key}`, schema)
+} = useColumnConfig(`finance:verification:${props.tab.key}`, schema, {
+  // 子车次 Tab 的两级单号固定排在最前：存量列配置里只有 sourceNo，新增的 relatedNo 需紧跟其在同一级
+  leadingKeys: props.tab.entity === 'dest' ? ['relatedNo', 'sourceNo'] : []
+})
 
 function money(value?: number | string | null) {
   return formatMoney(value)

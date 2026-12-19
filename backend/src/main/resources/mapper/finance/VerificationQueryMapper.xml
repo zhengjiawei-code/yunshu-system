@@ -561,8 +561,10 @@
 
     <sql id="destSourceFilters">
         <if test="q.sourceNo != null">
-            AND (LOWER(d.sub_trip_no) LIKE CONCAT('%', #{q.sourceNo}, '%')
-                 OR LOWER(t.trip_no) LIKE CONCAT('%', #{q.sourceNo}, '%'))
+            AND LOWER(d.sub_trip_no) LIKE CONCAT('%', #{q.sourceNo}, '%')
+        </if>
+        <if test="q.relatedNo != null">
+            AND LOWER(t.trip_no) LIKE CONCAT('%', #{q.relatedNo}, '%')
         </if>
         <if test="q.sourceName != null">
             AND LOWER(d.dest_dept_name) LIKE CONCAT('%', #{q.sourceName}, '%')

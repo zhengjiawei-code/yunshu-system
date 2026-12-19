@@ -39,9 +39,17 @@ public class FinanceCsvService {
     public byte[] exportVerification(VerificationListQuery query) {
         VerifyTab tab = VerifyTab.of(query.getTab());
         List<VerificationRowVO> rows = verificationQueryService.listAll(query);
+        String entity = tab.getEntity();
+        boolean destEntity = "dest".equals(entity);
         List<String> head = new ArrayList<>();
-        head.add("单号");
-        head.add("名称");
+        // 单号列与列表口径保持一致：子车次来源是「车次号 + 子车次号」两级，其它来源只有一个单号
+        if (destEntity) {
+            head.add("车次号");
+            head.add("子车次号");
+        } else {
+            head.add("trip".equals(entity) ? "车次号" : "运单号");
+        }
+        head.add(destEntity ? "目的网点" : "trip".equals(entity) ? "车次名称" : "客户");
         head.add("单据状态");
         head.add("归属机构");
         head.add("核销状态");
@@ -56,7 +64,12 @@ public class FinanceCsvService {
         appendLine(csv, head);
         for (VerificationRowVO row : rows) {
             List<String> line = new ArrayList<>();
-            line.add(row.getRelatedNo() == null ? row.getSourceNo() : row.getRelatedNo() + " / " + row.getSourceNo());
+            if (destEntity) {
+                line.add(nullSafe(row.getRelatedNo()));
+                line.add(nullSafe(row.getSourceNo()));
+            } else {
+                line.add(nullSafe(row.getSourceNo()));
+            }
             line.add(row.getSourceName());
             line.add(docStatusName(tab.getEntity(), row.getStatusCode()));
             line.add(row.getDeptName());
