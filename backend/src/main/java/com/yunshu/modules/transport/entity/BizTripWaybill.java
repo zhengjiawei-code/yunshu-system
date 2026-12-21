@@ -75,6 +75,9 @@ public class BizTripWaybill {
 
     private BigDecimal validFreight;
 
+    /** 落货分成（元）：发车时按机构落货分成公式逐票计算，V71 建列；NULL=未计算 */
+    private BigDecimal landingShare;
+
     private BigDecimal allocatedFee;
 
     private BigDecimal profitCost;

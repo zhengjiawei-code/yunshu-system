@@ -190,6 +190,9 @@ public class BizWaybill {
 
     private BigDecimal validFreight;
 
+    /** 落货分成合计（元）：各车次该票分成之和，V72 建列；仅列表展示与回退取数用 */
+    private BigDecimal landingShareTotal;
+
     /** 1=送货，2=自提，3=大车直送（不受线路服务能力限制） */
     private Integer deliveryMethod;
 

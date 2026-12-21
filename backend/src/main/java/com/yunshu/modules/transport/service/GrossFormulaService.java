@@ -49,6 +49,9 @@ public class GrossFormulaService {
     private static final Map<String, String> INCOME_NAMES = new LinkedHashMap<>();
     private static final Map<String, String> LEGACY_INCOME_NAMES = new LinkedHashMap<>();
     private static final Map<String, String> INCOME_FIELDS = new LinkedHashMap<>();
+    /** 落货分成费用码：无 biz_waybill_fee 行，毛利成本按分成列取数（V69 起参与毛利） */
+    private static final String LANDING_SHARE_CODE = "RCP01";
+
     private static final Map<String, String> INCOME_SOURCE = new LinkedHashMap<>();
 
     static {
@@ -443,8 +446,33 @@ public class GrossFormulaService {
         if (unit.getWaybillId() != null) {
             com.yunshu.modules.operation.entity.BizWaybill waybill = waybillMapper.selectById(unit.getWaybillId());
             amounts.putAll(feeLedger.waybillIncome(waybill));
+            // 落货分成（RCP01）没有 biz_waybill_fee 行，取数走分成列；put 覆盖而非 merge，
+            // 保证与任何手工录入的 RCP01 费用行都不会重复计入（一票一车次只算一次）
+            amounts.put(LANDING_SHARE_CODE, landingShareOf(unit, waybill));
         }
         return amounts;
+    }
+
+    /**
+     * RCP01 取数口径（家伟 2026-12-21 定）：
+     * ① 优先本车次该票已落库的分成 {@code biz_trip_waybill.landing_share}——一票多车时按车次拆分，Σ车次 = 运单；
+     * ② 本车次未落库（发车埋点未跑/历史票）且该票只有 1 条车次记录时，回退运单冗余合计
+     *    {@code biz_waybill.landing_share_total}；
+     * ③ 都取不到 → 0，不抛错（过渡期表现：毛利「少一块成本」，不会算错其他项）。
+     */
+    private BigDecimal landingShareOf(BizTripWaybill unit,
+                                      com.yunshu.modules.operation.entity.BizWaybill waybill) {
+        BigDecimal own = nvl(unit.getLandingShare());
+        if (own.signum() != 0) {
+            return own;
+        }
+        BigDecimal total = nvl(waybill == null ? null : waybill.getLandingShareTotal());
+        if (total.signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        Long rows = tripWaybillMapper.selectCount(Wrappers.<BizTripWaybill>lambdaQuery()
+                .eq(BizTripWaybill::getWaybillId, waybill.getId()));
+        return rows != null && rows == 1L ? total : BigDecimal.ZERO;
     }
 
     private BigDecimal incomeValue(BizTripWaybill unit, String feeCode) {

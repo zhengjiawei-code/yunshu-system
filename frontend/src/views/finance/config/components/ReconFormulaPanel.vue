@@ -160,7 +160,7 @@
             </el-input>
             <el-button size="small" :loading="trialLoading" @click="runTrial">开始试算</el-button>
             <span class="muted">
-              样例运单：{{ variableDisplay('COLLECT_FEE') }} {{ trialValue('COLLECT_FEE') }} ·
+              样例运单：{{ variableDisplay('COLLECT') }} {{ trialValue('COLLECT') }} ·
               {{ variableDisplay('TOTAL_FEE') }} {{ trialValue('TOTAL_FEE') }}
             </span>
           </div>

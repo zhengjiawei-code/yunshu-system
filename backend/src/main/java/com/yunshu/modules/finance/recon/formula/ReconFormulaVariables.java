@@ -40,7 +40,7 @@ public final class ReconFormulaVariables {
      * <p>
      * 表达式里写的是 token（如 ARRIVE_TRANSPORT），但业务口径认的是费用编码（FEE0012），
      * 因此展示统一用「费用名称(FEE0012)」，插回表达式仍用 token，两者不可混用：
-     * 运单金额字段类变量（PREPAID/COLLECT_FEE…）没有独立费用编码，展示编码即 token 本身。
+     * 运单金额字段类变量（PREPAID/COLLECT/MONTHLY…）没有独立费用编码，展示编码即 token 本身。
      */
     private static final Map<String, String> FEE_CODES = Map.of(
             "DISPATCH", "FEE0022",
@@ -72,7 +72,6 @@ public final class ReconFormulaVariables {
         register("TOTAL_FEE", "运单运费合计", SCOPE_SHARE, "biz_waybill.total_fee");
         register("VALID_FREIGHT", "有效运费", SCOPE_SHARE, "biz_waybill.valid_freight（已扣返款）");
         register("PREPAID", "现付运费", SCOPE_SHARE, "biz_waybill.prepaid_fee");
-        register("COLLECT_FEE", "到付运费", SCOPE_SHARE, "biz_waybill.collect_fee");
         register("MONTHLY", "月结运费", SCOPE_SHARE, "biz_waybill.monthly_fee");
         register("RETURN_FEE", "回付运费", SCOPE_SHARE, "biz_waybill.return_fee");
         register("REBATE", "返款合计", SCOPE_SHARE, "biz_waybill.rebate_total");

@@ -54,6 +54,14 @@ class ReconFormulaParserTest {
     }
 
     @Test
+    void row2RejectsMergedCollectFeeToken() {
+        // COLLECT_FEE 已与 COLLECT 合并（同取 biz_waybill.collect_fee），旧 token 不再接受
+        BizException ex = assertThrows(BizException.class,
+                () -> ReconFormulaParser.compile("COLLECT_FEE * RATIO / 100", SHARE, false));
+        assertEquals("公式包含未定义变量：COLLECT_FEE", ex.getMessage());
+    }
+
+    @Test
     void row3RejectsVariableOutsideFormulaType() {
         BizException settleRatio = assertThrows(BizException.class,
                 () -> ReconFormulaParser.compile("COLLECT * RATIO", SETTLE, false));
@@ -177,12 +185,12 @@ class ReconFormulaParserTest {
 
     @Test
     void q18BaseExampleMatchesManualCalculation() {
-        String expression = "ROUND((PREPAID + COLLECT_FEE + MONTHLY + RETURN_FEE - REBATE) * RATIO / 100, 2)";
+        String expression = "ROUND((PREPAID + COLLECT + MONTHLY + RETURN_FEE - REBATE) * RATIO / 100, 2)";
         ReconFormulaParser.Compiled compiled = ReconFormulaParser.compile(expression, SHARE, true);
         assertEquals(6, compiled.variables().size());
 
         BigDecimal share = compiled.eval(ctx(
-                "PREPAID", "100", "COLLECT_FEE", "200", "MONTHLY", "300",
+                "PREPAID", "100", "COLLECT", "200", "MONTHLY", "300",
                 "RETURN_FEE", "50", "REBATE", "10", "RATIO", "3.5"));
         // 基数 640 × 3.5% = 22.40
         assertEquals(new BigDecimal("22.40"), share);
