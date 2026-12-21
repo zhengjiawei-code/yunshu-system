@@ -31,6 +31,8 @@ export interface ReconFormula {
   editable: boolean
   /** 被多少个网点引用（sys_dept.landing_share_formula_id） */
   referencedDeptCount: number
+  /** 依赖该默认公式的按比例网点数（留空跟随默认的也算）；非默认公式为 null */
+  dependentDeptCount?: number | null
   createByName?: string
   updateByName?: string
   createTime?: string

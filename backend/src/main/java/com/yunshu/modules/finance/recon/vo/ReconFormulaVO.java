@@ -45,6 +45,9 @@ public class ReconFormulaVO {
     @Schema(description = "被多少个网点引用（sys_dept.landing_share_formula_id）")
     private Long referencedDeptCount;
 
+    @Schema(description = "依赖该默认公式的按比例网点数（留空跟随默认的也算）；非默认公式为 null")
+    private Long dependentDeptCount;
+
     private String createByName;
 
     private String updateByName;

@@ -507,12 +507,20 @@ async function handleToggleStatus(value: boolean | string | number) {
   const target = current.value
   if (!target) return
   const status = value ? 1 : 0
+  const wasDefault = target.isDefault
+  const dependents = target.dependentDeptCount ?? 0
   try {
     await updateReconFormulaStatus(target.id, status)
     await loadCatalog()
     const row = shareFormulas.value.find((item) => item.id === target.id) || null
     if (row) current.value = row
-    ElMessage.success(status === 1 ? '公式已启用' : '公式已停用')
+    if (status === 0 && wasDefault) {
+      ElMessage.warning(
+        `当前有 ${dependents} 个按比例网点依赖默认公式，停用后需重新指定默认公式，否则这些网点无法发起对账与保存配置`
+      )
+    } else {
+      ElMessage.success(status === 1 ? '公式已启用' : '公式已停用')
+    }
   } catch {
     // 请求层已提示
   }

@@ -202,7 +202,7 @@ public class ReconFormulaService {
 
     @Transactional(rollbackFor = Exception.class)
     public ReconFormulaVO create(ReconFormulaSaveRequest request) {
-        Long operator = operatorId();
+        Long operator = requireHqOperator();
         String name = requireName(request.getFormulaName());
         ReconFormulaParser.compile(request.getExpression(), TYPE_SHARE, true);
         ReconFormulaVariables.requireBase(request.getBaseVar());
@@ -242,11 +242,11 @@ public class ReconFormulaService {
 
     @Transactional(rollbackFor = Exception.class)
     public ReconFormulaVO update(Long id, ReconFormulaSaveRequest request) {
+        Long operator = requireHqOperator();
         SysReconFormula existing = requireEditable(id);
         if (request.getVersion() != null && !Objects.equals(request.getVersion(), existing.getVersion())) {
             throw new BizException(409, "公式已被他人修改，请刷新后重试");
         }
-        Long operator = operatorId();
         String name = requireName(request.getFormulaName());
         ReconFormulaParser.compile(request.getExpression(), TYPE_SHARE, true);
         ReconFormulaVariables.requireBase(request.getBaseVar());
@@ -275,11 +275,11 @@ public class ReconFormulaService {
     /** 设为默认：分组锁 + 先全清再置 1（不建唯一索引，避免中间态冲突） */
     @Transactional(rollbackFor = Exception.class)
     public ReconFormulaVO setDefault(Long id) {
+        Long operator = requireHqOperator();
         SysReconFormula target = requireEditable(id);
         if (!Objects.equals(1, target.getStatus())) {
             throw new BizException(400, "停用公式不能设为默认");
         }
-        Long operator = operatorId();
         List<SysReconFormula> group = formulaMapper.selectList(Wrappers.<SysReconFormula>lambdaQuery()
                 .eq(SysReconFormula::getFormulaType, TYPE_SHARE)
                 .last("FOR UPDATE"));
@@ -297,8 +297,14 @@ public class ReconFormulaService {
         return detail(id);
     }
 
+    /**
+     * 启用/停用。停用「默认公式」时同步清空 is_default：否则系统会停在
+     * 「默认公式已停用」的死锁状态（新建公式不会自动占默认、网点也无法保存按比例配置）。
+     * 依赖该默认公式的网点数由 dependentDeptCount 返回，供前端提示「需重新指定默认公式」。
+     */
     @Transactional(rollbackFor = Exception.class)
     public ReconFormulaVO updateStatus(Long id, Integer status) {
+        Long operator = requireHqOperator();
         SysReconFormula target = requireEditable(id);
         if (status == null || (status != 0 && status != 1)) {
             throw new BizException(400, "状态只能是 0 停用 1 启用");
@@ -306,22 +312,26 @@ public class ReconFormulaService {
         if (Objects.equals(target.getStatus(), status)) {
             return detail(id);
         }
-        Long operator = operatorId();
+        boolean wasDefault = Boolean.TRUE.equals(target.getIsDefault());
         target.setStatus(status);
+        if (status == 0 && wasDefault) {
+            target.setIsDefault(false);
+        }
         target.setUpdateBy(operator);
         formulaMapper.updateById(target);
-        saveHistory(target, status == 1 ? CHANGE_ENABLE : CHANGE_DISABLE, operator, null);
+        saveHistory(target, status == 1 ? CHANGE_ENABLE : CHANGE_DISABLE, operator,
+                status == 0 && wasDefault ? "停用并取消默认（依赖该公式的按比例网点需重新指定）" : null);
         return detail(id);
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
+        Long operator = requireHqOperator();
         SysReconFormula target = requireEditable(id);
         long refs = countDeptRefs(id);
         if (refs > 0) {
             throw new BizException(409, "公式已被 " + refs + " 个网点引用，请先解除引用");
         }
-        Long operator = operatorId();
         saveHistory(target, CHANGE_DELETE, operator, null);
         formulaMapper.deleteById(id);
     }
@@ -329,6 +339,7 @@ public class ReconFormulaService {
     /** 回滚到历史版本：以快照为入参走保存，生成新版本（不覆盖历史） */
     @Transactional(rollbackFor = Exception.class)
     public ReconFormulaVO rollback(Long id, ReconFormulaRollbackRequest request) {
+        Long operator = requireHqOperator();
         SysReconFormula existing = requireEditable(id);
         if (request.getVersion() != null && !Objects.equals(request.getVersion(), existing.getVersion())) {
             throw new BizException(409, "公式已被他人修改，请刷新后重试");
@@ -345,7 +356,6 @@ public class ReconFormulaService {
         ReconFormulaParser.compile(target.getExpression(), TYPE_SHARE, true);
         ReconFormulaVariables.requireBase(target.getBaseVar());
 
-        Long operator = operatorId();
         existing.setFormulaName(target.getFormulaName());
         existing.setExpression(target.getExpression());
         existing.setBaseVar(target.getBaseVar());
@@ -527,8 +537,30 @@ public class ReconFormulaService {
         return result;
     }
 
-    private Long operatorId() {
-        return userOrgService.current().userId();
+    /** 依赖默认公式的按比例网点数：settle_mode=2 且未显式指定公式（留空=跟随默认） */
+    private long defaultDependentCount(Long formulaId) {
+        Long count = deptMapper.selectCount(Wrappers.<SysDept>lambdaQuery()
+                .eq(SysDept::getDeptType, 5)
+                .eq(SysDept::getSettleMode, SETTLE_MODE_RATIO)
+                .and(wrapper -> wrapper.isNull(SysDept::getLandingShareFormulaId)
+                        .or().eq(SysDept::getLandingShareFormulaId, formulaId)));
+        return count == null ? 0L : count;
+    }
+
+    /**
+     * 公式写操作的唯一入口校验：对账公式是总部级配置，仅总部机构用户可写。
+     * <p>
+     * 总部判定口径沿用 {@link UserOrgService#current()}：从登录人主机构按 parent_id 上溯，
+     * 命中 {@code sys_dept.dept_type=1}（总部）即视为总部用户；命中 dept_type=2（公司）即分公司用户。
+     * 这里不依赖 {@code dept_id=1}（部门可直属总部），也不新增权限码 ——
+     * 菜单/按钮级权限留到 V71 统一补（见 README §7.1 P0-A 待办）。
+     */
+    private Long requireHqOperator() {
+        UserOrgService.UserOrg org = userOrgService.current();
+        if (!org.hq()) {
+            throw new BizException(403, "对账公式为总部级配置，仅总部机构用户可维护");
+        }
+        return org.userId();
     }
 
     private Map<Long, String> userNames(List<SysReconFormula> formulas) {
@@ -570,6 +602,10 @@ public class ReconFormulaService {
         vo.setVersion(formula.getVersion());
         vo.setEditable(!Boolean.TRUE.equals(formula.getIsBuiltin()));
         vo.setReferencedDeptCount(refs.getOrDefault(formula.getId(), 0L));
+        if (Objects.equals(TYPE_SHARE, formula.getFormulaType())
+                && Boolean.TRUE.equals(formula.getIsDefault())) {
+            vo.setDependentDeptCount(defaultDependentCount(formula.getId()));
+        }
         vo.setCreateByName(userNames.get(formula.getCreateBy()));
         vo.setUpdateByName(userNames.get(formula.getUpdateBy()));
         vo.setCreateTime(formula.getCreateTime());
