@@ -9,10 +9,11 @@
         </div>
         <span class="recon-head__hint">formula_type=1 · 不可编辑 / 不可删除 / 不可停用</span>
       </div>
+      <div class="formula-readable">{{ settleReadable || '—' }}</div>
       <div class="formula-box">{{ settle?.expression || '—' }}</div>
       <p class="recon-note">
-        落货分成的计算在下方「② 落货分成公式」中维护；本公式里的 <code>LANDING_SHARE</code> 即其合计。
-        一票一议与按比例共用这一套结算口径。
+        上行是可读口径，下行是落库表达式（变量名）。落货分成的计算在下方「② 落货分成公式」中维护；
+        本公式里的 <code>落货分成合计(RCP01)</code> 即其合计。一票一议与按比例共用这一套结算口径。
       </p>
     </section>
 
@@ -87,7 +88,7 @@
                 <el-option
                   v-for="item in amountVariables"
                   :key="item.token"
-                  :label="`${item.label}（${item.token}）`"
+                  :label="item.display"
                   :value="item.token"
                 />
               </el-select>
@@ -134,7 +135,7 @@
 
           <div class="editor__label">
             变量字典
-            <span class="muted">点击插入光标处；RATIO 仅落货分成公式可用</span>
+            <span class="muted">点击插入光标处；展示为「费用名称(费用编码)」，插入的是表达式变量名</span>
           </div>
           <div class="var-grid">
             <button
@@ -145,8 +146,8 @@
               :title="item.source"
               @click="insertToken(item.token)"
             >
-              <b>{{ item.token }}</b>
-              <span>{{ item.label }}</span>
+              <b>{{ item.display }}</b>
+              <span>表达式变量：{{ item.token }}</span>
             </button>
           </div>
 
@@ -169,7 +170,10 @@
               <template #append>%</template>
             </el-input>
             <el-button size="small" :loading="trialLoading" @click="runTrial">开始试算</el-button>
-            <span class="muted">运单字段：到付 {{ trialValue('COLLECT_FEE') }} · 运费合计 {{ trialValue('TOTAL_FEE') }}</span>
+            <span class="muted">
+              样例运单：{{ variableDisplay('COLLECT_FEE') }} {{ trialValue('COLLECT_FEE') }} ·
+              {{ variableDisplay('TOTAL_FEE') }} {{ trialValue('TOTAL_FEE') }}
+            </span>
           </div>
           <div v-if="trial" class="trial-result">
             <div class="trial-result__sum">
@@ -178,11 +182,8 @@
               <strong>¥{{ formatMoney(trial.result) }}</strong>
             </div>
             <el-table :data="trial.variables" size="small" border class="recon-table">
-              <el-table-column prop="token" label="变量" width="140">
-                <template #default="{ row }"><span class="mono">{{ row.token }}</span></template>
-              </el-table-column>
-              <el-table-column prop="label" label="名称" min-width="120" />
-              <el-table-column label="取值" width="130" align="right">
+              <el-table-column prop="display" label="项目（费用名称(编码)）" min-width="200" />
+              <el-table-column label="取值" width="140" align="right">
                 <template #default="{ row }">{{ formatMoney(row.value) }}</template>
               </el-table-column>
             </el-table>
@@ -262,7 +263,8 @@ const trialLoading = ref(false)
 const catalog = ref<ReconFormulaCatalog>({
   settleFormula: null,
   shareFormulas: [],
-  variables: []
+  variables: [],
+  settleVariables: []
 })
 const current = ref<ReconFormula | null>(null)
 const historyRows = ref<ReconFormulaHistory[]>([])
@@ -282,7 +284,33 @@ const draft = reactive({
 const settle = computed(() => catalog.value.settleFormula)
 const shareFormulas = computed(() => catalog.value.shareFormulas)
 const variables = computed<ReconFormulaVariable[]>(() => catalog.value.variables)
+const settleVariables = computed<ReconFormulaVariable[]>(() => catalog.value.settleVariables)
 const amountVariables = computed(() => variables.value.filter((item) => item.amount))
+
+/** token → 「费用名称(费用编码)」：两类公式的字典合并，只读结算公式与预览共用 */
+const displayMap = computed(() => {
+  const map = new Map<string, string>()
+  ;[...variables.value, ...settleVariables.value].forEach((item) => {
+    map.set(item.token, item.display)
+  })
+  return map
+})
+
+function variableDisplay(token: string): string {
+  return displayMap.value.get(token) || token
+}
+
+/** 把表达式里的变量名替换为「名称(编码)」，运算符与数字原样保留 */
+function readableExpression(expression: string | undefined): string {
+  if (!expression) return ''
+  return expression.replace(/[A-Za-z_][A-Za-z0-9_]*/g, (raw) => {
+    const token = raw.toUpperCase()
+    if (WHITELIST_FUNCTIONS.has(token)) return token
+    return variableDisplay(token)
+  })
+}
+
+const settleReadable = computed(() => readableExpression(settle.value?.expression))
 
 const tokenSet = computed(() => new Set(variables.value.map((item) => item.token)))
 
@@ -327,13 +355,7 @@ const canSubmit = computed(() =>
   Boolean(draft.formulaName.trim()) && Boolean(draft.baseVar) && Boolean(draft.expression.trim()) && !exprError.value
 )
 
-const previewText = computed(() => {
-  if (!draft.expression) return ''
-  return draft.expression.replace(/[A-Za-z_][A-Za-z0-9_]*/g, (raw) => {
-    const variable = variables.value.find((item) => item.token === raw.toUpperCase())
-    return variable ? variable.label : raw
-  })
-})
+const previewText = computed(() => readableExpression(draft.expression))
 
 /* ------------------------------ 数据加载 ------------------------------ */
 
@@ -342,7 +364,7 @@ async function loadCatalog() {
   try {
     catalog.value = await getReconFormulaCatalog()
   } catch {
-    catalog.value = { settleFormula: null, shareFormulas: [], variables: [] }
+    catalog.value = { settleFormula: null, shareFormulas: [], variables: [], settleVariables: [] }
   } finally {
     loading.value = false
   }
@@ -635,6 +657,18 @@ onMounted(async () => {
 .recon-head__hint {
   font-size: var(--font-size-extra-small);
   color: var(--color-text-placeholder);
+}
+
+.formula-readable {
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border-radius: var(--radius-xs);
+  background: var(--color-white);
+  border: 1px dashed var(--color-border-light);
+  font-size: var(--font-size-extra-small);
+  line-height: 1.9;
+  color: var(--color-text-primary);
+  word-break: break-all;
 }
 
 .formula-box {

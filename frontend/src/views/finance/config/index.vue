@@ -3,18 +3,20 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">财务配置</h2>
-        <p class="page-header__desc">总部级财务配置：费用类型统一维护、运单毛利公式配置</p>
+        <p class="page-header__desc">总部级财务配置：费用管理、运单毛利公式、结算公式（含落货分成）分 Tab 维护</p>
       </div>
     </div>
 
     <div class="page-content finance-config">
+      <underline-tabs :tabs="tabs" :model-value="currentTab" @change="switchTab" />
+
       <div class="finance-blocks">
-        <section class="config-block">
+        <section v-if="currentTab === 'fee'" class="config-block">
           <div class="config-block__head">
             <div class="config-block__title">
               <span class="config-block__bar"></span>
               <div>
-                <h3>费用类型</h3>
+                <h3>费用管理</h3>
                 <p>收入 / 成本 / 代收 / 代付统一维护；收入四项只读，成本项可编辑、启停</p>
               </div>
             </div>
@@ -25,7 +27,7 @@
           </div>
         </section>
 
-        <section class="config-block">
+        <section v-else-if="currentTab === 'gross'" class="config-block">
           <div class="config-block__head">
             <div class="config-block__title">
               <span class="config-block__bar"></span>
@@ -41,12 +43,12 @@
           </div>
         </section>
 
-        <section class="config-block">
+        <section v-else class="config-block">
           <div class="config-block__head">
             <div class="config-block__title">
               <span class="config-block__bar"></span>
               <div>
-                <h3>对账公式</h3>
+                <h3>结算公式</h3>
                 <p>结算公式为系统固定口径（只读）；落货分成公式可按网点配置，逐票计算、同组唯一默认、版本可回滚</p>
               </div>
             </div>
@@ -62,11 +64,25 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
+import UnderlineTabs, { type UnderlineTab } from '@/components/base/UnderlineTabs.vue'
 import FeeTypePanel from './components/FeeTypePanel.vue'
 import GrossFormulaPanel from './components/GrossFormulaPanel.vue'
 import ReconFormulaPanel from './components/ReconFormulaPanel.vue'
 
 defineOptions({ name: 'FinanceConfig' })
+
+const tabs: UnderlineTab[] = [
+  { label: '费用管理', value: 'fee' },
+  { label: '毛利公式', value: 'gross' },
+  { label: '结算公式', value: 'recon' }
+]
+
+const currentTab = ref('fee')
+
+function switchTab(value: string) {
+  currentTab.value = value
+}
 </script>
 
 <style scoped>

@@ -34,6 +34,23 @@ public final class ReconFormulaVariables {
 
     private static final Map<String, Variable> DICT = new LinkedHashMap<>();
 
+    /**
+     * 费用项类变量 → sys_fee_type.fee_code（展示编码）。
+     * <p>
+     * 表达式里写的是 token（如 ARRIVE_TRANSPORT），但业务口径认的是费用编码（FEE0012），
+     * 因此展示统一用「费用名称(FEE0012)」，插回表达式仍用 token，两者不可混用：
+     * 运单金额字段类变量（PREPAID/COLLECT_FEE…）没有独立费用编码，展示编码即 token 本身。
+     */
+    private static final Map<String, String> FEE_CODES = Map.of(
+            "DISPATCH", "FEE0022",
+            "DISPATCH_OTHER", "FEE0026",
+            "TRANSFER", "FEE0023",
+            "TRANSFER_DELIVERY", "FEE0027",
+            "ARRIVE_TRANSPORT", "FEE0012",
+            "ARRIVE_UNLOAD", "FEE0019",
+            "ARRIVE_OTHER", "FEE0020",
+            LANDING_SHARE, "RCP01");
+
     static {
         // —— 共用 ——
         register("COLLECT", "到付运费", SCOPE_BOTH, true, "biz_waybill.collect_fee");
@@ -50,16 +67,16 @@ public final class ReconFormulaVariables {
         register(LANDING_SHARE, "落货分成合计", SCOPE_SETTLE, true, "由落货分成公式逐票算好后汇总");
 
         // —— 仅落货分成公式 ——
-        register(RATIO, "结算比例(%)", SCOPE_SHARE, false, "sys_dept.settle_ratio / 账单快照");
+        register(RATIO, "结算比例", SCOPE_SHARE, false, "sys_dept.settle_ratio / 账单快照（单位：%）");
         register("TOTAL_FEE", "运单运费合计", SCOPE_SHARE, true, "biz_waybill.total_fee");
-        register("VALID_FREIGHT", "有效运费(减返款)", SCOPE_SHARE, true, "biz_waybill.valid_freight");
+        register("VALID_FREIGHT", "有效运费", SCOPE_SHARE, true, "biz_waybill.valid_freight（已扣返款）");
         register("PREPAID", "现付运费", SCOPE_SHARE, true, "biz_waybill.prepaid_fee");
         register("COLLECT_FEE", "到付运费", SCOPE_SHARE, true, "biz_waybill.collect_fee");
         register("MONTHLY", "月结运费", SCOPE_SHARE, true, "biz_waybill.monthly_fee");
         register("RETURN_FEE", "回付运费", SCOPE_SHARE, true, "biz_waybill.return_fee");
         register("REBATE", "返款合计", SCOPE_SHARE, true, "biz_waybill.rebate_total");
-        register("WEIGHT", "计费重量(kg)", SCOPE_SHARE, false, "biz_waybill.weight");
-        register("VOLUME", "计费体积(m³)", SCOPE_SHARE, false, "biz_waybill.volume");
+        register("WEIGHT", "计费重量", SCOPE_SHARE, false, "biz_waybill.weight（千克）");
+        register("VOLUME", "计费体积", SCOPE_SHARE, false, "biz_waybill.volume（立方米）");
         register("PIECES", "件数", SCOPE_SHARE, false, "biz_waybill.quantity");
     }
 
@@ -89,6 +106,26 @@ public final class ReconFormulaVariables {
             return null;
         }
         return DICT.get(token.trim().toUpperCase(Locale.ROOT));
+    }
+
+    /** 展示编码：费用项类返回 fee_code，运单字段类返回 token 本身 */
+    public static String displayCode(String token) {
+        if (token == null) {
+            return null;
+        }
+        String key = token.trim().toUpperCase(Locale.ROOT);
+        Variable variable = DICT.get(key);
+        return FEE_CODES.getOrDefault(key, key);
+    }
+
+    /** 该 token 关联的费用编码（仅费用项类变量有值），用于回查 sys_fee_type.fee_name */
+    public static String feeCodeOf(String token) {
+        return token == null ? null : FEE_CODES.get(token.trim().toUpperCase(Locale.ROOT));
+    }
+
+    /** 展示名：名称(编码)，全站统一格式，避免「PREPAID / 现付」各处写法不一致 */
+    public static String display(String token, String label) {
+        return label + "(" + displayCode(token) + ")";
     }
 
     /** 取变量并校验是否可用于该公式类型；不合法直接 400 */

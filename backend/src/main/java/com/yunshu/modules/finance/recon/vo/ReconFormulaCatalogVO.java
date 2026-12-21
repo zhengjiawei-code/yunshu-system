@@ -16,6 +16,9 @@ public class ReconFormulaCatalogVO {
     @Schema(description = "落货分成公式列表，默认公式排第一")
     private List<ReconFormulaVO> shareFormulas;
 
-    @Schema(description = "变量字典")
+    @Schema(description = "变量字典（落货分成公式可用）")
     private List<ReconFormulaVariableVO> variables;
+
+    @Schema(description = "变量字典（结算公式可用）：用于只读结算公式的可读化渲染")
+    private List<ReconFormulaVariableVO> settleVariables;
 }

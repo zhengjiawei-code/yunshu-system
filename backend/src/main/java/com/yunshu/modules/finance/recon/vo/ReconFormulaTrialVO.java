@@ -37,6 +37,10 @@ public class ReconFormulaTrialVO {
     public static class Line {
         private String token;
         private String label;
+        @Schema(description = "展示编码：费用项为 fee_code，运单字段为 token 本身")
+        private String code;
+        @Schema(description = "统一展示名：名称(编码)")
+        private String display;
         private BigDecimal value;
     }
 }

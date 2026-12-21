@@ -23,6 +23,8 @@ import com.yunshu.modules.system.dept.mapper.SysDeptMapper;
 import com.yunshu.modules.system.dept.service.UserOrgService;
 import com.yunshu.modules.system.user.entity.SysUser;
 import com.yunshu.modules.system.user.mapper.SysUserMapper;
+import com.yunshu.modules.transport.entity.SysFeeType;
+import com.yunshu.modules.transport.mapper.SysFeeTypeMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -87,6 +89,7 @@ public class ReconFormulaService {
     private final SysDeptMapper deptMapper;
     private final SysUserMapper userMapper;
     private final BizWaybillMapper waybillMapper;
+    private final SysFeeTypeMapper feeTypeMapper;
     private final UserOrgService userOrgService;
 
     /* ---------------- 查询 ---------------- */
@@ -116,6 +119,7 @@ public class ReconFormulaService {
             vo.setShareFormulas(List.of());
         }
         vo.setVariables(variables());
+        vo.setSettleVariables(variables(TYPE_SETTLE));
         return vo;
     }
 
@@ -140,17 +144,54 @@ public class ReconFormulaService {
     }
 
     public List<ReconFormulaVariableVO> variables(int formulaType) {
+        List<ReconFormulaVariables.Variable> defs = ReconFormulaVariables.allowedFor(formulaType);
+        Map<String, String> feeNames = feeNameMap(defs.stream()
+                .map(ReconFormulaVariables.Variable::token).toList());
         List<ReconFormulaVariableVO> list = new ArrayList<>();
-        for (ReconFormulaVariables.Variable variable : ReconFormulaVariables.allowedFor(formulaType)) {
+        for (ReconFormulaVariables.Variable variable : defs) {
             ReconFormulaVariableVO vo = new ReconFormulaVariableVO();
             vo.setToken(variable.token());
-            vo.setLabel(variable.label());
+            String label = feeNames.getOrDefault(variable.token(), variable.label());
+            vo.setLabel(label);
+            vo.setCode(ReconFormulaVariables.displayCode(variable.token()));
+            vo.setDisplay(ReconFormulaVariables.display(variable.token(), label));
             vo.setScope(variable.scope());
             vo.setAmount(variable.amount());
             vo.setSource(variable.source());
             list.add(vo);
         }
         return list;
+    }
+
+    /**
+     * 变量 token → 费用名称：费用项类变量按 fee_code 回查 sys_fee_type.fee_name（以费用管理页为准，
+     * 改名后这里自动跟随）；运单字段类变量用字典内置中文名。查不到时回退字典名。
+     */
+    private Map<String, String> feeNameMap(List<String> tokens) {
+        Map<String, String> tokenToFeeCode = new LinkedHashMap<>();
+        for (String token : tokens) {
+            String feeCode = ReconFormulaVariables.feeCodeOf(token);
+            if (feeCode != null) {
+                tokenToFeeCode.put(token, feeCode);
+            }
+        }
+        Map<String, String> result = new HashMap<>();
+        if (tokenToFeeCode.isEmpty()) {
+            return result;
+        }
+        List<SysFeeType> types = feeTypeMapper.selectList(Wrappers.<SysFeeType>lambdaQuery()
+                .in(SysFeeType::getFeeCode, tokenToFeeCode.values()));
+        Map<String, String> feeNames = new HashMap<>();
+        for (SysFeeType type : types) {
+            feeNames.put(type.getFeeCode(), type.getFeeName());
+        }
+        tokenToFeeCode.forEach((token, feeCode) -> {
+            String name = feeNames.get(feeCode);
+            if (name != null && !name.isBlank()) {
+                result.put(token, name);
+            }
+        });
+        return result;
     }
 
     /** 当前默认落货分成公式；不存在或已停用返回 null */
@@ -421,10 +462,14 @@ public class ReconFormulaService {
             vo.setWaybillNo(waybill.getWaybillNo());
         }
         List<ReconFormulaTrialVO.Line> lines = new ArrayList<>();
+        Map<String, String> feeNames = feeNameMap(compiled.variables());
         for (ReconFormulaVariables.Variable variable : compiled.variableDefs()) {
             ReconFormulaTrialVO.Line line = new ReconFormulaTrialVO.Line();
             line.setToken(variable.token());
-            line.setLabel(variable.label());
+            String label = feeNames.getOrDefault(variable.token(), variable.label());
+            line.setLabel(label);
+            line.setCode(ReconFormulaVariables.displayCode(variable.token()));
+            line.setDisplay(ReconFormulaVariables.display(variable.token(), label));
             line.setValue(context.getOrDefault(variable.token(), BigDecimal.ZERO));
             lines.add(line);
         }

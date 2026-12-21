@@ -7,6 +7,10 @@ export type ReconFormulaScope = 1 | 2 | 3
 export interface ReconFormulaVariable {
   token: string
   label: string
+  /** 展示编码：费用项为 fee_code（如 FEE0012 / RCP01），运单字段为 token 本身 */
+  code: string
+  /** 统一展示名：名称(编码)，如 到站付运输费(FEE0012) */
+  display: string
   scope: ReconFormulaScope
   /** 是否金额类：可作为落货分成公式的基数变量 */
   amount: boolean
@@ -44,6 +48,8 @@ export interface ReconFormulaCatalog {
   settleFormula: ReconFormula | null
   shareFormulas: ReconFormula[]
   variables: ReconFormulaVariable[]
+  /** 结算公式可用变量：用于只读结算公式的可读化渲染 */
+  settleVariables: ReconFormulaVariable[]
 }
 
 export interface ReconFormulaSavePayload {
@@ -69,6 +75,10 @@ export interface ReconFormulaTrialPayload {
 export interface ReconFormulaTrialLine {
   token: string
   label: string
+  /** 展示编码：费用项为 fee_code，运单字段为 token 本身 */
+  code: string
+  /** 统一展示名：名称(编码) */
+  display: string
   value: number
 }
 
