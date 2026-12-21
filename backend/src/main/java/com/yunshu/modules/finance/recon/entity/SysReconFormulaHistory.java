@@ -25,8 +25,6 @@ public class SysReconFormulaHistory {
 
     private String expression;
 
-    private String baseVar;
-
     private String description;
 
     private Boolean isDefault;

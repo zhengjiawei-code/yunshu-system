@@ -14,7 +14,8 @@ import java.util.Map;
  * 两类公式共用同一套语法，但变量域不同：
  * <ul>
  *   <li>结算公式（formula_type=1）：9 项费用 + 落货分成合计，整单求值一次；</li>
- *   <li>落货分成公式（formula_type=2）：该票金额字段 + 结算比例 + 计量字段，按票求值。</li>
+ *   <li>落货分成公式（formula_type=2）：该票金额字段 + 结算比例 + 计量字段，按票求值；
+ *       基数已不单独配置，由表达式自身出现的变量决定（家伟 2026-12-21 决定）。</li>
  * </ul>
  * 新增变量只改本枚举，数据库零变更。
  */
@@ -53,42 +54,42 @@ public final class ReconFormulaVariables {
 
     static {
         // —— 共用 ——
-        register("COLLECT", "到付运费", SCOPE_BOTH, true, "biz_waybill.collect_fee");
-        register("COD", "代收款", SCOPE_BOTH, true, "biz_waybill.cod_amount");
-        register("DISPATCH", "派送费", SCOPE_BOTH, true, "biz_waybill_fee.FEE0022");
-        register("DISPATCH_OTHER", "派送其他费", SCOPE_BOTH, true, "biz_waybill_fee.FEE0026");
-        register("TRANSFER", "外转费", SCOPE_BOTH, true, "biz_waybill_fee.FEE0023");
-        register("TRANSFER_DELIVERY", "外转送货费", SCOPE_BOTH, true, "biz_waybill_fee.FEE0027");
-        register("ARRIVE_TRANSPORT", "到站付运输费", SCOPE_BOTH, true, "biz_waybill_fee.FEE0012（按车次分摊）");
-        register("ARRIVE_UNLOAD", "到站卸车费", SCOPE_BOTH, true, "biz_waybill_fee.FEE0019（按车次分摊）");
-        register("ARRIVE_OTHER", "到站其他费", SCOPE_BOTH, true, "biz_waybill_fee.FEE0020（按车次分摊）");
+        register("COLLECT", "到付运费", SCOPE_BOTH, "biz_waybill.collect_fee");
+        register("COD", "代收款", SCOPE_BOTH, "biz_waybill.cod_amount");
+        register("DISPATCH", "派送费", SCOPE_BOTH, "biz_waybill_fee.FEE0022");
+        register("DISPATCH_OTHER", "派送其他费", SCOPE_BOTH, "biz_waybill_fee.FEE0026");
+        register("TRANSFER", "外转费", SCOPE_BOTH, "biz_waybill_fee.FEE0023");
+        register("TRANSFER_DELIVERY", "外转送货费", SCOPE_BOTH, "biz_waybill_fee.FEE0027");
+        register("ARRIVE_TRANSPORT", "到站付运输费", SCOPE_BOTH, "biz_waybill_fee.FEE0012（按车次分摊）");
+        register("ARRIVE_UNLOAD", "到站卸车费", SCOPE_BOTH, "biz_waybill_fee.FEE0019（按车次分摊）");
+        register("ARRIVE_OTHER", "到站其他费", SCOPE_BOTH, "biz_waybill_fee.FEE0020（按车次分摊）");
 
         // —— 仅结算公式 ——
-        register(LANDING_SHARE, "落货分成合计", SCOPE_SETTLE, true, "由落货分成公式逐票算好后汇总");
+        register(LANDING_SHARE, "落货分成合计", SCOPE_SETTLE, "由落货分成公式逐票算好后汇总");
 
         // —— 仅落货分成公式 ——
-        register(RATIO, "结算比例", SCOPE_SHARE, false, "sys_dept.settle_ratio / 账单快照（单位：%）");
-        register("TOTAL_FEE", "运单运费合计", SCOPE_SHARE, true, "biz_waybill.total_fee");
-        register("VALID_FREIGHT", "有效运费", SCOPE_SHARE, true, "biz_waybill.valid_freight（已扣返款）");
-        register("PREPAID", "现付运费", SCOPE_SHARE, true, "biz_waybill.prepaid_fee");
-        register("COLLECT_FEE", "到付运费", SCOPE_SHARE, true, "biz_waybill.collect_fee");
-        register("MONTHLY", "月结运费", SCOPE_SHARE, true, "biz_waybill.monthly_fee");
-        register("RETURN_FEE", "回付运费", SCOPE_SHARE, true, "biz_waybill.return_fee");
-        register("REBATE", "返款合计", SCOPE_SHARE, true, "biz_waybill.rebate_total");
-        register("WEIGHT", "计费重量", SCOPE_SHARE, false, "biz_waybill.weight（千克）");
-        register("VOLUME", "计费体积", SCOPE_SHARE, false, "biz_waybill.volume（立方米）");
-        register("PIECES", "件数", SCOPE_SHARE, false, "biz_waybill.quantity");
+        register(RATIO, "结算比例", SCOPE_SHARE, "sys_dept.settle_ratio / 账单快照（单位：%）");
+        register("TOTAL_FEE", "运单运费合计", SCOPE_SHARE, "biz_waybill.total_fee");
+        register("VALID_FREIGHT", "有效运费", SCOPE_SHARE, "biz_waybill.valid_freight（已扣返款）");
+        register("PREPAID", "现付运费", SCOPE_SHARE, "biz_waybill.prepaid_fee");
+        register("COLLECT_FEE", "到付运费", SCOPE_SHARE, "biz_waybill.collect_fee");
+        register("MONTHLY", "月结运费", SCOPE_SHARE, "biz_waybill.monthly_fee");
+        register("RETURN_FEE", "回付运费", SCOPE_SHARE, "biz_waybill.return_fee");
+        register("REBATE", "返款合计", SCOPE_SHARE, "biz_waybill.rebate_total");
+        register("WEIGHT", "计费重量", SCOPE_SHARE, "biz_waybill.weight（千克）");
+        register("VOLUME", "计费体积", SCOPE_SHARE, "biz_waybill.volume（立方米）");
+        register("PIECES", "件数", SCOPE_SHARE, "biz_waybill.quantity");
     }
 
     private ReconFormulaVariables() {
     }
 
-    /** 变量定义；amount=true 表示金额类（可作为落货分成公式的基数 base_var） */
-    public record Variable(String token, String label, int scope, boolean amount, String source) {
+    /** 变量定义；金额/比例/计量属性由 label 与 source 表达（基数变量已取消，不再单列 amount） */
+    public record Variable(String token, String label, int scope, String source) {
     }
 
-    private static void register(String token, String label, int scope, boolean amount, String source) {
-        DICT.put(token, new Variable(token, label, scope, amount, source));
+    private static void register(String token, String label, int scope, String source) {
+        DICT.put(token, new Variable(token, label, scope, source));
     }
 
     /** 全量字典（顺序即前端展示顺序） */
@@ -136,18 +137,6 @@ public final class ReconFormulaVariables {
         }
         if (!usable(variable, formulaType)) {
             throw new BizException(400, denyMessage(variable, formulaType));
-        }
-        return variable;
-    }
-
-    /** 落货分成基数：必须是本类型可用的金额类变量 */
-    public static Variable requireBase(String token) {
-        Variable variable = find(token);
-        if (variable == null) {
-            throw new BizException(400, "基数变量未定义：" + token);
-        }
-        if (!usable(variable, 2) || !variable.amount()) {
-            throw new BizException(400, "基数变量必须是落货分成公式可用的金额类变量：" + token);
         }
         return variable;
     }

@@ -16,9 +16,6 @@ public class ReconFormulaTrialVO {
 
     private String expression;
 
-    @Schema(description = "基数变量（仅落货分成公式）")
-    private String baseVar;
-
     @Schema(description = "本次试算使用的结算比例(%)")
     private BigDecimal ratio;
 

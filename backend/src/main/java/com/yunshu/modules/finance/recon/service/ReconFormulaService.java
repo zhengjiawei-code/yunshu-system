@@ -156,7 +156,6 @@ public class ReconFormulaService {
             vo.setCode(ReconFormulaVariables.displayCode(variable.token()));
             vo.setDisplay(ReconFormulaVariables.display(variable.token(), label));
             vo.setScope(variable.scope());
-            vo.setAmount(variable.amount());
             vo.setSource(variable.source());
             list.add(vo);
         }
@@ -246,7 +245,6 @@ public class ReconFormulaService {
         Long operator = requireHqOperator();
         String name = requireName(request.getFormulaName());
         ReconFormulaParser.compile(request.getExpression(), TYPE_SHARE, true);
-        ReconFormulaVariables.requireBase(request.getBaseVar());
         if (existsName(TYPE_SHARE, name, null)) {
             throw new BizException(400, "已存在同名落货分成公式：" + name);
         }
@@ -256,7 +254,6 @@ public class ReconFormulaService {
         entity.setSettleMode(SETTLE_MODE_RATIO);
         entity.setFormulaName(name);
         entity.setExpression(request.getExpression().trim());
-        entity.setBaseVar(request.getBaseVar().trim().toUpperCase(Locale.ROOT));
         entity.setDescription(trim(request.getDescription()));
         entity.setIsBuiltin(false);
         entity.setIsDefault(false);
@@ -290,14 +287,12 @@ public class ReconFormulaService {
         }
         String name = requireName(request.getFormulaName());
         ReconFormulaParser.compile(request.getExpression(), TYPE_SHARE, true);
-        ReconFormulaVariables.requireBase(request.getBaseVar());
         if (existsName(TYPE_SHARE, name, id)) {
             throw new BizException(400, "已存在同名落货分成公式：" + name);
         }
 
         existing.setFormulaName(name);
         existing.setExpression(request.getExpression().trim());
-        existing.setBaseVar(request.getBaseVar().trim().toUpperCase(Locale.ROOT));
         existing.setDescription(trim(request.getDescription()));
         existing.setVersion(existing.getVersion() + 1);
         existing.setUpdateBy(operator);
@@ -395,11 +390,9 @@ public class ReconFormulaService {
             throw new BizException(400, "该历史版本不存在，无法回滚");
         }
         ReconFormulaParser.compile(target.getExpression(), TYPE_SHARE, true);
-        ReconFormulaVariables.requireBase(target.getBaseVar());
 
         existing.setFormulaName(target.getFormulaName());
         existing.setExpression(target.getExpression());
-        existing.setBaseVar(target.getBaseVar());
         existing.setDescription(target.getDescription());
         existing.setVersion(existing.getVersion() + 1);
         existing.setUpdateBy(operator);
@@ -413,7 +406,6 @@ public class ReconFormulaService {
     public ReconFormulaTrialVO trial(ReconFormulaTrialRequest request) {
         int formulaType = request.getFormulaType() == null ? TYPE_SHARE : request.getFormulaType();
         String expression = request.getExpression();
-        String baseVar = null;
         if (!StringUtils.hasText(expression)) {
             if (request.getFormulaId() == null) {
                 throw new BizException(400, "请提供表达式或公式ID");
@@ -421,7 +413,6 @@ public class ReconFormulaService {
             SysReconFormula saved = require(request.getFormulaId());
             expression = saved.getExpression();
             formulaType = saved.getFormulaType();
-            baseVar = saved.getBaseVar();
         }
         ReconFormulaParser.Compiled compiled = ReconFormulaParser.compile(
                 expression, formulaType, formulaType == TYPE_SHARE);
@@ -454,7 +445,6 @@ public class ReconFormulaService {
         ReconFormulaTrialVO vo = new ReconFormulaTrialVO();
         vo.setFormulaType(formulaType);
         vo.setExpression(compiled.expression());
-        vo.setBaseVar(baseVar);
         vo.setRatio(context.get(ReconFormulaVariables.RATIO));
         vo.setResult(result);
         if (waybill != null) {
@@ -536,7 +526,6 @@ public class ReconFormulaService {
         history.setVersion(formula.getVersion());
         history.setFormulaName(formula.getFormulaName());
         history.setExpression(formula.getExpression());
-        history.setBaseVar(formula.getBaseVar());
         history.setDescription(formula.getDescription());
         history.setIsDefault(Boolean.TRUE.equals(formula.getIsDefault()));
         history.setStatus(formula.getStatus());
@@ -639,7 +628,6 @@ public class ReconFormulaService {
         vo.setSettleMode(formula.getSettleMode());
         vo.setFormulaName(formula.getFormulaName());
         vo.setExpression(formula.getExpression());
-        vo.setBaseVar(formula.getBaseVar());
         vo.setDescription(formula.getDescription());
         vo.setIsBuiltin(formula.getIsBuiltin());
         vo.setIsDefault(formula.getIsDefault());
@@ -665,7 +653,6 @@ public class ReconFormulaService {
         vo.setVersion(row.getVersion());
         vo.setFormulaName(row.getFormulaName());
         vo.setExpression(row.getExpression());
-        vo.setBaseVar(row.getBaseVar());
         vo.setDescription(row.getDescription());
         vo.setIsDefault(row.getIsDefault());
         vo.setStatus(row.getStatus());

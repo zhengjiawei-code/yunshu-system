@@ -22,7 +22,7 @@
       <div class="recon-head">
         <div class="recon-head__title">② 落货分成公式</div>
         <span class="recon-head__hint">
-          按运单逐票计算：每票 = ROUND(基数 × 比例, 2)，账单合计 = Σ 每票
+          按运单逐票计算：每票 = 表达式结果（表达式内已含结算比例与 ROUND(...,2)），账单合计 = Σ 每票
         </span>
       </div>
 
@@ -81,17 +81,6 @@
             <label class="field">
               <span class="field__label">公式名称<em>*</em></span>
               <el-input v-model="draft.formulaName" size="small" maxlength="64" placeholder="如：到付×比例" />
-            </label>
-            <label class="field">
-              <span class="field__label">基数变量<em>*</em></span>
-              <el-select v-model="draft.baseVar" size="small" placeholder="用于明细 calc_base 展示">
-                <el-option
-                  v-for="item in amountVariables"
-                  :key="item.token"
-                  :label="item.display"
-                  :value="item.token"
-                />
-              </el-select>
             </label>
             <label class="field field--wide">
               <span class="field__label">说明</span>
@@ -275,7 +264,6 @@ const exprRef = ref()
 const draft = reactive({
   formulaName: '',
   expression: '',
-  baseVar: '',
   description: '',
   isDefault: false,
   ratio: 3.5 as number | undefined
@@ -285,7 +273,6 @@ const settle = computed(() => catalog.value.settleFormula)
 const shareFormulas = computed(() => catalog.value.shareFormulas)
 const variables = computed<ReconFormulaVariable[]>(() => catalog.value.variables)
 const settleVariables = computed<ReconFormulaVariable[]>(() => catalog.value.settleVariables)
-const amountVariables = computed(() => variables.value.filter((item) => item.amount))
 
 /** token → 「费用名称(费用编码)」：两类公式的字典合并，只读结算公式与预览共用 */
 const displayMap = computed(() => {
@@ -352,7 +339,7 @@ const exprError = computed(() => {
 })
 
 const canSubmit = computed(() =>
-  Boolean(draft.formulaName.trim()) && Boolean(draft.baseVar) && Boolean(draft.expression.trim()) && !exprError.value
+  Boolean(draft.formulaName.trim()) && Boolean(draft.expression.trim()) && !exprError.value
 )
 
 const previewText = computed(() => readableExpression(draft.expression))
@@ -373,7 +360,6 @@ async function loadCatalog() {
 function applyFormula(formula: ReconFormula) {
   draft.formulaName = formula.formulaName
   draft.expression = formula.expression
-  draft.baseVar = formula.baseVar
   draft.description = formula.description || ''
   draft.isDefault = formula.isDefault
 }
@@ -391,7 +377,6 @@ function startCreate() {
   trial.value = null
   draft.formulaName = ''
   draft.expression = ''
-  draft.baseVar = 'COLLECT_FEE'
   draft.description = ''
   draft.isDefault = !shareFormulas.value.length
 }
@@ -467,7 +452,7 @@ async function runTrial() {
 
 async function handleSave() {
   if (!canSubmit.value) {
-    ElMessage.error(exprError.value || '请完善公式名称、基数变量与表达式')
+    ElMessage.error(exprError.value || '请完善公式名称与表达式')
     return
   }
   saving.value = true
@@ -475,7 +460,6 @@ async function handleSave() {
     const payload = {
       formulaName: draft.formulaName.trim(),
       expression: draft.expression.trim(),
-      baseVar: draft.baseVar,
       description: draft.description.trim() || undefined,
       isDefault: draft.isDefault,
       version: current.value?.version

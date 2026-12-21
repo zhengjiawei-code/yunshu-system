@@ -27,11 +27,8 @@ public class SysReconFormula {
 
     private String formulaName;
 
-    /** 白名单表达式 */
+    /** 白名单表达式（基数由表达式自身出现的变量决定，不再单独配置） */
     private String expression;
-
-    /** 基数变量：落货分成公式必填（家伟 2026-12-21 定） */
-    private String baseVar;
 
     private String description;
 

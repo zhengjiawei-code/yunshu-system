@@ -23,11 +23,6 @@ public class ReconFormulaSaveRequest {
     @Schema(description = "表达式：变量 + 四则运算 + 括号 + ROUND/MAX/MIN/ABS")
     private String expression;
 
-    @NotBlank(message = "请选择基数变量")
-    @Size(max = 32, message = "基数变量不能超过 32 个字符")
-    @Schema(description = "基数变量（金额类 token），用于明细 calc_base 与「基数×比例」展示")
-    private String baseVar;
-
     @Size(max = 500, message = "说明不能超过 500 个字符")
     @Schema(description = "业务说明：口径来源、生效范围、调整原因")
     private String description;

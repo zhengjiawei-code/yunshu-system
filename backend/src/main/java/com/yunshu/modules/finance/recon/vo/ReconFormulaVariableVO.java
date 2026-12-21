@@ -21,9 +21,6 @@ public class ReconFormulaVariableVO {
     @Schema(description = "1=仅结算公式 2=仅落货分成公式 3=共用")
     private Integer scope;
 
-    @Schema(description = "是否金额类：可作为落货分成公式的基数变量")
-    private Boolean amount;
-
     @Schema(description = "取数来源说明")
     private String source;
 }

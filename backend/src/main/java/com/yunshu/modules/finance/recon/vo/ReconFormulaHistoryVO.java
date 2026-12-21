@@ -21,8 +21,6 @@ public class ReconFormulaHistoryVO {
 
     private String expression;
 
-    private String baseVar;
-
     private String description;
 
     private Boolean isDefault;

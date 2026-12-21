@@ -23,9 +23,6 @@ public class ReconFormulaVO {
 
     private String expression;
 
-    @Schema(description = "基数变量：落货分成公式必填")
-    private String baseVar;
-
     private String description;
 
     @Schema(description = "是否系统内置：内置公式只读，禁止编辑/停用/删除")

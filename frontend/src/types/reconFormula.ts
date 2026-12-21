@@ -12,8 +12,6 @@ export interface ReconFormulaVariable {
   /** 统一展示名：名称(编码)，如 到站付运输费(FEE0012) */
   display: string
   scope: ReconFormulaScope
-  /** 是否金额类：可作为落货分成公式的基数变量 */
-  amount: boolean
   /** 取数来源说明 */
   source: string
 }
@@ -25,7 +23,6 @@ export interface ReconFormula {
   settleMode: number
   formulaName: string
   expression: string
-  baseVar: string
   description?: string
   isBuiltin: boolean
   isDefault: boolean
@@ -55,7 +52,6 @@ export interface ReconFormulaCatalog {
 export interface ReconFormulaSavePayload {
   formulaName: string
   expression: string
-  baseVar: string
   description?: string
   isDefault?: boolean
   /** 乐观锁：编辑时必传当前版本 */
@@ -85,7 +81,6 @@ export interface ReconFormulaTrialLine {
 export interface ReconFormulaTrial {
   formulaType: ReconFormulaType
   expression: string
-  baseVar?: string
   ratio?: number
   result: number
   waybillId?: number
