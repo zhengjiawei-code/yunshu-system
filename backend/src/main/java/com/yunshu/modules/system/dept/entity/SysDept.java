@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
@@ -46,6 +47,15 @@ public class SysDept {
 
     /** 到付未付签收 */
     private Boolean allowCollectUnpaidSign;
+
+    /** 末端网点结算方式：0=未配置 1=一票一议 2=按比例；仅 dept_type=5 生效（V66） */
+    private Integer settleMode;
+
+    /** 结算比例(%)：按比例结算时必填，4 位小数；一票一议/未配置为空 */
+    private BigDecimal settleRatio;
+
+    /** 引用的落货分成公式ID（sys_recon_formula.formula_type=2）；为空表示跟随系统默认公式 */
+    private Long landingShareFormulaId;
 
     private String leader;
 

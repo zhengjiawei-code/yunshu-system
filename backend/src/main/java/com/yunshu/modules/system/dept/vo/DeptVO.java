@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -38,6 +39,15 @@ public class DeptVO {
     private Boolean allowPrepaidUnpaid;
 
     private Boolean allowCollectUnpaidSign;
+
+    @Schema(description = "末端网点结算方式：0=未配置 1=一票一议 2=按比例")
+    private Integer settleMode;
+
+    @Schema(description = "结算比例(%)：按比例结算时使用，4 位小数")
+    private BigDecimal settleRatio;
+
+    @Schema(description = "落货分成公式ID：为空表示跟随系统默认公式")
+    private Long landingShareFormulaId;
 
     private String leader;
 

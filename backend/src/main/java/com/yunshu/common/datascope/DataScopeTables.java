@@ -42,6 +42,9 @@ public final class DataScopeTables {
             "biz_verification_oplog",
             "sys_fee_type",
             "sys_config",
+            // 对账公式为总部全局配置（dept_id 固定 1），机构只引用其 id，不参与行级过滤
+            "sys_recon_formula",
+            "sys_recon_formula_history",
             "sys_company_volume_ratio",
             "sys_vehicle",
             "sys_vehicle_model",

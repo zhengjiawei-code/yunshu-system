@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.yunshu.common.datascope.DataScopeContext;
 import com.yunshu.common.exception.BizException;
 import com.yunshu.common.filter.TextFilterMode;
+import com.yunshu.modules.finance.recon.entity.SysReconFormula;
+import com.yunshu.modules.finance.recon.service.ReconFormulaService;
 import com.yunshu.modules.system.dept.dto.DeptQuery;
 import com.yunshu.modules.system.dept.dto.DeptSaveRequest;
 import com.yunshu.modules.system.dept.entity.SysDept;
@@ -24,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -70,6 +74,7 @@ public class SysDeptServiceImpl implements SysDeptService {
     private final SysDeptMapper deptMapper;
     private final SysRegionMapper regionMapper;
     private final SysDeptApplyCompanyMapper applyCompanyMapper;
+    private final ReconFormulaService reconFormulaService;
 
     @Override
     @DS("slave")
@@ -234,6 +239,7 @@ public class SysDeptServiceImpl implements SysDeptService {
         node.setAllowArrival(request.getAllowArrival() == null || request.getAllowArrival());
         node.setAllowPrepaidUnpaid(Boolean.TRUE.equals(request.getAllowPrepaidUnpaid()));
         node.setAllowCollectUnpaidSign(Boolean.TRUE.equals(request.getAllowCollectUnpaidSign()));
+        applySettleConfig(node, request, type, null);
         node.setLeader(trim(request.getLeader()));
         node.setPhone(trim(request.getPhone()));
         node.setAddress(trim(request.getAddress()));
@@ -344,6 +350,14 @@ public class SysDeptServiceImpl implements SysDeptService {
                 ? existing.getAllowPrepaidUnpaid() : request.getAllowPrepaidUnpaid());
         node.setAllowCollectUnpaidSign(request.getAllowCollectUnpaidSign() == null
                 ? existing.getAllowCollectUnpaidSign() : request.getAllowCollectUnpaidSign());
+        // 结算配置只随「机构授权」抽屉提交：未携带时保留原值，避免基础信息保存误清空
+        if (request.getSettleMode() == null) {
+            node.setSettleMode(existing.getSettleMode() == null ? 0 : existing.getSettleMode());
+            node.setSettleRatio(existing.getSettleRatio());
+            node.setLandingShareFormulaId(existing.getLandingShareFormulaId());
+        } else {
+            applySettleConfig(node, request, type, existing);
+        }
         node.setLeader(trim(request.getLeader()));
         node.setPhone(trim(request.getPhone()));
         node.setAddress(trim(request.getAddress()));
@@ -367,6 +381,9 @@ public class SysDeptServiceImpl implements SysDeptService {
                 .set(SysDept::getAllowArrival, node.getAllowArrival())
                 .set(SysDept::getAllowPrepaidUnpaid, node.getAllowPrepaidUnpaid())
                 .set(SysDept::getAllowCollectUnpaidSign, node.getAllowCollectUnpaidSign())
+                .set(SysDept::getSettleMode, node.getSettleMode())
+                .set(SysDept::getSettleRatio, node.getSettleRatio())
+                .set(SysDept::getLandingShareFormulaId, node.getLandingShareFormulaId())
                 .set(SysDept::getLeader, node.getLeader())
                 .set(SysDept::getPhone, node.getPhone())
                 .set(SysDept::getAddress, node.getAddress())
@@ -878,6 +895,46 @@ public class SysDeptServiceImpl implements SysDeptService {
         if (nature == null || nature < 1 || nature > 3) {
             throw new BizException("请选择机构性质（自营/加盟/合作）");
         }
+    }
+
+    /**
+     * 网点结算配置（V66）：仅 dept_type=5 可配，不随上级继承。
+     * <ul>
+     *   <li>0 未配置 / 1 一票一议 → 比例与落货分成公式一律置空（一票一议不计算分成，Q19）；</li>
+     *   <li>2 按比例 → 比例必填 0.0001-100；公式留空则自动取系统默认（留空=跟随默认，Q43），
+     *       且必须存在并处于启用状态，否则 400 提示去财务配置（Q44）。</li>
+     * </ul>
+     */
+    private void applySettleConfig(SysDept node, DeptSaveRequest request, int type, SysDept existing) {
+        if (type != TYPE_OUTLET) {
+            node.setSettleMode(0);
+            node.setSettleRatio(null);
+            node.setLandingShareFormulaId(null);
+            return;
+        }
+        int mode = request.getSettleMode() == null
+                ? (existing == null || existing.getSettleMode() == null ? 0 : existing.getSettleMode())
+                : request.getSettleMode();
+        if (mode < 0 || mode > 2) {
+            throw new BizException("结算方式只能是 0未配置 1一票一议 2按比例");
+        }
+        node.setSettleMode(mode);
+        if (mode != 2) {
+            node.setSettleRatio(null);
+            node.setLandingShareFormulaId(null);
+            return;
+        }
+        BigDecimal ratio = request.getSettleRatio();
+        if (ratio == null) {
+            throw new BizException("按比例结算必须填写结算比例");
+        }
+        if (ratio.compareTo(new BigDecimal("0.0001")) < 0
+                || ratio.compareTo(new BigDecimal("100")) > 0) {
+            throw new BizException("结算比例范围为 0.0001-100");
+        }
+        node.setSettleRatio(ratio.setScale(4, RoundingMode.HALF_UP));
+        SysReconFormula formula = reconFormulaService.resolveShareFormula(request.getLandingShareFormulaId());
+        node.setLandingShareFormulaId(formula.getId());
     }
 
     private boolean isChildAllowed(Integer parentType, Integer childType) {

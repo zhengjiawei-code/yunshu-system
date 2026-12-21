@@ -44,10 +44,60 @@
     </section>
 
     <section class="auth-section">
-      <h4 class="auth-section__title">扩展授权</h4>
-      <p class="auth-section__placeholder">
-        后续新增的机构级授权项将在此分区维护，不影响上方业务能力开关。
+      <h4 class="auth-section__title">结算配置</h4>
+      <p v-if="!isOutlet" class="auth-section__placeholder">
+        结算方式仅末端网点（机构类型=网点）可维护；其它类型不参与网点对账。
       </p>
+      <template v-else>
+        <el-radio-group v-model="form.settleMode" class="settle-mode">
+          <el-radio :value="0">未配置</el-radio>
+          <el-radio :value="1">一票一议</el-radio>
+          <el-radio :value="2">按比例</el-radio>
+        </el-radio-group>
+
+        <div v-if="form.settleMode === 2" class="settle-fields">
+          <div class="settle-field">
+            <span class="settle-field__label">结算比例<em>*</em></span>
+            <el-input-number
+              v-model="form.settleRatio"
+              :min="0.0001"
+              :max="100"
+              :precision="4"
+              :step="0.1"
+              size="small"
+              controls-position="right"
+            />
+            <span class="settle-field__unit">%</span>
+          </div>
+          <div class="settle-field">
+            <span class="settle-field__label">落货分成公式</span>
+            <el-select
+              v-model="form.landingShareFormulaId"
+              size="small"
+              clearable
+              placeholder="留空=跟随系统默认公式"
+              class="settle-field__select"
+            >
+              <el-option
+                v-for="item in formulaOptions"
+                :key="item.id"
+                :label="`${item.formulaName}（v${item.version}）${item.isDefault ? ' · 默认' : ''}`"
+                :value="item.id"
+              />
+            </el-select>
+          </div>
+          <p class="settle-hint">
+            每票分成 = ROUND(公式 × 该票基数, 2)；留空表示跟随系统默认公式，
+            <template v-if="defaultFormula">当前默认：{{ defaultFormula.formulaName }}</template>
+            <template v-else>当前系统还没有可用默认公式，请先在 财务配置 → 对账公式 设置</template>。
+          </p>
+        </div>
+        <p v-else class="settle-hint">
+          {{ form.settleMode === 1
+            ? '一票一议：不计算落货分成，对账时直接在费用明细里逐项确认金额。'
+            : '未配置：该网点暂不参与网点对账，发起前需先补齐结算方式。' }}
+        </p>
+      </template>
     </section>
 
     <p class="auth-note">
@@ -67,6 +117,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { DeptNode, DeptSavePayload } from '@/types/dept'
 import { updateDept } from '@/api/system/dept'
+import { listReconFormulas } from '@/api/system/reconFormula'
+import type { ReconFormula } from '@/types/reconFormula'
 import PageDrawer from '@/components/base/PageDrawer.vue'
 
 const props = defineProps<{
@@ -98,11 +150,28 @@ const form = reactive({
   allowShip: true,
   allowArrival: true,
   allowPrepaidUnpaid: false,
-  allowCollectUnpaidSign: false
+  allowCollectUnpaidSign: false,
+  settleMode: 0 as 0 | 1 | 2,
+  settleRatio: undefined as number | undefined,
+  landingShareFormulaId: undefined as number | undefined
 })
+
+/** 结算配置只对网点（dept_type=5）开放 */
+const isOutlet = computed(() => props.record?.deptType === 5)
+const formulaOptions = ref<ReconFormula[]>([])
+const defaultFormula = computed(() => formulaOptions.value.find((item) => item.isDefault) || null)
 
 function typeName(type: number): string {
   return TYPE_NAME[type] || '—'
+}
+
+async function loadFormulaOptions() {
+  try {
+    const rows = await listReconFormulas(2)
+    formulaOptions.value = rows.filter((item) => item.status === 1)
+  } catch {
+    formulaOptions.value = []
+  }
 }
 
 watch(
@@ -113,6 +182,10 @@ watch(
     form.allowArrival = props.record.allowArrival
     form.allowPrepaidUnpaid = props.record.allowPrepaidUnpaid
     form.allowCollectUnpaidSign = props.record.allowCollectUnpaidSign
+    form.settleMode = (props.record.settleMode ?? 0) as 0 | 1 | 2
+    form.settleRatio = props.record.settleRatio ?? undefined
+    form.landingShareFormulaId = props.record.landingShareFormulaId ?? undefined
+    if (props.record.deptType === 5) loadFormulaOptions()
   }
 )
 
@@ -120,7 +193,19 @@ async function handleSubmit() {
   const record = props.record
   if (!record) return
 
-  // 授权抽屉只改 4 个开关，其余字段原样回传，避免后端校验或搜索路径缺字段
+  // 结算配置校验：按比例必须有比例；留空公式由后端自动取默认（Q43），无可用默认时后端 400
+  if (isOutlet.value && form.settleMode === 2) {
+    if (!form.settleRatio || form.settleRatio <= 0) {
+      ElMessage.error('按比例结算必须填写结算比例')
+      return
+    }
+    if (!form.landingShareFormulaId && !defaultFormula.value) {
+      ElMessage.error('系统还没有可用的默认落货分成公式，请先在 财务配置 → 对账公式 设置')
+      return
+    }
+  }
+
+  // 授权抽屉只改开关与结算配置，其余字段原样回传，避免后端校验或搜索路径缺字段
   const payload: DeptSavePayload = {
     parentId: record.parentId,
     deptType: record.deptType,
@@ -132,6 +217,10 @@ async function handleSubmit() {
     allowArrival: form.allowArrival,
     allowPrepaidUnpaid: form.allowPrepaidUnpaid,
     allowCollectUnpaidSign: form.allowCollectUnpaidSign,
+    settleMode: isOutlet.value ? form.settleMode : undefined,
+    settleRatio: isOutlet.value && form.settleMode === 2 ? form.settleRatio : undefined,
+    landingShareFormulaId:
+      isOutlet.value && form.settleMode === 2 ? form.landingShareFormulaId : undefined,
     leader: record.leader,
     phone: record.phone,
     address: record.address,
@@ -244,6 +333,57 @@ async function handleSubmit() {
 .auth-note {
   margin: 16px 0 0;
   padding: 10px 12px;
+  font-size: var(--font-size-extra-small);
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+  background: var(--color-bg-subtle);
+  border-radius: var(--radius-xs);
+}
+
+.settle-mode {
+  display: flex;
+  gap: 18px;
+}
+
+.settle-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.settle-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settle-field__label {
+  width: 100px;
+  flex: none;
+  font-size: var(--font-size-extra-small);
+  color: var(--color-text-secondary);
+}
+
+.settle-field__label em {
+  margin-left: 2px;
+  color: var(--color-danger);
+  font-style: normal;
+}
+
+.settle-field__unit {
+  font-size: var(--font-size-extra-small);
+  color: var(--color-text-placeholder);
+}
+
+.settle-field__select {
+  flex: 1;
+  min-width: 0;
+}
+
+.settle-hint {
+  margin: 10px 0 0;
+  padding: 8px 10px;
   font-size: var(--font-size-extra-small);
   color: var(--color-text-secondary);
   line-height: 1.6;

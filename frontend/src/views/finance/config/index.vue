@@ -40,6 +40,22 @@
             <gross-formula-panel />
           </div>
         </section>
+
+        <section class="config-block">
+          <div class="config-block__head">
+            <div class="config-block__title">
+              <span class="config-block__bar"></span>
+              <div>
+                <h3>对账公式</h3>
+                <p>结算公式为系统固定口径（只读）；落货分成公式可按网点配置，逐票计算、同组唯一默认、版本可回滚</p>
+              </div>
+            </div>
+            <span class="config-block__tag">总部全局</span>
+          </div>
+          <div class="config-block__body">
+            <recon-formula-panel />
+          </div>
+        </section>
       </div>
     </div>
   </div>
@@ -48,6 +64,7 @@
 <script setup lang="ts">
 import FeeTypePanel from './components/FeeTypePanel.vue'
 import GrossFormulaPanel from './components/GrossFormulaPanel.vue'
+import ReconFormulaPanel from './components/ReconFormulaPanel.vue'
 
 defineOptions({ name: 'FinanceConfig' })
 </script>

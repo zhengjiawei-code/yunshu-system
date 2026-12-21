@@ -1,6 +1,8 @@
 package com.yunshu.modules.system.dept.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -9,6 +11,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -59,6 +62,19 @@ public class DeptSaveRequest {
 
     @Schema(description = "到付未付签收；为空时默认关闭")
     private Boolean allowCollectUnpaidSign;
+
+    @Min(value = 0, message = "结算方式只能是 0未配置 1一票一议 2按比例")
+    @Max(value = 2, message = "结算方式只能是 0未配置 1一票一议 2按比例")
+    @Schema(description = "末端网点结算方式：0=未配置 1=一票一议 2=按比例；仅网点可配，未携带时保留原值")
+    private Integer settleMode;
+
+    @DecimalMin(value = "0.0001", message = "结算比例范围为 0.0001-100")
+    @DecimalMax(value = "100", message = "结算比例范围为 0.0001-100")
+    @Schema(description = "结算比例(%)：按比例结算时必填，最多 4 位小数；一票一议/未配置时后端置空")
+    private BigDecimal settleRatio;
+
+    @Schema(description = "落货分成公式ID：按比例结算时留空则自动取系统默认公式；一票一议时后端置空")
+    private Long landingShareFormulaId;
 
     @Size(max = 20, message = "负责人不能超过 20 个字符")
     @Schema(description = "负责人")

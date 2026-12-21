@@ -18,6 +18,12 @@ export interface DeptNode {
   allowArrival: boolean
   allowPrepaidUnpaid: boolean
   allowCollectUnpaidSign: boolean
+  /** 末端网点结算方式：0=未配置 1=一票一议 2=按比例；仅网点可配 */
+  settleMode?: 0 | 1 | 2
+  /** 结算比例(%)：按比例结算时必填，4 位小数 */
+  settleRatio?: number | null
+  /** 落货分成公式ID：为空表示跟随系统默认公式 */
+  landingShareFormulaId?: number | null
   leader?: string
   phone?: string
   /** 详细地址（街道门牌），与省/市/区县编码并存 */
@@ -126,6 +132,12 @@ export interface DeptSavePayload {
   allowArrival?: boolean
   allowPrepaidUnpaid?: boolean
   allowCollectUnpaidSign?: boolean
+  /** 结算方式：0=未配置 1=一票一议 2=按比例；未携带时后端保留原值 */
+  settleMode?: 0 | 1 | 2
+  /** 结算比例(%)：按比例时必填，0.0001-100 */
+  settleRatio?: number
+  /** 落货分成公式ID：按比例时留空=跟随系统默认公式 */
+  landingShareFormulaId?: number
   leader?: string
   phone?: string
   address?: string
