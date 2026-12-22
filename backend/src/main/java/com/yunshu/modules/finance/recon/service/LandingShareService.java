@@ -33,6 +33,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -371,8 +372,13 @@ public class LandingShareService {
     }
 
     /**
-     * 按运单聚合回写冗余列（README §4.9.2）：
-     * {@code landing_share_total = Σ已计算行的 landing_share}、{@code landing_share_calc_cnt = 已计算行数}。
+     * 按运单聚合回写冗余列（README §4.9.2 + §7 roll-up）：
+     * <ol>
+     *   <li>{@code landing_share_total = Σ已计算行的 landing_share}、
+     *       {@code landing_share_calc_cnt = 已计算行数}（按 waybillId 直接归并）；</li>
+     *   <li>再向上 roll-up 母单：Σ同母单所有子单 landing_share_total → 母单 landing_share_total、
+     *       calc_cnt 同步，确保一票多车母单维度也能看到"该车货共落货分成"。</li>
+     * </ol>
      * 只在发车/重算/补偿/取消发车四处同事务调用，避免两处写长期漂移。
      */
     private void syncWaybillTotals(Collection<Long> waybillIds) {
@@ -380,6 +386,7 @@ public class LandingShareService {
         if (ids.isEmpty()) {
             return;
         }
+        // Step 1: 直接归并 waybillId → biz_waybill.landing_share_total / calc_cnt
         List<BizTripWaybill> rows = tripWaybillMapper.selectList(Wrappers.<BizTripWaybill>lambdaQuery()
                 .in(BizTripWaybill::getWaybillId, ids));
         Map<Long, BigDecimal> totals = new HashMap<>();
@@ -397,6 +404,48 @@ public class LandingShareService {
                     .set("landing_share_total",
                             totals.getOrDefault(id, BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP))
                     .set("landing_share_calc_cnt", counts.getOrDefault(id, 0));
+            waybillMapper.update(null, update);
+        }
+
+        // Step 2: 母单 roll-up——找出所有 isChild=1 且 parentId != null 的子单，
+        // 对每个不同的 parentId，Σ其所有子单 landing_share_total（刚写完的 + 其他 trip 发车的），
+        // 写回母单 landing_share_total / landing_share_calc_cnt。
+        rollUpParentTotals(ids);
+    }
+
+    /**
+     * 一票多车 roll-up（README §7）：子单 landing_share_total 写完后，
+     * 按 parentId 汇总所有子单 → 母单 landing_share_total / calc_cnt。
+     * 只针对这次 sync 涉及的 waybillId 集合里 isChild=1 的那些，
+     * 避免全表扫；但每个 parent 的汇总会读该母单所有子单（含其他车次已算的），保证数据一致。
+     */
+    private void rollUpParentTotals(Set<Long> waybillIds) {
+        List<BizWaybill> waybills = waybillMapper.selectBatchIds(waybillIds);
+        Set<Long> touchedParentIds = new HashSet<>();
+        for (BizWaybill w : waybills) {
+            if (w == null) continue;
+            if (Objects.equals(w.getIsChild(), 1) && w.getParentId() != null) {
+                touchedParentIds.add(w.getParentId());
+            }
+        }
+        if (touchedParentIds.isEmpty()) {
+            return;
+        }
+        for (Long parentId : touchedParentIds) {
+            List<BizWaybill> children = waybillMapper.selectList(Wrappers.<BizWaybill>lambdaQuery()
+                    .eq(BizWaybill::getParentId, parentId)
+                    .eq(BizWaybill::getIsChild, 1));
+            BigDecimal sumTotal = BigDecimal.ZERO;
+            int sumCnt = 0;
+            for (BizWaybill child : children) {
+                sumTotal = sumTotal.add(nvl(child.getLandingShareTotal()));
+                sumCnt += child.getLandingShareCalcCnt() == null ? 0 : child.getLandingShareCalcCnt();
+            }
+            sumTotal = sumTotal.setScale(2, RoundingMode.HALF_UP);
+            UpdateWrapper<BizWaybill> update = new UpdateWrapper<>();
+            update.eq("id", parentId)
+                    .set("landing_share_total", sumTotal)
+                    .set("landing_share_calc_cnt", sumCnt);
             waybillMapper.update(null, update);
         }
     }
