@@ -35,8 +35,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 运单毛利公式（#38/#39/#40）：结构化加/减项，收入 4 项 + 成本项，返款可扣。
- * 单票毛利 = Σ加项 − 返款(可选) − Σ减项；车次毛利 = Σ已配载票毛利。
+ * 运单毛利公式（#38/#39/#40）：结构化加/减项，收入项 + 成本项。
+ * 单票毛利 = Σ加项 − Σ减项；车次毛利 = Σ已配载票毛利。
+ * 返款（现返 FEE0024 / 欠返 FEE0025）走费用管理「参与毛利」开关（profit_enabled）进入成本项，
+ * 不再单独 rebateDeduct 扣减，避免同一笔返款双计。
  */
 @Service
 @RequiredArgsConstructor
@@ -113,9 +115,6 @@ public class GrossFormulaService {
             }
             if (formula.getVersion() == null) {
                 formula.setVersion(1);
-            }
-            if (formula.getRebateDeduct() == null) {
-                formula.setRebateDeduct(true);
             }
             normalizeLegacyIncome(formula);
             return formula;
@@ -208,7 +207,6 @@ public class GrossFormulaService {
                 ? request.getSummary().trim() : "公式调整（" + items.size() + " 项）");
         // 快照被替换的版本，供后续版本回滚
         record.setItems(current.getItems());
-        record.setRebateDeduct(current.getRebateDeduct());
         history.add(record);
         if (current.getHistory() != null) {
             history.addAll(current.getHistory());
@@ -219,7 +217,6 @@ public class GrossFormulaService {
 
         GrossFormulaVO saved = new GrossFormulaVO();
         saved.setVersion(nextVersion);
-        saved.setRebateDeduct(request.getRebateDeduct() == null || request.getRebateDeduct());
         saved.setItems(items);
         saved.setUpdatedBy(operatorName);
         saved.setUpdatedAt(now.format(DATE_TIME));
@@ -243,7 +240,7 @@ public class GrossFormulaService {
             config.setConfigValue(json);
             config.setConfigName("运单毛利计算公式");
             config.setValueType("json");
-            config.setRemark("单票公式：收入加项 − 返款(rebateDeduct=true时) − 成本减项");
+            config.setRemark("单票公式：收入加项 − 成本减项（返款 FEE0024/0025 走 profit_enabled）");
             config.setCreateBy(operatorId);
             config.setUpdateBy(operatorId);
             configMapper.insert(config);
@@ -278,7 +275,6 @@ public class GrossFormulaService {
         }
         GrossFormulaSaveRequest saveRequest = new GrossFormulaSaveRequest();
         saveRequest.setVersion(current.getVersion());
-        saveRequest.setRebateDeduct(target.getRebateDeduct() == null || target.getRebateDeduct());
         List<GrossFormulaSaveRequest.Item> items = new ArrayList<>();
         for (GrossFormulaVO.Item item : target.getItems()) {
             GrossFormulaSaveRequest.Item row = new GrossFormulaSaveRequest.Item();
@@ -305,7 +301,6 @@ public class GrossFormulaService {
         vo.setWaybillId(unit.getWaybillId());
         vo.setWaybillNo(unit.getWaybillNo());
         vo.setRebate(nvl(unit.getRebateTotal()));
-        vo.setRebateDeduct(Boolean.TRUE.equals(formula.getRebateDeduct()));
         vo.setFormulaText(formulaText(formula));
 
         BigDecimal incomeTotal = BigDecimal.ZERO;
@@ -338,9 +333,9 @@ public class GrossFormulaService {
         vo.setIncomeItems(incomeLines);
         vo.setCostItems(costLines);
         vo.setIncomeTotal(incomeTotal);
-        vo.setRebateTotal(vo.getRebateDeduct() ? vo.getRebate() : BigDecimal.ZERO);
+        vo.setRebateTotal(BigDecimal.ZERO);
         vo.setCostTotal(costTotal);
-        vo.setGross(incomeTotal.subtract(vo.getRebateTotal()).subtract(costTotal));
+        vo.setGross(incomeTotal.subtract(costTotal));
 
         Long tripId = request.getTripId() == null ? unit.getTripId() : request.getTripId();
         if (tripId != null) {
@@ -389,8 +384,7 @@ public class GrossFormulaService {
                 sub = sub.add(amount);
             }
         }
-        BigDecimal rebate = Boolean.TRUE.equals(formula.getRebateDeduct()) ? nvl(unit.getRebateTotal()) : BigDecimal.ZERO;
-        return add.subtract(rebate).subtract(sub);
+        return add.subtract(sub);
     }
 
     public String formulaTextOf(GrossFormulaVO formula) {
@@ -401,7 +395,6 @@ public class GrossFormulaService {
 
     private GrossFormulaVO draftFormula(GrossFormulaSaveRequest request) {
         GrossFormulaVO draft = new GrossFormulaVO();
-        draft.setRebateDeduct(request.getRebateDeduct() == null || request.getRebateDeduct());
         List<GrossFormulaVO.Item> items = new ArrayList<>();
         if (request.getItems() != null) {
             for (GrossFormulaSaveRequest.Item item : request.getItems()) {
@@ -533,7 +526,6 @@ public class GrossFormulaService {
     private GrossFormulaVO defaultFormula() {
         GrossFormulaVO formula = new GrossFormulaVO();
         formula.setVersion(1);
-        formula.setRebateDeduct(true);
         List<GrossFormulaVO.Item> items = new ArrayList<>();
         for (Map.Entry<String, String> entry : INCOME_NAMES.entrySet()) {
             GrossFormulaVO.Item item = new GrossFormulaVO.Item();
@@ -572,9 +564,6 @@ public class GrossFormulaService {
                 builder.append("− ");
             }
             builder.append(name);
-        }
-        if (Boolean.TRUE.equals(formula.getRebateDeduct())) {
-            builder.append(builder.length() > 0 ? " − " : "").append("返款合计");
         }
         return builder.toString();
     }

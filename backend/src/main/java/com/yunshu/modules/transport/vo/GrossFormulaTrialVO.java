@@ -19,8 +19,6 @@ public class GrossFormulaTrialVO {
 
     private BigDecimal rebate;
 
-    private Boolean rebateDeduct;
-
     private List<Line> costItems;
 
     private BigDecimal incomeTotal;

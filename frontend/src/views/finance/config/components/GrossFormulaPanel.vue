@@ -19,8 +19,9 @@
         </div>
 
         <div class="gross-alert">
-          公式变量全部是<b>单票级</b>：该票收入项、该票返款（rebate_total）、该票分摊到的各成本项。
+          公式变量全部是<b>单票级</b>：该票收入项、该票分摊到的各成本项。
           「参与毛利」开关决定成本项默认是否进入公式，本页可取消或加回，保存后以本页为准。
+          返款（现返 / 欠返）走费用管理「参与毛利」开关进入成本项，不再单独扣减。
           代收 / 代付为台账项，不进入公式。
         </div>
 
@@ -53,19 +54,6 @@
               </template>
             </el-table-column>
           </el-table>
-        </section>
-
-        <section class="gross-section">
-          <div class="section-title">返款</div>
-          <div class="rebate-row">
-            <el-checkbox v-model="draft.rebateDeduct" @change="scheduleTrial">
-              扣减该票返款（rebate_total）
-            </el-checkbox>
-            <span class="muted">未勾选则不扣返款；返款只扣一次，不重复计算</span>
-            <span class="rebate-value">
-              单票样例值：{{ draft.rebateDeduct ? signedMoney(-(trial?.rebateTotal || 0)) : '—' }}
-            </span>
-          </div>
         </section>
 
         <section class="gross-section">
@@ -277,7 +265,6 @@ const rollbackVersion = ref<number | null>(null)
 const formula = ref<GrossFormula | null>(null)
 
 const draft = reactive({
-  rebateDeduct: true,
   on: {} as Record<string, boolean>,
   sign: {} as Record<string, 'add' | 'sub'>
 })
@@ -308,7 +295,6 @@ const formulaText = computed(() => {
   incomeCandidates.value.forEach((item) => {
     if (draft.on[item.feeCode]) sequence.push({ sign: 'add', name: item.feeName })
   })
-  if (draft.rebateDeduct) sequence.push({ sign: 'sub', name: '返款合计' })
   displayCostCandidates.value.forEach((item) => {
     if (draft.on[item.feeCode]) {
       sequence.push({ sign: draft.sign[item.feeCode] || 'sub', name: item.feeName })
@@ -356,11 +342,6 @@ const trialRows = computed(() => {
     note: '已勾选收入项之和（现付 + 到付 + 回付 + 月结）',
     amountClass: 'strong'
   })
-  rows.push({
-    label: '该票返款',
-    amount: `−${formatMoney(trial.value.rebateTotal)}`,
-    note: 'rebate_total，只扣一次（未勾选则不扣）'
-  })
   trial.value.costItems.forEach((line) => {
     rows.push({
       label: `该票分摊 ${line.name}（${line.side === 'sub' ? '减' : '加'}）`,
@@ -377,7 +358,7 @@ const trialRows = computed(() => {
   rows.push({
     label: '该票毛利',
     amount: signedMoney(trial.value.gross),
-    note: '= 收入 − 返款 − 分摊成本',
+    note: '= 收入 − 分摊成本',
     amountClass: trial.value.gross < 0 ? 'strong danger' : 'strong ok'
   })
   return rows
@@ -387,7 +368,6 @@ const trialRows = computed(() => {
 
 function applyFormula(value: GrossFormula) {
   const itemMap = new Map(value.items.map((item) => [item.feeCode, item]))
-  draft.rebateDeduct = value.rebateDeduct
   draft.on = {}
   draft.sign = {}
   value.incomeCandidates.forEach((item) => {
@@ -487,7 +467,7 @@ async function runTrial() {
   trialLoading.value = true
   try {
     trial.value = await trialGrossFormula({
-      formula: { rebateDeduct: draft.rebateDeduct, items: buildItems() },
+      formula: { items: buildItems() },
       tripWaybillId: sampleTripWaybillId.value,
       tripId: sampleTripId.value ?? undefined
     })
@@ -514,7 +494,6 @@ function restoreDefault() {
     draft.on[item.feeCode] = true
     draft.sign[item.feeCode] = 'sub'
   })
-  draft.rebateDeduct = true
   scheduleTrial()
   ElMessage.info('已恢复默认勾选（未保存）')
 }
@@ -552,7 +531,6 @@ async function handleSave() {
   try {
     const saved = await saveGrossFormula({
       version: formula.value.version,
-      rebateDeduct: draft.rebateDeduct,
       items,
       summary: `公式调整（${items.length} 项）`
     })
@@ -688,20 +666,6 @@ onMounted(async () => {
 .gross-panel :deep(.el-table td.el-table__cell > .cell),
 .gross-panel :deep(.el-table th.el-table__cell > .cell) {
   padding: 0 10px;
-}
-
-.rebate-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 2px 0;
-}
-
-.rebate-value {
-  margin-left: auto;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-small);
 }
 
 .formula-box {

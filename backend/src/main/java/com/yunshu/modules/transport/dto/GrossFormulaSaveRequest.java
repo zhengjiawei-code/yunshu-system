@@ -14,8 +14,6 @@ public class GrossFormulaSaveRequest {
 
     private Integer version;
 
-    private Boolean rebateDeduct;
-
     @Valid
     @NotEmpty(message = "公式不能为空")
     private List<Item> items;

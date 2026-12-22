@@ -749,7 +749,6 @@ export interface GrossFormulaHistory {
   summary: string
   /** 该版本的公式快照；早期历史可能为空，空则不可回滚 */
   items?: GrossFormulaItem[] | null
-  rebateDeduct?: boolean | null
 }
 
 export interface GrossFormulaCandidate {
@@ -762,7 +761,6 @@ export interface GrossFormulaCandidate {
 
 export interface GrossFormula {
   version: number
-  rebateDeduct: boolean
   items: GrossFormulaItem[]
   updatedBy: string
   updatedAt: string
@@ -774,7 +772,6 @@ export interface GrossFormula {
 
 export interface GrossFormulaSavePayload {
   version?: number
-  rebateDeduct: boolean
   items: GrossFormulaItem[]
   summary?: string
 }
@@ -807,7 +804,6 @@ export interface GrossFormulaTrial {
   waybillNo?: string
   incomeItems: GrossFormulaTrialLine[]
   rebate: number
-  rebateDeduct: boolean
   costItems: GrossFormulaTrialLine[]
   incomeTotal: number
   rebateTotal: number
