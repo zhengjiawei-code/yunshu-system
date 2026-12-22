@@ -56,13 +56,16 @@ public final class ReconFormulaVariables {
         // —— 共用 ——
         register("COLLECT", "到付运费", SCOPE_BOTH, "biz_waybill.collect_fee");
         register("COD", "代收款", SCOPE_BOTH, "biz_waybill.cod_amount");
-        register("DISPATCH", "派送费", SCOPE_BOTH, "biz_waybill_fee.FEE0022");
-        register("DISPATCH_OTHER", "派送其他费", SCOPE_BOTH, "biz_waybill_fee.FEE0026");
-        register("TRANSFER", "外转费", SCOPE_BOTH, "biz_waybill_fee.FEE0023");
-        register("TRANSFER_DELIVERY", "外转送货费", SCOPE_BOTH, "biz_waybill_fee.FEE0027");
-        register("ARRIVE_TRANSPORT", "到站付运输费", SCOPE_BOTH, "biz_waybill_fee.FEE0012（按车次分摊）");
-        register("ARRIVE_UNLOAD", "到站卸车费", SCOPE_BOTH, "biz_waybill_fee.FEE0019（按车次分摊）");
-        register("ARRIVE_OTHER", "到站其他费", SCOPE_BOTH, "biz_waybill_fee.FEE0020（按车次分摊）");
+
+        // —— 仅结算公式（Q48 已定：到站/派送/外转费用发车时尚未产生且与落货分成无关，
+        //    落货分成公式引用一律 400，不做「恒按 0」的静默降级） ——
+        register("DISPATCH", "派送费", SCOPE_SETTLE, "biz_waybill_fee.FEE0022");
+        register("DISPATCH_OTHER", "派送其他费", SCOPE_SETTLE, "biz_waybill_fee.FEE0026");
+        register("TRANSFER", "外转费", SCOPE_SETTLE, "biz_waybill_fee.FEE0023");
+        register("TRANSFER_DELIVERY", "外转送货费", SCOPE_SETTLE, "biz_waybill_fee.FEE0027");
+        register("ARRIVE_TRANSPORT", "到站付运输费", SCOPE_SETTLE, "biz_waybill_fee.FEE0012（按车次分摊）");
+        register("ARRIVE_UNLOAD", "到站卸车费", SCOPE_SETTLE, "biz_waybill_fee.FEE0019（按车次分摊）");
+        register("ARRIVE_OTHER", "到站其他费", SCOPE_SETTLE, "biz_waybill_fee.FEE0020（按车次分摊）");
 
         // —— 仅结算公式 ——
         register(LANDING_SHARE, "落货分成合计", SCOPE_SETTLE, "由落货分成公式逐票算好后汇总");

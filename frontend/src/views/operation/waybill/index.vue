@@ -268,6 +268,7 @@ const schema = reactive<WaybillColumn[]>([
   { key: 'freightFee', label: '运费', prop: 'freightFee', width: 110, filterType: 'numberrange', numeric: 'money', align: 'right' },
   { key: 'declaredValue', label: '声明价值', prop: 'declaredValue', width: 130, filterType: 'numberrange', numeric: 'money', align: 'right' },
   { key: 'validFreight', label: '有效运费', prop: 'validFreight', width: 120, filterType: 'numberrange', numeric: 'money', align: 'right' },
+  { key: 'landingShareTotal', label: '落货分成(元)', prop: 'landingShareTotal', width: 130, numeric: 'money', align: 'right' },
   { key: 'codAmount', label: '代收货款', prop: 'codAmount', width: 120, filterType: 'numberrange', numeric: 'money', align: 'right' },
   { key: 'createByName', label: '开单员', prop: 'createByName', width: 90 },
   { key: 'createTime', label: '开单时间', prop: 'createTime', width: 170, filterType: 'daterange' },

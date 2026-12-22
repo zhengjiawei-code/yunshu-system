@@ -281,6 +281,10 @@ export interface WaybillRecord {
   oweBack?: number
   rebateTotal?: number
   validFreight?: number
+  /** 落货分成合计（元）：各车次该票分成之和，发车时计算；仅展示/筛选，不参与毛利与核销 */
+  landingShareTotal?: number
+  /** 已计算落货分成的车次数：0=未计算/未发车，>1=一票多车 */
+  landingShareCalcCnt?: number
   deliveryMethod?: number
   codAmount?: number
   payeeName?: string
@@ -363,6 +367,24 @@ export interface WaybillPage {
   page: number
   pageSize: number
   summary: Record<string, number>
+}
+
+/** 运单落货分成：一票多车时逐车次列出（发车时计算落库，历史快照） */
+export interface WaybillLandingShare {
+  waybillId: number
+  waybillNo: string
+  total: number
+  calcCnt: number
+  details: Array<{
+    tripId: number
+    tripNo?: string
+    tripStatus?: number
+    amount?: number
+    ratio?: number
+    status?: number
+    calcAt?: string
+    calcSource?: number
+  }>
 }
 
 /** 列表表尾合计：首屏后异步回填 */

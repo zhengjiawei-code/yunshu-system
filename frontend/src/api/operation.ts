@@ -9,6 +9,7 @@ import type {
   WaybillAmendResult,
   WaybillChildren,
   WaybillDetail,
+  WaybillLandingShare,
   WaybillPage,
   WaybillSavePayload,
   WaybillSaveResult,
@@ -60,6 +61,14 @@ export function getWaybillSummary(params: Record<string, unknown>) {
 
 export function getWaybillDetail(id: number) {
   return request<WaybillDetail>({ url: `/v1/operation/waybills/${id}`, method: 'get' })
+}
+
+/** 运单落货分成：一票多车逐车次明细（列表 hover 与详情分区共用） */
+export function getWaybillLandingShare(waybillId: number) {
+  return request<WaybillLandingShare>({
+    url: `/v1/finance/recon/landing-share/waybill/${waybillId}`,
+    method: 'get'
+  })
 }
 
 export function getWaybillChildren(id: number) {

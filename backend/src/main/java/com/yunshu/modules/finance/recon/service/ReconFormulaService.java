@@ -665,7 +665,7 @@ public class ReconFormulaService {
     }
 
     /** 运单字段 → 变量；COLLECT 与 COLLECT_FEE 同源（都映射 collect_fee），不重复计算 */
-    private Map<String, BigDecimal> waybillVariables(BizWaybill waybill) {
+    public Map<String, BigDecimal> waybillVariables(BizWaybill waybill) {
         Map<String, BigDecimal> map = new LinkedHashMap<>();
         map.put("TOTAL_FEE", nvl(waybill.getTotalFee()));
         map.put("VALID_FREIGHT", nvl(waybill.getValidFreight()));

@@ -75,6 +75,39 @@
             <waybill-verify-panel :waybill-id="idOfRoute()" />
           </el-tab-pane>
 
+          <el-tab-pane label="落货分成" name="landingShare" lazy>
+            <div class="tab-scroll">
+              <el-table
+                :data="landingShare?.details || []"
+                row-key="tripId"
+                border
+                size="small"
+                empty-text="暂无落货分成（未发车或未计算）"
+              >
+                <el-table-column label="车次号" min-width="160">
+                  <template #default="{ row }">{{ row.tripNo || '—' }}</template>
+                </el-table-column>
+                <el-table-column label="结算比例" width="110" align="right">
+                  <template #default="{ row }">
+                    {{ row.ratio === null || row.ratio === undefined ? '—' : `${row.ratio}%` }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="落货分成(元)" width="130" align="right">
+                  <template #default="{ row }">
+                    {{ row.amount === null || row.amount === undefined ? '—' : formatMoney(row.amount) }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="计算时间" width="170">
+                  <template #default="{ row }">{{ formatDateTime(row.calcAt) }}</template>
+                </el-table-column>
+              </el-table>
+              <div class="landing-share-total">
+                合计：{{ formatMoney(landingShare?.total ?? 0) }} 元
+                <span class="landing-share-tip">（发车时按网点落货分成公式计算，历史快照，以对账单为准）</span>
+              </div>
+            </div>
+          </el-tab-pane>
+
           <el-tab-pane label="回单信息" name="receipt">
             <el-empty description="回单信息将在下一阶段开放" :image-size="80" />
           </el-tab-pane>
@@ -139,14 +172,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft } from '@element-plus/icons-vue'
-import type { WaybillDetail } from '@/types/operation'
-import { getWaybillDetail } from '@/api/operation'
+import type { WaybillDetail, WaybillLandingShare } from '@/types/operation'
+import { getWaybillDetail, getWaybillLandingShare } from '@/api/operation'
 import {
   canAmend,
   formatDateTime,
+  formatMoney,
   statusTagType,
   statusText
 } from '@/utils/operationDict'
@@ -167,6 +201,28 @@ const waybill = ref<WaybillDetail['waybill'] | null>(null)
 const form = reactive<WaybillFormModel>({})
 const activeTab = ref('detail')
 const voidVisible = ref(false)
+
+/* ---------- 落货分成（懒加载：切到该 Tab 才请求） ---------- */
+const landingShare = ref<WaybillLandingShare | null>(null)
+const landingShareLoading = ref(false)
+
+async function loadLandingShare() {
+  if (landingShareLoading.value) return
+  landingShareLoading.value = true
+  try {
+    landingShare.value = await getWaybillLandingShare(idOfRoute())
+  } catch {
+    landingShare.value = null
+  } finally {
+    landingShareLoading.value = false
+  }
+}
+
+watch(activeTab, (tab) => {
+  if (tab === 'landingShare' && !landingShare.value) {
+    void loadLandingShare()
+  }
+})
 
 /** 不允许改单的原因；为空表示可改。子单统一不开放改单。 */
 const amendBlockedReason = computed(() => {
@@ -307,6 +363,18 @@ onMounted(loadDetail)
 
 .amend-panel {
   padding-top: 2px;
+}
+
+.landing-share-total {
+  margin-top: 10px;
+  font-family: var(--font-family-number);
+  text-align: right;
+}
+
+.landing-share-tip {
+  color: var(--color-text-placeholder);
+  font-family: var(--font-family);
+  font-size: 12px;
 }
 
 /* 改单信息内联展示：与 luohuo 改单信息 tab 同款（每条变更一行） */

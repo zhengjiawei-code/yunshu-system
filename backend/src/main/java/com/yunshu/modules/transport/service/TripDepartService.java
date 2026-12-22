@@ -4,6 +4,7 @@ import com.baomidou.dynamic.datasource.annotation.DS;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.yunshu.common.exception.BizException;
+import com.yunshu.modules.finance.recon.service.LandingShareService;
 import com.yunshu.modules.operation.entity.BizWaybill;
 import com.yunshu.modules.operation.mapper.BizWaybillMapper;
 import com.yunshu.modules.system.dept.service.UserOrgService;
@@ -59,6 +60,7 @@ public class TripDepartService {
     private final UserOrgService userOrgService;
     private final TripSummaryService summaryService;
     private final TripLogService tripLogService;
+    private final LandingShareService landingShareService;
 
     /* ---------------- #10 车辆/司机 ---------------- */
 
@@ -135,6 +137,9 @@ public class TripDepartService {
         UserOrgService.UserOrg org = userOrgService.current();
         String operatorName = operatorName(org.userId());
         LocalDateTime now = LocalDateTime.now();
+        // 落货分成：发车即定数（README §3.9）。配置类错误在此 400 阻断发车；
+        // 运行期异常降级为 status=2，不阻塞运输作业，等补偿任务重算。
+        landingShareService.calcOnDepart(tripId, rows, org.userId());
         Map<String, Object> before = statusSnapshot(trip, rows);
 
         tripMapper.update(null, new UpdateWrapper<BizTrip>()
@@ -209,6 +214,9 @@ public class TripDepartService {
         UserOrgService.UserOrg org = userOrgService.current();
         String operatorName = operatorName(org.userId());
         List<BizTripWaybill> rows = tripFeeService.rows(tripId);
+        // 取消发车必须同事务清空落货分成（否则改单后重新发车会沿用旧分成）；
+        // 该车次已生成对账账单时阻断，提示先撤销对账。
+        landingShareService.clearOnCancel(tripId, rows);
         Map<String, Object> before = statusSnapshot(trip, rows);
 
         tripMapper.update(null, new UpdateWrapper<BizTrip>()

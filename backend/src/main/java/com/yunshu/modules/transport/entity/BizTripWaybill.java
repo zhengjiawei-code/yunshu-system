@@ -78,6 +78,24 @@ public class BizTripWaybill {
     /** 落货分成（元）：发车时按机构落货分成公式逐票计算，V71 建列；NULL=未计算 */
     private BigDecimal landingShare;
 
+    /** 计算时使用的落货分成公式 sys_recon_formula.id */
+    private Long landingShareFormulaId;
+
+    /** 计算时使用的公式版本号：公式改版后历史数据仍可按当版复算 */
+    private Integer landingShareFormulaVer;
+
+    /** 计算时使用的结算比例(%)快照：取 sys_dept.settle_ratio */
+    private BigDecimal landingShareRatio;
+
+    /** 落货分成状态：0未算 1已算 2计算失败 3已失效 */
+    private Integer landingShareStatus;
+
+    /** 落货分成计算时间 */
+    private LocalDateTime landingShareCalcAt;
+
+    /** 计算来源：1发车 2按新配置重算 3补偿任务 4对账前补算 */
+    private Integer landingShareCalcSource;
+
     private BigDecimal allocatedFee;
 
     private BigDecimal profitCost;
