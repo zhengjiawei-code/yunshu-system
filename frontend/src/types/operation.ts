@@ -107,6 +107,7 @@ export interface WaybillSavePayload {
   receiverProvinceCode?: string
   receiverCityCode?: string
   receiverDistrictCode?: string
+  receiverTownCode?: string
   receiverAddress: string
   goodsList: GoodsItemPayload[]
   payMethod?: number
@@ -241,6 +242,8 @@ export interface WaybillRecord {
   receiverCityName?: string
   receiverDistrictCode?: string
   receiverDistrictName?: string
+  receiverTownCode?: string
+  receiverTownName?: string
   receiverAddress?: string
   goodsName?: string
   goodsType?: string
@@ -446,6 +449,7 @@ export interface WaybillAmendPayload {
   receiverProvinceCode?: string | null
   receiverCityCode?: string | null
   receiverDistrictCode?: string | null
+  receiverTownCode?: string | null
   receiverAddress?: string | null
   goodsList?: GoodsItemPayload[]
   payMethod?: number | null

@@ -73,7 +73,7 @@ const reason = ref('')
 const TEXT_KEYS = [
   'senderCompany', 'senderName', 'senderPhone', 'senderAddress',
   'receiverCompany', 'receiverName', 'receiverPhone',
-  'receiverProvinceCode', 'receiverCityCode', 'receiverDistrictCode', 'receiverAddress',
+  'receiverProvinceCode', 'receiverCityCode', 'receiverDistrictCode', 'receiverTownCode', 'receiverAddress',
   'payeeName', 'bankName', 'bankCardNo', 'remark'
 ] as const
 /** 数值/码值列：同样只提交改动项；金额清空按 0 提交（不传 null） */

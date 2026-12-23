@@ -80,6 +80,13 @@ export interface RegionLogDetail extends RegionSyncLog {
   }
 }
 
+/** 高德 key 配置回显：source=DB 系统配置、ENV 环境变量、NONE 未配置 */
+export interface AmapKeyConfig {
+  amapKey: string
+  source: 'DB' | 'ENV' | 'NONE'
+  hasEnvKey: boolean
+}
+
 /** 详细地址识别结果：matched 表示至少识别一级，partial 表示省/市/区县不完整 */
 export interface AddressRecognizeResult {
   provinceCode?: string
@@ -88,6 +95,8 @@ export interface AddressRecognizeResult {
   cityName?: string
   districtCode?: string
   districtName?: string
+  townCode?: string
+  townName?: string
   matched: boolean
   partial: boolean
   ambiguous: boolean

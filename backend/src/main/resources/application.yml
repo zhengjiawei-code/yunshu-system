@@ -65,6 +65,10 @@ yunshu:
   region:
     online-sync-enabled: ${YUNSHU_REGION_ONLINE_SYNC_ENABLED:true}
     online-data-url: ${YUNSHU_REGION_ONLINE_DATA_URL:https://gcore.jsdelivr.net/gh/modood/Administrative-divisions-of-China@master/dist/pcas-code.json}
+  # 高德地图 Web 服务 key：开单收货地址自动识别省/市/区县/乡镇（失败时回退本地识别）
+  # 通过环境变量 YUNSHU_AMAP_KEY 注入，不落仓库；未配置时走本地文本识别
+  amap:
+    key: ${YUNSHU_AMAP_KEY:}
   # 车辆证件文件落盘目录；DB 只存相对路径
   upload:
     dir: ${YUNSHU_UPLOAD_DIR:${user.home}/.yunshu/upload}

@@ -132,8 +132,18 @@
                   size="small"
                   clearable
                   :disabled="!model.receiverCityCode"
+                  @change="onDistrictChange"
                 >
                   <el-option v-for="item in districtOptions" :key="item.code" :label="item.name" :value="item.code" />
+                </el-select>
+                <el-select
+                  v-model="model.receiverTownCode"
+                  placeholder="乡镇"
+                  size="small"
+                  clearable
+                  :disabled="!model.receiverDistrictCode"
+                >
+                  <el-option v-for="item in townOptions" :key="item.code" :label="item.name" :value="item.code" />
                 </el-select>
               </div>
             </div>
@@ -436,6 +446,8 @@ export interface WaybillFormModel {
   receiverCityName?: string
   receiverDistrictCode?: string
   receiverDistrictName?: string
+  receiverTownCode?: string
+  receiverTownName?: string
   receiverAddress?: string
   goodsName?: string
   goodsType?: string
@@ -577,7 +589,12 @@ function maskCard(card?: string | null): string {
 }
 
 const regionText = computed(() => {
-  const textValue = [props.model.receiverProvinceName, props.model.receiverCityName, props.model.receiverDistrictName]
+  const textValue = [
+    props.model.receiverProvinceName,
+    props.model.receiverCityName,
+    props.model.receiverDistrictName,
+    props.model.receiverTownName
+  ]
     .filter(Boolean)
     .join(' / ')
   return textValue || '—'
@@ -587,14 +604,18 @@ const regionText = computed(() => {
 const provinceOptions = ref<RegionNode[]>([])
 const cityOptions = ref<RegionNode[]>([])
 const districtOptions = ref<RegionNode[]>([])
+const townOptions = ref<RegionNode[]>([])
 
 async function onProvinceChange(code?: string) {
   props.model.receiverCityCode = ''
   props.model.receiverDistrictCode = ''
+  props.model.receiverTownCode = ''
   props.model.receiverCityName = ''
   props.model.receiverDistrictName = ''
+  props.model.receiverTownName = ''
   cityOptions.value = []
   districtOptions.value = []
+  townOptions.value = []
   if (!code) return
   try {
     cityOptions.value = await getRegionChildren(code)
@@ -605,13 +626,28 @@ async function onProvinceChange(code?: string) {
 
 async function onCityChange(code?: string) {
   props.model.receiverDistrictCode = ''
+  props.model.receiverTownCode = ''
   props.model.receiverDistrictName = ''
+  props.model.receiverTownName = ''
   districtOptions.value = []
+  townOptions.value = []
   if (!code) return
   try {
     districtOptions.value = await getRegionChildren(code)
   } catch {
     districtOptions.value = []
+  }
+}
+
+async function onDistrictChange(code?: string) {
+  props.model.receiverTownCode = ''
+  props.model.receiverTownName = ''
+  townOptions.value = []
+  if (!code) return
+  try {
+    townOptions.value = await getRegionChildren(code)
+  } catch {
+    townOptions.value = []
   }
 }
 
@@ -626,19 +662,23 @@ function removeGoods(index: number) {
 
 onMounted(async () => {
   if (readonly.value) return
-  // 省/市/区县互不依赖，改为并行请求；单级失败不影响其他级下拉
-  const [provinces, cities, districts] = await Promise.allSettled([
+  // 省/市/区县/乡镇互不依赖，改为并行请求；单级失败不影响其他级下拉
+  const [provinces, cities, districts, towns] = await Promise.allSettled([
     getRegionChildren('0'),
     props.model.receiverProvinceCode
       ? getRegionChildren(props.model.receiverProvinceCode)
       : Promise.resolve<RegionNode[]>([]),
     props.model.receiverCityCode
       ? getRegionChildren(props.model.receiverCityCode)
+      : Promise.resolve<RegionNode[]>([]),
+    props.model.receiverDistrictCode
+      ? getRegionChildren(props.model.receiverDistrictCode)
       : Promise.resolve<RegionNode[]>([])
   ])
   provinceOptions.value = provinces.status === 'fulfilled' ? provinces.value : []
   cityOptions.value = cities.status === 'fulfilled' ? cities.value : []
   districtOptions.value = districts.status === 'fulfilled' ? districts.value : []
+  townOptions.value = towns.status === 'fulfilled' ? towns.value : []
 })
 </script>
 
@@ -869,7 +909,7 @@ onMounted(async () => {
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
 }
 

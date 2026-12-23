@@ -37,7 +37,7 @@
         @click="selectMode(option.value)"
       >
         <span class="text-mode-filter__label">{{ option.label }}</span>
-        <span class="text-mode-filter__sample">{{ option.sample }}</span>
+        <span class="text-mode-filter__sample" :title="sampleOf(option)">{{ sampleOf(option) }}</span>
       </button>
     </div>
   </el-popover>
@@ -49,7 +49,8 @@ import { Filter } from '@element-plus/icons-vue'
 import {
   DEFAULT_TEXT_MATCH_MODE,
   TEXT_MATCH_MODE_OPTIONS,
-  type TextMatchMode
+  type TextMatchMode,
+  type TextMatchModeOption
 } from '@/utils/textFilter'
 
 /**
@@ -92,6 +93,15 @@ const currentLabel = computed(
 const placeholderText = computed(() =>
   innerMode.value === 'batch' ? '多个值用逗号/空格/顿号分隔' : props.placeholder
 )
+
+/** 匹配方式示例：优先回显已录入的查询值，未输入时保留默认示例 */
+function sampleOf(option: TextMatchModeOption): string {
+  const value = (props.modelValue || '').trim()
+  if (!value) return option.sample
+  // 批量本身即为完整值列表，直接回显录入内容
+  if (option.value === 'batch') return value
+  return option.sample.replace('A001', value)
+}
 
 function onInput(value: string) {
   emit('update:modelValue', value)
@@ -150,6 +160,10 @@ function selectMode(mode: TextMatchMode) {
 }
 
 .text-mode-filter__sample {
+  max-width: 96px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: var(--font-size-extra-small);
   color: var(--color-text-placeholder);
 }

@@ -60,6 +60,42 @@
               <span class="ratio-actions__hint">保存后仅影响之后的分摊重算，已落库的历史分摊不回溯</span>
             </div>
           </div>
+
+          <el-card shadow="never" class="amap-card">
+            <template #header>
+              <div class="card-head">
+                <div>
+                  <div class="card-title">高德地图</div>
+                  <div class="card-desc">开单揽收录入收货地址时自动识别省市区县乡镇；未配置时回退本地区划文本识别。</div>
+                </div>
+                <el-tag size="small" :type="amapSourceTag.type">{{ amapSourceTag.label }}</el-tag>
+              </div>
+            </template>
+            <div class="amap-body">
+              <label class="field">
+                <span class="lbl">Web 服务 key</span>
+                <el-input
+                  v-model="amapKeyDraft"
+                  maxlength="128"
+                  clearable
+                  :disabled="!canEdit"
+                  placeholder="请输入高德地图 Web 服务 key"
+                  class="amap-input"
+                  @keyup.enter="saveAmapKey"
+                />
+                <span class="tip">在高德开放平台创建「Web服务」类型的 key；保存后立即生效、无需重启；留空保存则清空库内配置并回退本地识别。</span>
+              </label>
+              <div class="amap-actions">
+                <el-button
+                  type="primary"
+                  :disabled="!canEdit"
+                  :loading="savingAmapKey"
+                  @click="saveAmapKey"
+                >保存 key</el-button>
+                <el-button :loading="loadingAmapKey" @click="loadAmapKey">刷新</el-button>
+              </div>
+            </div>
+          </el-card>
         </el-tab-pane>
 
         <el-tab-pane v-if="canViewPrint" label="打印配置" name="print">
@@ -245,6 +281,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type UploadRequestOptions } from 'element-plus'
+import { getAmapKeyConfig, saveAmapKeyConfig } from '@/api/system/region'
 import { getCompanyRatios, saveCompanyRatio, saveCompanyRatios } from '@/api/system/volumeRatio'
 import { getWaybillPage } from '@/api/operation'
 import {
@@ -258,6 +295,7 @@ import {
   updateTemplate,
   uploadPrintLogo
 } from '@/api/print'
+import type { AmapKeyConfig } from '@/types/region'
 import type { CompanyRatioInfo, CompanyRatioRow } from '@/types/volumeRatio'
 import type { PrintConfig, PrintTemplate } from '@/types/print'
 import { useUserStore } from '@/stores/user'
@@ -284,6 +322,49 @@ const platformRatio = computed(() => info.value?.platformRatio ?? 333)
 const platformNText = computed(() => (ratioToN(platformRatio.value) ?? 0).toFixed(2))
 
 const canEdit = computed(() => userStore.hasPerm('system:config:ratio:edit'))
+
+const amapConfig = ref<AmapKeyConfig | null>(null)
+const amapKeyDraft = ref('')
+const loadingAmapKey = ref(false)
+const savingAmapKey = ref(false)
+
+const amapSourceTag = computed(() => {
+  const source = amapConfig.value?.source
+  if (source === 'DB') return { label: '来源：系统配置', type: 'success' as const }
+  if (source === 'ENV') return { label: '来源：环境变量', type: 'warning' as const }
+  return { label: '未配置', type: 'info' as const }
+})
+
+async function loadAmapKey() {
+  loadingAmapKey.value = true
+  try {
+    const data = await getAmapKeyConfig()
+    amapConfig.value = data
+    amapKeyDraft.value = data.amapKey || ''
+  } finally {
+    loadingAmapKey.value = false
+  }
+}
+
+/** 保存 key 后立即回查：回显值与来源和提交一致才算生效 */
+async function saveAmapKey() {
+  const submitted = amapKeyDraft.value.trim()
+  savingAmapKey.value = true
+  try {
+    await saveAmapKeyConfig({ amapKey: submitted })
+    const fresh = await getAmapKeyConfig()
+    amapConfig.value = fresh
+    amapKeyDraft.value = fresh.amapKey || ''
+    const ok = submitted ? fresh.source === 'DB' && fresh.amapKey === submitted : fresh.source !== 'DB'
+    if (ok) {
+      ElMessage.success(submitted ? '高德 key 已保存并生效' : '已清空库内配置')
+    } else {
+      ElMessage.warning('已提交，但回查结果与提交不一致，请刷新核对')
+    }
+  } finally {
+    savingAmapKey.value = false
+  }
+}
 
 const loadingPrint = ref(false)
 const savingConfig = ref(false)
@@ -557,6 +638,7 @@ async function removeTemplate() {
 
 onMounted(() => {
   load()
+  loadAmapKey()
   if (canViewPrint.value) loadPrint()
 })
 </script>
@@ -623,6 +705,26 @@ onMounted(() => {
 .ratio-actions__hint {
   color: var(--color-text-secondary);
   font-size: var(--font-size-extra-small);
+}
+
+.amap-card {
+  margin-top: 12px;
+}
+
+.amap-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.amap-input {
+  max-width: 560px;
+}
+
+.amap-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .print-panel {

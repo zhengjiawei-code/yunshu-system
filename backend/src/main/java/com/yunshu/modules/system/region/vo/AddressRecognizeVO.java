@@ -20,6 +20,8 @@ public class AddressRecognizeVO {
     private String cityName;
     private String districtCode;
     private String districtName;
+    private String townCode;
+    private String townName;
 
     /** 是否识别到至少一级 */
     private Boolean matched;

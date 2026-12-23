@@ -88,7 +88,7 @@ public class WaybillService {
     private static final Set<String> AMENDABLE_FIELDS = Set.of(
             "senderCompany", "senderName", "senderPhone", "senderAddress",
             "receiverCompany", "receiverName", "receiverPhone",
-            "receiverProvinceCode", "receiverCityCode", "receiverDistrictCode", "receiverAddress",
+            "receiverProvinceCode", "receiverCityCode", "receiverDistrictCode", "receiverTownCode", "receiverAddress",
             "goodsList", "payMethod",
             "freightFee", "deliveryFee", "pickupFee", "otherFee", "receiptFee", "makeBillFee",
             "insuranceFee", "cashBack", "oweBack",
@@ -99,7 +99,7 @@ public class WaybillService {
             "freightFee", "deliveryFee", "pickupFee", "otherFee", "receiptFee", "makeBillFee",
             "insuranceFee", "cashBack", "oweBack");
     private static final Set<String> REGION_FIELDS = Set.of(
-            "receiverProvinceCode", "receiverCityCode", "receiverDistrictCode");
+            "receiverProvinceCode", "receiverCityCode", "receiverDistrictCode", "receiverTownCode");
 
     @Transactional(rollbackFor = Exception.class)
     public WaybillSaveVO create(WaybillSaveRequest request) {
@@ -202,6 +202,8 @@ public class WaybillService {
         waybill.setReceiverCityName(receiverRegion.cityName());
         waybill.setReceiverDistrictCode(receiverRegion.districtCode());
         waybill.setReceiverDistrictName(receiverRegion.districtName());
+        waybill.setReceiverTownCode(receiverRegion.townCode());
+        waybill.setReceiverTownName(receiverRegion.townName());
         waybill.setReceiverAddress(trimToNull(request.getReceiverAddress()));
 
         waybill.setGoodsName(goods.name());
@@ -441,7 +443,7 @@ public class WaybillService {
         tripWaybillSyncService.assertAmendAllowed(waybill, fields, goods == null ? null : goods.quantity());
 
         ReceiverRegion region = fields.stream().anyMatch(REGION_FIELDS::contains)
-                ? resolveReceiverRegion(request) : null;
+                ? resolveReceiverRegionForAmend(waybill, request, fields) : null;
         boolean recalc = fields.stream().anyMatch(FEE_FIELDS::contains) || fields.contains("payMethod");
         WaybillAmountCalculator.AmountResult amounts = recalc ? calculatePatch(waybill, request, fields) : null;
         // 派生金额逐列与库值比较，值相同的列不写
@@ -523,10 +525,11 @@ public class WaybillService {
         pruneText(f, "bankCardNo", r.getBankCardNo(), w.getBankCardNo());
         pruneText(f, "remark", r.getRemark(), w.getRemark());
 
-        if (f.contains("receiverProvinceCode") || f.contains("receiverCityCode") || f.contains("receiverDistrictCode")) {
+        if (f.stream().anyMatch(REGION_FIELDS::contains)) {
             if (sameText(r.getReceiverProvinceCode(), w.getReceiverProvinceCode())
                     && sameText(r.getReceiverCityCode(), w.getReceiverCityCode())
-                    && sameText(r.getReceiverDistrictCode(), w.getReceiverDistrictCode())) {
+                    && sameText(r.getReceiverDistrictCode(), w.getReceiverDistrictCode())
+                    && sameText(r.getReceiverTownCode(), w.getReceiverTownCode())) {
                 f.removeAll(REGION_FIELDS);
             }
         }
@@ -684,6 +687,12 @@ public class WaybillService {
         if (!sameText(region.districtName(), w.getReceiverDistrictName())) {
             update.set("receiver_district_name", region.districtName());
         }
+        if (!sameText(region.townCode(), w.getReceiverTownCode())) {
+            update.set("receiver_town_code", region.townCode());
+        }
+        if (!sameText(region.townName(), w.getReceiverTownName())) {
+            update.set("receiver_town_name", region.townName());
+        }
     }
 
     /** 货物汇总逐列比较，只写变化的列 */
@@ -733,6 +742,12 @@ public class WaybillService {
             addChange(changes, "receiverDistrictCode", "收货区县编码", w.getReceiverDistrictCode(), region.districtCode());
         } else {
             addChange(changes, "receiverDistrictName", "收货区县", w.getReceiverDistrictName(), region.districtName());
+        }
+        boolean townNameChanged = !sameText(region.townName(), w.getReceiverTownName());
+        if (!sameText(region.townCode(), w.getReceiverTownCode()) && !townNameChanged) {
+            addChange(changes, "receiverTownCode", "收货乡镇编码", w.getReceiverTownCode(), region.townCode());
+        } else {
+            addChange(changes, "receiverTownName", "收货乡镇", w.getReceiverTownName(), region.townName());
         }
     }
 
@@ -1555,7 +1570,8 @@ public class WaybillService {
     }
 
     private record ReceiverRegion(String provinceCode, String provinceName, String cityCode,
-                                  String cityName, String districtCode, String districtName) {
+                                  String cityName, String districtCode, String districtName,
+                                  String townCode, String townName) {
     }
 
     /** 收货地址/收货省市区县是否必填：送货(1) 或 大车直送(3) */
@@ -1563,24 +1579,42 @@ public class WaybillService {
         return deliveryMethod != null && (deliveryMethod == 1 || deliveryMethod == 3);
     }
 
-    /** 收货地区只做结构校验（三码齐全 + 层级匹配）并派生名称；与收货详细地址文字不做强校验 */
-    private ReceiverRegion resolveReceiverRegion(WaybillSaveRequest request) {
-        return resolveReceiverRegion(request, true);
+    /** 改单：未在本次提交中出现的地区字段沿用库值，避免仅改乡镇或单级时丢失其他层级 */
+    private ReceiverRegion resolveReceiverRegionForAmend(BizWaybill waybill, WaybillAmendRequest request,
+                                                        Set<String> fields) {
+        String provinceCode = fields.contains("receiverProvinceCode")
+                ? trimToNull(request.getReceiverProvinceCode()) : waybill.getReceiverProvinceCode();
+        String cityCode = fields.contains("receiverCityCode")
+                ? trimToNull(request.getReceiverCityCode()) : waybill.getReceiverCityCode();
+        String districtCode = fields.contains("receiverDistrictCode")
+                ? trimToNull(request.getReceiverDistrictCode()) : waybill.getReceiverDistrictCode();
+        String townCode = fields.contains("receiverTownCode")
+                ? trimToNull(request.getReceiverTownCode()) : waybill.getReceiverTownCode();
+        return resolveReceiverRegion(provinceCode, cityCode, districtCode, townCode, true);
     }
 
     /**
      * @param required 送货/大车直送时地区必填；自提时允许整组留空（有值仍须三码齐全）
      */
     private ReceiverRegion resolveReceiverRegion(WaybillSaveRequest request, boolean required) {
-        String provinceCode = trimToNull(request.getReceiverProvinceCode());
-        String cityCode = trimToNull(request.getReceiverCityCode());
-        String districtCode = trimToNull(request.getReceiverDistrictCode());
-        if (provinceCode == null && cityCode == null && districtCode == null) {
-            return new ReceiverRegion(null, null, null, null, null, null);
+        return resolveReceiverRegion(trimToNull(request.getReceiverProvinceCode()),
+                trimToNull(request.getReceiverCityCode()),
+                trimToNull(request.getReceiverDistrictCode()),
+                trimToNull(request.getReceiverTownCode()), required);
+    }
+
+    /**
+     * 收货地区只做结构校验（三码齐全 + 层级匹配）并派生名称；与收货详细地址文字不做强校验。
+     * 乡镇可选，有值时必须是区县下的四级区划，名称按区划表派生。
+     */
+    private ReceiverRegion resolveReceiverRegion(String provinceCode, String cityCode, String districtCode,
+                                                 String townCode, boolean required) {
+        if (provinceCode == null && cityCode == null && districtCode == null && townCode == null) {
+            return new ReceiverRegion(null, null, null, null, null, null, null, null);
         }
         if (provinceCode == null || cityCode == null || districtCode == null) {
             if (!required) {
-                return new ReceiverRegion(null, null, null, null, null, null);
+                return new ReceiverRegion(null, null, null, null, null, null, null, null);
             }
             throw new BizException("收货省、市、区县需同时选择");
         }
@@ -1595,8 +1629,18 @@ public class WaybillService {
                 || !provinceCode.equals(city.getParentCode())) {
             throw new BizException("收货省市区县编码层级不匹配，请重新选择");
         }
+        String townName = null;
+        if (townCode != null) {
+            SysRegion town = regionMapper.selectById(townCode);
+            if (town == null || !Integer.valueOf(4).equals(town.getLevel())
+                    || !districtCode.equals(town.getParentCode())) {
+                throw new BizException("收货乡镇编码与区县不匹配，请重新选择");
+            }
+            townCode = town.getCode();
+            townName = town.getName();
+        }
         return new ReceiverRegion(province.getCode(), province.getName(), city.getCode(), city.getName(),
-                district.getCode(), district.getName());
+                district.getCode(), district.getName(), townCode, townName);
     }
 
     private void insertNodes(Long waybillId, RouteCandidateVO route, Long deptId) {

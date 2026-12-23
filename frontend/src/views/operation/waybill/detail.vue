@@ -172,7 +172,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onActivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import type { WaybillDetail, WaybillLandingShare } from '@/types/operation'
@@ -266,6 +266,14 @@ function openVoid() {
 }
 
 onMounted(loadDetail)
+
+let activatedOnce = false
+
+/** keep-alive 下从改单页返回时组件被复用，重新拉取以确保详情与改单记录为最新 */
+onActivated(() => {
+  if (activatedOnce) loadDetail()
+  else activatedOnce = true
+})
 </script>
 
 <style scoped>

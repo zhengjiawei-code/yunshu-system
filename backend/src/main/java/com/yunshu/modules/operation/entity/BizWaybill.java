@@ -137,6 +137,10 @@ public class BizWaybill {
 
     private String receiverDistrictName;
 
+    private String receiverTownCode;
+
+    private String receiverTownName;
+
     private String receiverAddress;
 
     private String goodsName;

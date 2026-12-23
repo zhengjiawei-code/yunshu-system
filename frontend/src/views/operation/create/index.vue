@@ -211,28 +211,50 @@
             <label class="field span2"><span class="lbl">发货单位</span>
               <el-input v-model="form.senderCompany" placeholder="选填" />
             </label>
-            <label class="field"><span class="lbl"><i class="star">*</i>发货人</span>
-              <el-input v-model="form.senderName" :class="{ 'is-empty': !form.senderName }" @input="onSenderNameInput" />
-            </label>
-            <label class="field"><span class="lbl"><i class="star">*</i>发货电话</span>
-              <el-input v-model="form.senderPhone" :class="{ 'is-empty': !form.senderPhone }" @input="onSenderPhoneInput" />
-            </label>
-            <label class="field span2"><span class="lbl">客户名称</span>
-              <el-select
-                v-if="customerCandidates.length > 1 && !selectedCustomerId"
-                v-model="selectedCustomerId"
-                class="customer-select"
-                placeholder="匹配到多个客户，请按电话选择"
-                @change="onCustomerSelected"
-              >
-                <el-option
+            <div ref="senderRowRef" class="sender-row span2">
+              <label class="field"><span class="lbl"><i class="star">*</i>发货人</span>
+                <el-input
+                  v-model="form.senderName"
+                  :class="{ 'is-empty': !form.senderName }"
+                  @input="onSenderNameInput"
+                  @focus="onSenderFocus"
+                />
+              </label>
+              <label class="field"><span class="lbl"><i class="star">*</i>发货电话</span>
+                <el-input
+                  v-model="form.senderPhone"
+                  :class="{ 'is-empty': !form.senderPhone }"
+                  @input="onSenderPhoneInput"
+                  @focus="onSenderFocus"
+                />
+              </label>
+              <div v-if="senderDropdownOpen && customerCandidates.length" class="pop-panel sender-panel">
+                <div class="sender-panel-head">
+                  <span>发货人</span>
+                  <span>发货人电话</span>
+                  <span>客户名称</span>
+                  <span>是否月结</span>
+                </div>
+                <button
                   v-for="item in customerCandidates"
                   :key="item.id"
-                  :value="item.id"
-                  :label="customerOptionLabel(item)"
-                />
-              </el-select>
-              <div v-else-if="selectedCustomerId" class="readonly-box">
+                  type="button"
+                  class="sender-option"
+                  @click="onCustomerSelected(item.id)"
+                >
+                  <span class="sender-col">{{ item.primarySenderName || '—' }}</span>
+                  <span class="sender-col">{{ item.primarySenderPhone || item.contactPhone || '—' }}</span>
+                  <span class="sender-col sender-col-name">{{ item.customerName }}</span>
+                  <span class="sender-col">
+                    <el-tag :type="item.monthlyAllowed ? 'success' : 'info'" size="small">
+                      {{ item.monthlyAllowed ? '月结' : '不月结' }}
+                    </el-tag>
+                  </span>
+                </button>
+              </div>
+            </div>
+            <label class="field span2"><span class="lbl">客户名称</span>
+              <div v-if="selectedCustomerId" class="readonly-box">
                 <el-input v-model="customerName" class="customer-name-input" maxlength="100" />
                 <span class="matched-tag">已匹配</span>
                 <el-button
@@ -243,7 +265,10 @@
                 >重选</el-button>
               </div>
               <div v-else class="readonly-box">
-                <span v-if="customerCandidates.length === 0 && (form.senderName || form.senderPhone)" class="muted">
+                <span v-if="customerCandidates.length > 0" class="muted">
+                  匹配到 {{ customerCandidates.length }} 个已入档客户，请从下拉列表选择
+                </span>
+                <span v-else-if="form.senderName || form.senderPhone" class="muted">
                   未匹配，保存运单后自动建档
                 </span>
                 <span v-else class="muted">输入发货人或发货电话后自动匹配</span>
@@ -316,11 +341,25 @@
                 >
                   <el-option v-for="item in districtOptions" :key="item.code" :label="item.name" :value="item.code" />
                 </el-select>
+                <el-select
+                  v-model="form.receiverTownCode"
+                  placeholder="乡镇"
+                  size="small"
+                  clearable
+                  :disabled="!form.receiverDistrictCode"
+                  @change="onReceiverTownChange"
+                >
+                  <el-option v-for="item in townOptions" :key="item.code" :label="item.name" :value="item.code" />
+                </el-select>
               </div>
             </div>
             <div v-if="receiverRegionHint" class="region-hint span2">{{ receiverRegionHint }}</div>
             <label class="field span2"><span class="lbl"><i v-if="receiverAddressRequired" class="star">*</i>收货地址</span>
-              <el-input v-model="form.receiverAddress" :class="{ 'is-empty': receiverAddressRequired && !form.receiverAddress }" />
+              <el-input
+                v-model="form.receiverAddress"
+                placeholder="输入详细地址，自动识别省市区县乡镇"
+                :class="{ 'is-empty': receiverAddressRequired && !form.receiverAddress }"
+              />
             </label>
           </div>
         </section>
@@ -479,10 +518,11 @@
             <el-radio-group v-model="form.payMethod" class="seg pay-seg" @change="applyPayMethod">
               <el-radio-button :value="1">现付</el-radio-button>
               <el-radio-button :value="2">到付</el-radio-button>
-              <el-radio-button :value="3">月结</el-radio-button>
+              <el-radio-button :value="3" :disabled="!monthlySelectable" :title="monthlySelectable ? '' : monthlyDisabledHint">月结</el-radio-button>
               <el-radio-button :value="4">回付</el-radio-button>
               <el-radio-button :value="5">多笔付</el-radio-button>
             </el-radio-group>
+            <span v-if="!monthlySelectable" class="service-hint">{{ monthlyDisabledHint }}</span>
           </div>
           <div class="grid four pay-amounts">
             <label class="field"><span class="lbl">现付运费</span>
@@ -492,7 +532,7 @@
               <el-input-number v-model="form.collectFee" size="small" :min="0" :precision="2" :controls="false" :disabled="form.payMethod !== 5" />
             </label>
             <label class="field"><span class="lbl">月结运费</span>
-              <el-input-number v-model="form.monthlyFee" size="small" :min="0" :precision="2" :controls="false" :disabled="form.payMethod !== 5" />
+              <el-input-number v-model="form.monthlyFee" size="small" :min="0" :precision="2" :controls="false" :disabled="form.payMethod !== 5 || !monthlySelectable" />
             </label>
             <label class="field"><span class="lbl">回付运费</span>
               <el-input-number v-model="form.returnFee" size="small" :min="0" :precision="2" :controls="false" :disabled="form.payMethod !== 5" />
@@ -574,10 +614,10 @@ import {
   matchCustomer
 } from '@/api/operation'
 import { resolveCustomerSalesperson } from '@/api/customer'
-import { getRegionChildren } from '@/api/system/region'
+import { getRegionChildren, recognizeAddress } from '@/api/system/region'
 import { getMachineConfig, getPrintTask } from '@/api/print'
 import { computeFingerprint, listPrinters, loadLodop, lodopVersion, printLabel, printReceipt } from '@/utils/lodop'
-import type { RegionNode } from '@/types/region'
+import type { AddressRecognizeResult, RegionNode } from '@/types/region'
 import type { CustomerMatchItem, PreOrder, RouteCandidate, WaybillSavePayload } from '@/types/operation'
 
 interface GoodsRow {
@@ -608,6 +648,7 @@ interface FormState {
   receiverProvinceCode: string
   receiverCityCode: string
   receiverDistrictCode: string
+  receiverTownCode: string
   receiverAddress: string
   goodsList: GoodsRow[]
   payMethod: number | undefined
@@ -643,6 +684,7 @@ const activeTab = ref<'create' | 'pre'>('create')
 const formAreaRef = ref<HTMLElement>()
 const destFieldRef = ref<HTMLElement>()
 const routeFieldRef = ref<HTMLElement>()
+const senderRowRef = ref<HTMLElement>()
 
 /* ---------- 表单行间距自适应（仅本页生效） ----------
  * 规则：按可用高度把富余高度摊到“字段行间距”和“区块间距”上，
@@ -781,6 +823,7 @@ function createForm(): FormState {
     receiverProvinceCode: '',
     receiverCityCode: '',
     receiverDistrictCode: '',
+    receiverTownCode: '',
     receiverAddress: '',
     goodsList: [createGoodsRow()],
     payMethod: undefined,
@@ -974,11 +1017,25 @@ function isSameRoute(item: RouteCandidate) {
   return (item.routeKeys || []).join(',') === (selectedRoute.value?.routeKeys || []).join(',')
 }
 
-/* ---------- 收货地区（省/市/区县，仅做地址文字提示，不强拦截） ---------- */
+/* ---------- 收货地区（省/市/区县/乡镇；输入地址经高德自动识别，识别不到乡镇可手动选择） ---------- */
 const provinceOptions = ref<RegionNode[]>([])
 const cityOptions = ref<RegionNode[]>([])
 const districtOptions = ref<RegionNode[]>([])
+const townOptions = ref<RegionNode[]>([])
 const receiverRegionHint = ref('')
+let regionTimer: number | undefined
+let regionSeq = 0
+/** 最近一次自动识别对应的地址文本，避免高德已识别时仍误报“地址未包含所选地区” */
+let recognizedAddress = ''
+
+async function loadRegionChildren(code: string): Promise<RegionNode[]> {
+  if (!code) return []
+  try {
+    return await getRegionChildren(code)
+  } catch {
+    return []
+  }
+}
 
 async function loadProvinces() {
   try {
@@ -989,35 +1046,106 @@ async function loadProvinces() {
 }
 
 async function onReceiverProvinceChange(code: string) {
+  recognizedAddress = ''
   form.receiverCityCode = ''
   form.receiverDistrictCode = ''
+  form.receiverTownCode = ''
   cityOptions.value = []
   districtOptions.value = []
+  townOptions.value = []
   receiverRegionHint.value = ''
   if (code) {
-    try {
-      cityOptions.value = await getRegionChildren(code)
-    } catch {
-      cityOptions.value = []
-    }
+    cityOptions.value = await loadRegionChildren(code)
   }
 }
 
 async function onReceiverCityChange(code: string) {
+  recognizedAddress = ''
   form.receiverDistrictCode = ''
+  form.receiverTownCode = ''
   districtOptions.value = []
+  townOptions.value = []
   receiverRegionHint.value = ''
   if (code) {
-    try {
-      districtOptions.value = await getRegionChildren(code)
-    } catch {
-      districtOptions.value = []
-    }
+    districtOptions.value = await loadRegionChildren(code)
   }
 }
 
-function onReceiverDistrictChange() {
-  updateRegionHint()
+async function onReceiverDistrictChange(code: string) {
+  recognizedAddress = ''
+  form.receiverTownCode = ''
+  townOptions.value = []
+  receiverRegionHint.value = ''
+  if (code) {
+    townOptions.value = await loadRegionChildren(code)
+  }
+}
+
+function onReceiverTownChange() {
+  recognizedAddress = ''
+  receiverRegionHint.value = ''
+}
+
+/** 输入地址防抖识别（450ms）：后端接高德识别省市区县乡镇，识别不到乡镇时留空由用户手动选择 */
+function scheduleReceiverRecognize(address: string) {
+  if (regionTimer) window.clearTimeout(regionTimer)
+  const text = address.trim()
+  if (text.length < 4 || text === recognizedAddress) return
+  regionTimer = window.setTimeout(() => runReceiverRecognize(text), 450)
+}
+
+async function runReceiverRecognize(text: string) {
+  const seq = ++regionSeq
+  let result: AddressRecognizeResult
+  try {
+    result = await recognizeAddress(text)
+  } catch {
+    return
+  }
+  if (seq !== regionSeq || form.receiverAddress.trim() !== text) return
+  // 完全识别不出时保留用户手动选择，不主动清空已填地区
+  if (!result.matched || result.ambiguous) return
+  recognizedAddress = text
+  await applyRecognizedRegion(result, seq)
+}
+
+async function applyRecognizedRegion(result: AddressRecognizeResult, seq: number) {
+  if (result.provinceCode && result.provinceCode !== form.receiverProvinceCode) {
+    form.receiverProvinceCode = result.provinceCode
+    form.receiverCityCode = ''
+    form.receiverDistrictCode = ''
+    form.receiverTownCode = ''
+    cityOptions.value = await loadRegionChildren(result.provinceCode)
+    districtOptions.value = []
+    townOptions.value = []
+  }
+  if (seq !== regionSeq) return
+  if (result.cityCode && result.cityCode !== form.receiverCityCode) {
+    form.receiverCityCode = result.cityCode
+    form.receiverDistrictCode = ''
+    form.receiverTownCode = ''
+    districtOptions.value = await loadRegionChildren(result.cityCode)
+    townOptions.value = []
+  }
+  if (seq !== regionSeq) return
+  if (result.districtCode && result.districtCode !== form.receiverDistrictCode) {
+    form.receiverDistrictCode = result.districtCode
+    form.receiverTownCode = ''
+    townOptions.value = await loadRegionChildren(result.districtCode)
+  }
+  if (seq !== regionSeq) return
+  if (result.townCode) {
+    if (!townOptions.value.length && form.receiverDistrictCode) {
+      townOptions.value = await loadRegionChildren(form.receiverDistrictCode)
+    }
+    if (seq !== regionSeq) return
+    form.receiverTownCode = townOptions.value.some((item) => item.code === result.townCode)
+      ? result.townCode
+      : ''
+  }
+  // 乡镇未识别（或识别结果不在本地区划）时提示手动选择；已选乡镇则清掉提示
+  receiverRegionHint.value =
+    form.receiverDistrictCode && !form.receiverTownCode ? '已识别省市区县，请手动选择乡镇' : ''
 }
 
 function updateRegionHint() {
@@ -1026,6 +1154,7 @@ function updateRegionHint() {
     receiverRegionHint.value = ''
     return
   }
+  if (address === recognizedAddress) return
   const district = districtOptions.value.find((item) => item.code === form.receiverDistrictCode)?.name || ''
   const city = cityOptions.value.find((item) => item.code === form.receiverCityCode)?.name || ''
   const matched = (district && address.includes(district)) || (city && address.includes(city))
@@ -1034,7 +1163,13 @@ function updateRegionHint() {
     : '收货地址未包含所选城市/区县名称，请确认（仅提示，不影响保存）'
 }
 
-watch(() => form.receiverAddress, updateRegionHint)
+watch(
+  () => form.receiverAddress,
+  (value) => {
+    updateRegionHint()
+    scheduleReceiverRecognize(value || '')
+  }
+)
 
 /* ---------- 客户匹配 ---------- */
 const customerCandidates = ref<CustomerMatchItem[]>([])
@@ -1043,16 +1178,30 @@ const customerName = ref('')
 const customerMatched = ref(false)
 const salespersonLocked = ref(false)
 const phoneChanged = ref(false)
+const senderDropdownOpen = ref(false)
 let customerTimer: number | undefined
+let customerMatchSeq = 0
 
 const selectedCustomer = computed(() =>
   customerCandidates.value.find((item) => item.id === selectedCustomerId.value)
 )
 
-function customerOptionLabel(item: CustomerMatchItem) {
-  const suffix = item.contactPhone ? `（尾号${item.contactPhone.slice(-4)}）` : ''
-  return `${item.customerName}${suffix}${item.customerCode ? ' · ' + item.customerCode : ''}`
-}
+/** 月结授权：仅已选中且档案授权月结的客户可选月结，后端仍会二次校验 */
+const monthlySelectable = computed(() => selectedCustomer.value?.monthlyAllowed === 1)
+const monthlyDisabledHint = '仅已匹配且授权月结的客户可选择月结'
+
+watch(monthlySelectable, (allowed) => {
+  if (allowed) return
+  if (form.payMethod === 3) {
+    form.payMethod = undefined
+    applyPayMethod(undefined)
+    ElMessage.warning('该客户未授权月结，支付方式不可选择月结')
+  }
+  if (form.payMethod === 5 && Number(form.monthlyFee ?? 0) > 0) {
+    form.monthlyFee = 0
+    ElMessage.warning('该客户未授权月结，月结运费不可填写')
+  }
+})
 
 function moneyText(value?: number) {
   return Number(value || 0).toFixed(2)
@@ -1061,6 +1210,12 @@ function moneyText(value?: number) {
 function scheduleCustomerMatch() {
   if (customerTimer) window.clearTimeout(customerTimer)
   customerTimer = window.setTimeout(runCustomerMatch, 250)
+}
+
+function onSenderFocus() {
+  if (!selectedCustomerId.value && customerCandidates.value.length > 0) {
+    senderDropdownOpen.value = true
+  }
 }
 
 function onSenderNameInput() {
@@ -1073,16 +1228,23 @@ function onSenderNameInput() {
 }
 
 function onSenderPhoneInput() {
-  if (selectedCustomerId.value
-      && selectedCustomer.value?.contactPhone !== form.senderPhone.trim()) {
-    // 电话变了就是另一个客户：清空当前选择，保存时按新电话匹配或自动建档
-    selectedCustomerId.value = undefined
-    customerMatched.value = false
-    customerName.value = ''
-    customerCandidates.value = []
-    phoneChanged.value = true
-    if (salespersonLocked.value) form.salesName = ''
-    salespersonLocked.value = false
+  if (selectedCustomerId.value) {
+    const phone = form.senderPhone.trim()
+    const archivedPhones = [selectedCustomer.value?.contactPhone, selectedCustomer.value?.primarySenderPhone]
+      .filter((item): item is string => !!item)
+    if (!archivedPhones.includes(phone)) {
+      // 电话变了就是另一个客户：清空当前选择，保存时按新电话匹配或自动建档
+      selectedCustomerId.value = undefined
+      customerMatched.value = false
+      customerName.value = ''
+      customerCandidates.value = []
+      senderDropdownOpen.value = false
+      phoneChanged.value = true
+      if (salespersonLocked.value) form.salesName = ''
+      salespersonLocked.value = false
+    } else {
+      return
+    }
   }
   scheduleCustomerMatch()
 }
@@ -1091,15 +1253,19 @@ function clearCustomerSelection() {
   selectedCustomerId.value = undefined
   customerName.value = ''
   customerMatched.value = false
+  senderDropdownOpen.value = customerCandidates.value.length > 0
 }
 
 async function runCustomerMatch() {
   const senderName = form.senderName.trim()
   const senderPhone = form.senderPhone.trim()
+  const seq = ++customerMatchSeq
   if (!senderName && !senderPhone) {
     customerCandidates.value = []
+    selectedCustomerId.value = undefined
     customerMatched.value = false
     customerName.value = ''
+    senderDropdownOpen.value = false
     return
   }
   try {
@@ -1107,10 +1273,20 @@ async function runCustomerMatch() {
       senderName: senderName || undefined,
       senderPhone: senderPhone || undefined
     })
+    if (seq !== customerMatchSeq) return
     customerCandidates.value = result.candidates || []
-    if (customerCandidates.value.length === 1) {
-      onCustomerSelected(customerCandidates.value[0].id)
+    if (customerCandidates.value.length > 0) {
+      // 已有入档信息：弹出下拉框交由开单员选择，不自动套用第一个候选
+      if (selectedCustomerId.value && !customerCandidates.value.some((item) => item.id === selectedCustomerId.value)) {
+        selectedCustomerId.value = undefined
+        customerMatched.value = false
+        customerName.value = ''
+        if (salespersonLocked.value) form.salesName = ''
+        salespersonLocked.value = false
+      }
+      senderDropdownOpen.value = !selectedCustomerId.value
     } else {
+      senderDropdownOpen.value = false
       selectedCustomerId.value = undefined
       customerMatched.value = false
       customerName.value = ''
@@ -1118,7 +1294,9 @@ async function runCustomerMatch() {
       salespersonLocked.value = false
     }
   } catch {
+    if (seq !== customerMatchSeq) return
     customerCandidates.value = []
+    senderDropdownOpen.value = false
     customerMatched.value = false
     customerName.value = ''
   }
@@ -1131,6 +1309,10 @@ function onCustomerSelected(id: number) {
   customerName.value = item.customerName
   customerMatched.value = true
   phoneChanged.value = false
+  senderDropdownOpen.value = false
+  // 自动填充档案中的发货人/发货电话（输入姓名补电话，输入电话补姓名）
+  if (item.primarySenderName) form.senderName = item.primarySenderName
+  if (item.primarySenderPhone) form.senderPhone = item.primarySenderPhone
   applyAutoSalesperson(item.id)
 }
 
@@ -1278,6 +1460,10 @@ function collectErrors(): string[] {
   if (!form.destDistrictCode) errors.push('请从候选列表中选择唯一目的地')
   if (!selectedRoute.value) errors.push('请选择线路')
   if (form.payMethod == null) errors.push('请选择支付方式')
+  if (!monthlySelectable.value
+      && (form.payMethod === 3 || (form.payMethod === 5 && Number(form.monthlyFee ?? 0) > 0))) {
+    errors.push('该客户未授权月结，支付方式不可选择月结')
+  }
   if (form.freightFee == null) {
     errors.push('运费不能为空')
   } else if (form.freightFee < 0) {
@@ -1335,6 +1521,7 @@ function buildPayload(): WaybillSavePayload {
     receiverProvinceCode: form.receiverProvinceCode || undefined,
     receiverCityCode: form.receiverCityCode || undefined,
     receiverDistrictCode: form.receiverDistrictCode || undefined,
+    receiverTownCode: form.receiverTownCode || undefined,
     receiverAddress: form.receiverAddress.trim(),
     goodsList: form.goodsList.map((row) => ({
       goodsName: row.goodsName.trim(),
@@ -1458,13 +1645,20 @@ function resetForm() {
   destOptions.value = []
   cityOptions.value = []
   districtOptions.value = []
+  townOptions.value = []
   receiverRegionHint.value = ''
+  if (regionTimer) window.clearTimeout(regionTimer)
+  regionSeq++
+  recognizedAddress = ''
   customerName.value = ''
   customerMatched.value = false
   selectedCustomerId.value = undefined
   customerCandidates.value = []
+  senderDropdownOpen.value = false
   salespersonLocked.value = false
   phoneChanged.value = false
+  if (customerTimer) window.clearTimeout(customerTimer)
+  customerMatchSeq++
 }
 
 /* ---------- 初始化与点击外部关闭 ---------- */
@@ -1475,6 +1669,9 @@ function onDocumentClick(event: MouseEvent) {
   }
   if (routeFieldRef.value && !routeFieldRef.value.contains(target)) {
     routeOpen.value = false
+  }
+  if (senderRowRef.value && !senderRowRef.value.contains(target)) {
+    senderDropdownOpen.value = false
   }
 }
 
@@ -1491,6 +1688,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('mousedown', onDocumentClick)
   if (destTimer) window.clearTimeout(destTimer)
   if (customerTimer) window.clearTimeout(customerTimer)
+  if (regionTimer) window.clearTimeout(regionTimer)
   if (fillRaf) cancelAnimationFrame(fillRaf)
   fillResizeObserver?.disconnect()
   fillMutationObserver?.disconnect()
@@ -1734,7 +1932,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -1788,6 +1986,70 @@ onBeforeUnmount(() => {
 
 .customer-select {
   width: 100%;
+}
+
+/* 发货人/发货电话 + 已入档客户下拉 */
+.sender-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 10px;
+}
+
+.sender-panel {
+  top: calc(100% + 4px);
+  width: 560px;
+  max-width: calc(100vw - 170px);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+/* 单行四列：发货人 | 发货人电话 | 客户名称 | 是否月结 */
+.sender-panel-head,
+.sender-option {
+  display: grid;
+  grid-template-columns: 88px 112px minmax(0, 1fr) 60px;
+  align-items: center;
+  column-gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 6px;
+}
+
+.sender-panel-head {
+  height: 24px;
+  background: #f5f7fa;
+  border-radius: 4px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sender-option {
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+  color: var(--color-text-regular);
+  cursor: pointer;
+}
+
+.sender-option:hover {
+  background: #f5f7fa;
+}
+
+.sender-col {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sender-col-name {
+  font-weight: 500;
 }
 
 .customer-name-input {

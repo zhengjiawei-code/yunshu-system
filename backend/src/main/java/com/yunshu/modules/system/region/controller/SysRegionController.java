@@ -3,7 +3,10 @@ package com.yunshu.modules.system.region.controller;
 import com.yunshu.common.datascope.DataScopeContext;
 import com.yunshu.common.result.ApiResult;
 import com.yunshu.modules.system.region.dto.AddressRecognizeRequest;
+import com.yunshu.modules.system.region.dto.AmapKeySaveRequest;
+import com.yunshu.modules.system.region.service.AmapConfigService;
 import com.yunshu.modules.system.region.service.SysRegionService;
+import com.yunshu.modules.system.region.vo.AmapKeyConfigVO;
 import com.yunshu.modules.system.region.vo.AddressRecognizeVO;
 import com.yunshu.modules.system.region.vo.RegionImportCheckVO;
 import com.yunshu.modules.system.region.vo.RegionImportResultVO;
@@ -17,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,6 +37,19 @@ import java.util.Map;
 public class SysRegionController {
 
     private final SysRegionService regionService;
+    private final AmapConfigService amapConfigService;
+
+    @Operation(summary = "读取高德地图 key 配置（库内优先，回退环境变量）")
+    @GetMapping("/amap-key")
+    public ApiResult<AmapKeyConfigVO> getAmapKey() {
+        return ApiResult.ok(amapConfigService.get());
+    }
+
+    @Operation(summary = "保存高德地图 key 配置（仅总部；留空清空库内配置）")
+    @PutMapping("/amap-key")
+    public ApiResult<AmapKeyConfigVO> saveAmapKey(@RequestBody @Valid AmapKeySaveRequest request) {
+        return ApiResult.ok(amapConfigService.save(request));
+    }
 
     @Operation(summary = "逐级查询区划")
     @GetMapping("/children")

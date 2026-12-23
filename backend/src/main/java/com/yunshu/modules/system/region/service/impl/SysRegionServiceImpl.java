@@ -9,6 +9,7 @@ import com.yunshu.modules.system.region.entity.SysRegion;
 import com.yunshu.modules.system.region.entity.SysRegionSyncLog;
 import com.yunshu.modules.system.region.mapper.SysRegionMapper;
 import com.yunshu.modules.system.region.mapper.SysRegionSyncLogMapper;
+import com.yunshu.modules.system.region.service.AmapConfigService;
 import com.yunshu.modules.system.region.service.SysRegionService;
 import com.yunshu.modules.system.region.vo.RegionBriefVO;
 import com.yunshu.modules.system.region.vo.AddressRecognizeVO;
@@ -29,6 +30,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -67,6 +69,7 @@ public class SysRegionServiceImpl implements SysRegionService {
     private final SysRegionSyncLogMapper syncLogMapper;
     private final SysUserMapper userMapper;
     private final ObjectMapper objectMapper;
+    private final AmapConfigService amapConfigService;
     private final ReentrantLock importLock = new ReentrantLock();
 
     @Value("${yunshu.region.online-sync-enabled:false}")
@@ -772,6 +775,9 @@ public class SysRegionServiceImpl implements SysRegionService {
     private static final String MSG_NOT_FOUND = "未能识别地区，请手动选择";
     private static final String MSG_AMBIGUOUS = "存在同名区县，请手动选择";
     private static final String MSG_PARTIAL = "已识别部分地区，请补充选择";
+    private static final String MSG_TOWN_MANUAL = "已识别省市区县，请手动选择乡镇";
+    private static final String AMAP_GEO_URL = "https://restapi.amap.com/v3/geocode/geo";
+    private static final String AMAP_REGEO_URL = "https://restapi.amap.com/v3/geocode/regeo";
 
     /** 民族词后缀，用于从自治州/自治县名称中还原常用简称，如“延边朝鲜族自治州”→“延边” */
     private static final List<String> ETHNIC_WORDS = List.of(
@@ -796,6 +802,12 @@ public class SysRegionServiceImpl implements SysRegionService {
         if (!StringUtils.hasText(normalized)) {
             vo.setMessage(MSG_NOT_FOUND);
             return vo;
+        }
+
+        // 优先走高德地理编码 + 逆地理编码（可识别乡镇），失败或无结果时回退本地识别
+        AddressRecognizeVO amapResult = recognizeByAmap(normalized);
+        if (amapResult != null) {
+            return amapResult;
         }
 
         List<SysRegion> all = level123Regions();
@@ -935,18 +947,34 @@ public class SysRegionServiceImpl implements SysRegionService {
             }
         }
 
+        SysRegion town = null;
+        if (district != null) {
+            List<SysRegion> towns = districtTowns(district.getCode());
+            Hit townHit = pickOne(hits(rest, towns, false));
+            if (townHit == null) {
+                townHit = pickOne(hits(rest, towns, true));
+            }
+            if (townHit != null) {
+                town = townHit.region();
+            }
+        }
+
         vo.setProvinceCode(province == null ? null : province.getCode());
         vo.setProvinceName(province == null ? null : province.getName());
         vo.setCityCode(city == null ? null : city.getCode());
         vo.setCityName(city == null ? null : city.getName());
         vo.setDistrictCode(district == null ? null : district.getCode());
         vo.setDistrictName(district == null ? null : district.getName());
+        vo.setTownCode(town == null ? null : town.getCode());
+        vo.setTownName(town == null ? null : town.getName());
         boolean matched = province != null || city != null || district != null;
         boolean partial = matched && (province == null || city == null || district == null);
         vo.setMatched(matched);
         vo.setPartial(partial);
         vo.setAmbiguous(false);
-        vo.setMessage(!matched ? MSG_NOT_FOUND : partial ? MSG_PARTIAL : "已识别地区");
+        vo.setCandidates(List.of());
+        vo.setMessage(!matched ? MSG_NOT_FOUND : partial ? MSG_PARTIAL
+                : town == null ? MSG_TOWN_MANUAL : "已识别地区");
         return vo;
     }
 
@@ -1047,6 +1075,264 @@ public class SysRegionServiceImpl implements SysRegionService {
         return String.join("/", names);
     }
 
+    /**
+     * 高德地址识别：地理编码取省/市/区县与坐标，再逆地理编码补乡镇（高德 geocode 不返回乡镇）。
+     * 任何网络或配额异常都返回 null，由调用方回退本地文本识别。
+     */
+    private AddressRecognizeVO recognizeByAmap(String text) {
+        String amapKey = amapConfigService.effectiveKey();
+        if (!StringUtils.hasText(amapKey)) {
+            return null;
+        }
+        try {
+            AmapGeo geo = amapGeocode(text, amapKey);
+            return geo == null ? null : resolveAmapRegion(geo, text);
+        } catch (Exception e) {
+            log.warn("高德地址识别异常，回退本地识别：{}", e.getMessage());
+            return null;
+        }
+    }
+
+    private AmapGeo amapGeocode(String text, String amapKey) throws Exception {
+        JsonNode geoRoot = getAmapJson(AMAP_GEO_URL + "?key=" + encodeAmapParam(amapKey)
+                + "&address=" + encodeAmapParam(text) + "&output=JSON");
+        if (geoRoot == null) {
+            return null;
+        }
+        JsonNode geocodes = geoRoot.path("geocodes");
+        if (!geocodes.isArray() || geocodes.isEmpty()) {
+            return null;
+        }
+        JsonNode first = geocodes.get(0);
+        AmapGeo geo = new AmapGeo();
+        geo.province = textValue(first, "province");
+        geo.city = textValue(first, "city");
+        geo.district = textValue(first, "district");
+        geo.adcode = textValue(first, "adcode");
+        String location = textValue(first, "location");
+        if (!StringUtils.hasText(location)) {
+            return geo;
+        }
+        JsonNode regeoRoot = getAmapJson(AMAP_REGEO_URL + "?key=" + encodeAmapParam(amapKey)
+                + "&location=" + encodeAmapParam(location) + "&output=JSON");
+        if (regeoRoot == null) {
+            return geo;
+        }
+        JsonNode component = regeoRoot.path("regeocode").path("addressComponent");
+        if (component.isObject()) {
+            geo.province = preferText(textValue(component, "province"), geo.province);
+            geo.city = preferText(textValue(component, "city"), geo.city);
+            geo.district = preferText(textValue(component, "district"), geo.district);
+            geo.adcode = preferText(textValue(component, "adcode"), geo.adcode);
+            geo.township = textValue(component, "township");
+            geo.towncode = textValue(component, "towncode");
+        }
+        return geo;
+    }
+
+    private JsonNode getAmapJson(String url) throws Exception {
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(8))
+                .header("User-Agent", "yunshu-amap/1.0")
+                .GET().build();
+        HttpResponse<String> response = client.send(request,
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() != 200) {
+            log.warn("高德接口 HTTP {}，回退本地识别", response.statusCode());
+            return null;
+        }
+        JsonNode root = objectMapper.readTree(response.body());
+        if (!"1".equals(root.path("status").asText())) {
+            log.warn("高德接口返回失败：{} {}", root.path("info").asText(), root.path("infocode").asText());
+            return null;
+        }
+        return root;
+    }
+
+    private AddressRecognizeVO resolveAmapRegion(AmapGeo geo, String text) {
+        SysRegion province = null;
+        SysRegion city = null;
+        SysRegion district = null;
+        String adcode = geo.adcode != null && geo.adcode.matches("\\d{6}") ? geo.adcode : null;
+        if (adcode != null) {
+            SysRegion byCode = regionMapper.selectById(adcode);
+            if (byCode != null && Objects.equals(byCode.getStatus(), 1)) {
+                if (Objects.equals(byCode.getLevel(), 2)) {
+                    city = byCode;
+                } else if (Objects.equals(byCode.getLevel(), 3)) {
+                    district = byCode;
+                }
+            }
+        }
+        if (province == null && StringUtils.hasText(geo.province)) {
+            province = firstRegionByName(geo.province, 1, null);
+        }
+        if (city == null && StringUtils.hasText(geo.city)) {
+            city = firstRegionByName(geo.city, 2, province == null ? null : province.getCode());
+            if (city == null) {
+                city = firstRegionByName(geo.city, 2, null);
+            }
+        }
+        if (district == null && StringUtils.hasText(geo.district)) {
+            district = firstRegionByName(geo.district, 3, city == null ? null : city.getCode());
+            if (district == null) {
+                district = firstRegionByName(geo.district, 3, null);
+            }
+        }
+        // 由下往上补齐父级（高德只给出区县层级的场景）
+        if (district != null && city == null) {
+            city = parentRegion(district);
+        }
+        if (city != null && province == null) {
+            province = parentRegion(city);
+        }
+        if (province == null && city == null && district == null) {
+            return null;
+        }
+
+        // 乡镇：地址文字里明确写出的乡镇最可靠；否则取高德逆地理编码结果
+        SysRegion town = null;
+        if (district != null) {
+            List<SysRegion> towns = districtTowns(district.getCode());
+            Hit textHit = pickOne(hits(text, towns, false));
+            if (textHit != null) {
+                town = textHit.region();
+            } else if (StringUtils.hasText(geo.township) || StringUtils.hasText(geo.towncode)) {
+                town = matchTown(towns, geo.towncode, geo.township);
+            }
+        }
+
+        AddressRecognizeVO vo = new AddressRecognizeVO();
+        vo.setProvinceCode(province == null ? null : province.getCode());
+        vo.setProvinceName(province == null ? null : province.getName());
+        vo.setCityCode(city == null ? null : city.getCode());
+        vo.setCityName(city == null ? null : city.getName());
+        vo.setDistrictCode(district == null ? null : district.getCode());
+        vo.setDistrictName(district == null ? null : district.getName());
+        vo.setTownCode(town == null ? null : town.getCode());
+        vo.setTownName(town == null ? null : town.getName());
+        boolean matched = province != null || city != null || district != null;
+        boolean partial = matched && (province == null || city == null || district == null);
+        vo.setMatched(matched);
+        vo.setPartial(partial);
+        vo.setAmbiguous(false);
+        vo.setCandidates(List.of());
+        vo.setMessage(!matched ? MSG_NOT_FOUND : partial ? MSG_PARTIAL
+                : town == null ? MSG_TOWN_MANUAL : "已识别地区");
+        return vo;
+    }
+
+    private SysRegion parentRegion(SysRegion region) {
+        if (region == null || !StringUtils.hasText(region.getParentCode())
+                || "0".equals(region.getParentCode())) {
+            return null;
+        }
+        SysRegion parent = regionMapper.selectById(region.getParentCode());
+        return parent != null && Objects.equals(parent.getStatus(), 1) ? parent : null;
+    }
+
+    private SysRegion firstRegionByName(String name, int level, String parentCode) {
+        if (!StringUtils.hasText(name)) {
+            return null;
+        }
+        var query = Wrappers.<SysRegion>lambdaQuery()
+                .eq(SysRegion::getName, name)
+                .eq(SysRegion::getLevel, level)
+                .eq(SysRegion::getStatus, 1);
+        if (StringUtils.hasText(parentCode)) {
+            query.eq(SysRegion::getParentCode, parentCode);
+        }
+        query.orderByAsc(SysRegion::getCode).last("limit 1");
+        SysRegion region = regionMapper.selectOne(query);
+        return region != null && !isPlaceholder(region) ? region : null;
+    }
+
+    private List<SysRegion> districtTowns(String districtCode) {
+        if (!StringUtils.hasText(districtCode)) {
+            return List.of();
+        }
+        return regionMapper.selectList(Wrappers.<SysRegion>lambdaQuery()
+                .eq(SysRegion::getParentCode, districtCode)
+                .eq(SysRegion::getLevel, 4)
+                .eq(SysRegion::getStatus, 1));
+    }
+
+    private SysRegion matchTown(List<SysRegion> towns, String amapTowncode, String amapTownship) {
+        if (towns.isEmpty()) {
+            return null;
+        }
+        if (StringUtils.hasText(amapTowncode)) {
+            String code = amapTowncode.trim();
+            // 高德乡镇码 12 位（如 320106003000），本地区划为 9 位（320106003）
+            if (code.length() == 12) {
+                code = code.substring(0, 9);
+            }
+            for (SysRegion town : towns) {
+                if (code.equals(town.getCode())) {
+                    return town;
+                }
+            }
+        }
+        if (StringUtils.hasText(amapTownship)) {
+            String name = amapTownship.trim();
+            String base = stripTownSuffix(name);
+            for (SysRegion town : towns) {
+                if (name.equals(town.getName())
+                        || base.equals(stripTownSuffix(town.getName()))) {
+                    return town;
+                }
+            }
+        }
+        return null;
+    }
+
+    private String stripTownSuffix(String name) {
+        for (String suffix : List.of("街道办事处", "街道", "民族乡", "苏木", "镇", "乡")) {
+            if (name.endsWith(suffix) && name.length() > suffix.length()) {
+                return name.substring(0, name.length() - suffix.length());
+            }
+        }
+        return name;
+    }
+
+    private String textValue(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        if (value.isMissingNode() || value.isNull()) {
+            return null;
+        }
+        if (value.isTextual()) {
+            String text = value.asText().trim();
+            return StringUtils.hasText(text) ? text : null;
+        }
+        if (value.isArray() && !value.isEmpty() && value.get(0).isTextual()) {
+            String text = value.get(0).asText().trim();
+            return StringUtils.hasText(text) ? text : null;
+        }
+        if (value.isNumber()) {
+            String text = value.asText();
+            return StringUtils.hasText(text) ? text : null;
+        }
+        return null;
+    }
+
+    private String preferText(String primary, String fallback) {
+        return StringUtils.hasText(primary) ? primary : fallback;
+    }
+
+    private String encodeAmapParam(String text) {
+        return URLEncoder.encode(text == null ? "" : text, StandardCharsets.UTF_8);
+    }
+
+    private static final class AmapGeo {
+        private String province;
+        private String city;
+        private String district;
+        private String adcode;
+        private String township;
+        private String towncode;
+    }
+
     /** 地址文本归一：去空白、去“市辖区”占位 */
     private String normalizeAddress(String raw) {
         if (!StringUtils.hasText(raw)) {
@@ -1114,6 +1400,7 @@ public class SysRegionServiceImpl implements SysRegionService {
         List<String> suffixes = switch (level) {
             case 1 -> List.of("维吾尔自治区", "壮族自治区", "回族自治区", "特别行政区", "自治区", "省", "市");
             case 2 -> List.of("自治州", "地区", "林区", "特区", "盟", "市");
+            case 4 -> List.of("街道办事处", "街道", "民族乡", "苏木", "镇", "乡");
             default -> List.of("自治县", "自治旗", "林区", "特区", "区", "县", "市", "旗");
         };
         for (String suffix : suffixes) {

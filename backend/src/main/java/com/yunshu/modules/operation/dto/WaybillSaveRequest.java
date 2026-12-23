@@ -64,6 +64,9 @@ public class WaybillSaveRequest {
 
     private String receiverDistrictCode;
 
+    /** 收货乡镇编码：可选，须为所选区县下的四级乡镇；名称由服务端派生 */
+    private String receiverTownCode;
+
     private String receiverAddress;
 
     /** 货物明细行；服务端按行落子表并汇总覆盖主表 */
