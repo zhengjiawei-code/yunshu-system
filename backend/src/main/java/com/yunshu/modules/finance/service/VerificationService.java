@@ -145,7 +145,8 @@ public class VerificationService {
                         + "」可核金额不足，当前可核 " + remaining.stripTrailingZeros().toPlainString() + " 元");
             }
             int sign = tab.signOf(item.getFeeCode());
-            total = total.add(sign == 2 ? item.getActualAmount().negate() : item.getActualAmount());
+            BigDecimal signedActual = sign == 2 ? item.getActualAmount().negate() : item.getActualAmount();
+            total = total.add(signedActual);
 
             // 来源快照以锁定的源单据为准，避免前端伪造
             String sourceNo = item.getSourceNo();
@@ -196,14 +197,21 @@ public class VerificationService {
             toInsert.add(row);
         }
 
-        if (total.signum() < 0) {
-            throw new BizException(400, "核销净额为负，禁止提交");
+        if (tab.getDirection() == FinanceEnums.DIRECTION_PAY) {
+            total = total.negate();
+        }
+        if (total.signum() != 0) {
+            int expectedDirection = tab.getDirection();
+            int actualDirection = total.signum() > 0 ? FinanceEnums.DIRECTION_RECEIVE : FinanceEnums.DIRECTION_PAY;
+            if (actualDirection != expectedDirection) {
+                throw new BizException(400, "核销净额方向与核销类型不符");
+            }
         }
         Long channelId = request.getPayChannelId();
         SysPayChannel channel = null;
-        if (total.signum() > 0) {
+        if (total.signum() != 0) {
             if (channelId == null) {
-                throw new BizException(400, "核销净额大于 0 时必须选择收支方式");
+                throw new BizException(400, "核销净额不为 0 时必须选择收支方式");
             }
             channel = validateChannel(channelId, tab.getDirection());
         } else if (channelId != null) {
@@ -218,7 +226,8 @@ public class VerificationService {
         bill.setDeptId(billDept);
         bill.setBillType(tab.getBillType());
         bill.setBusinessType(tab.getBusinessType());
-        bill.setPayDirection(tab.getDirection());
+        bill.setPayDirection(total.signum() > 0 ? FinanceEnums.DIRECTION_RECEIVE
+                : total.signum() < 0 ? FinanceEnums.DIRECTION_PAY : FinanceEnums.DIRECTION_NONE);
         bill.setTotalAmount(total);
         bill.setNetAmount(total);
         bill.setGrossReceivable(BigDecimal.ZERO);

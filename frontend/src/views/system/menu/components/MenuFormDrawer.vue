@@ -405,9 +405,6 @@ async function handleSubmit() {
     }
     visible.value = false
     emit('saved')
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     submitting.value = false
   }

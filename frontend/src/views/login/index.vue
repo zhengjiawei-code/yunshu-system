@@ -107,7 +107,7 @@
             />
           </el-form-item>
 
-          <el-form-item label="密码" prop="password">
+          <el-form-item label="密码" prop="password" :error="loginError">
             <el-input
               v-model="form.password"
               type="password"
@@ -143,7 +143,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
@@ -156,6 +156,15 @@ const userStore = useUserStore()
 const formRef = ref<FormInstance>()
 const loading = ref(false)
 const form = reactive({ username: '', password: '' })
+/** 登录失败原因：落在密码项的行内错误位，不弹窗也不弹 toast */
+const loginError = ref('')
+
+watch(
+  () => [form.username, form.password],
+  () => {
+    loginError.value = ''
+  }
+)
 
 const rules: FormRules = {
   username: [{ required: true, message: '请输入账号', trigger: 'blur' }],
@@ -182,6 +191,7 @@ function resolveRedirect(raw?: string) {
 
 async function handleLogin() {
   if (!formRef.value) return
+  loginError.value = ''
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid) return
 
@@ -191,8 +201,7 @@ async function handleLogin() {
     await router.replace(resolveRedirect(route.query.redirect as string | undefined))
     ElMessage.success('登录成功')
   } catch (error) {
-    const message = (error as { message?: string })?.message || '登录失败'
-    ElMessage.error(message)
+    loginError.value = (error as { message?: string })?.message || '登录失败，请稍后重试'
   } finally {
     loading.value = false
   }

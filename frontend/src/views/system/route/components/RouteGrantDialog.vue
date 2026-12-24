@@ -134,9 +134,6 @@ async function loadGrants() {
   loading.value = true
   try {
     grants.value = await getRouteGrants(props.routeScope, props.route.id)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     loading.value = false
   }
@@ -169,9 +166,6 @@ async function handleGrant() {
     selectedCompanyIds.value = []
     await loadGrants()
     emit('changed')
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     saving.value = false
   }
@@ -194,10 +188,7 @@ async function handleRevoke(row: RouteGrantRecord) {
     ElMessage.success('已取消授权')
     await loadGrants()
     emit('changed')
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 </script>
 

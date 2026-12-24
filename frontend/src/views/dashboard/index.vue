@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">工作台</h2>
-        <p class="page-header__desc">运输管理系统 · 一期骨架，业务模块待接入</p>
       </div>
     </div>
 

@@ -50,7 +50,6 @@
       </p>
       <template v-else>
         <el-radio-group v-model="form.settleMode" class="settle-mode">
-          <el-radio :value="0">未配置</el-radio>
           <el-radio :value="1">一票一议</el-radio>
           <el-radio :value="2">按比例</el-radio>
         </el-radio-group>
@@ -87,15 +86,13 @@
             </el-select>
           </div>
           <p class="settle-hint">
-            每票分成 = ROUND(公式 × 该票基数, 2)；留空表示跟随系统默认公式，
+            结算比例按百分数填写（如 20 表示 20%，公式内 RATIO = 0.2，无需再除以 100）；每票分成 = ROUND(公式结果, 2)；留空表示跟随系统默认公式，
             <template v-if="defaultFormula">当前默认：{{ defaultFormula.formulaName }}</template>
             <template v-else>当前系统还没有可用默认公式，请先在 财务配置 → 对账公式 设置</template>。
           </p>
         </div>
         <p v-else class="settle-hint">
-          {{ form.settleMode === 1
-            ? '一票一议：不计算落货分成，对账时直接在费用明细里逐项确认金额。'
-            : '未配置：该网点暂不参与网点对账，发起前需先补齐结算方式。' }}
+          一票一议：不计算落货分成，对账时直接在费用明细里逐项确认金额。
         </p>
       </template>
     </section>
@@ -151,7 +148,7 @@ const form = reactive({
   allowArrival: true,
   allowPrepaidUnpaid: false,
   allowCollectUnpaidSign: false,
-  settleMode: 0 as 0 | 1 | 2,
+  settleMode: 1 as 1 | 2,
   settleRatio: undefined as number | undefined,
   landingShareFormulaId: undefined as number | undefined
 })
@@ -182,7 +179,7 @@ watch(
     form.allowArrival = props.record.allowArrival
     form.allowPrepaidUnpaid = props.record.allowPrepaidUnpaid
     form.allowCollectUnpaidSign = props.record.allowCollectUnpaidSign
-    form.settleMode = (props.record.settleMode ?? 0) as 0 | 1 | 2
+    form.settleMode = props.record.settleMode === 2 ? 2 : 1
     form.settleRatio = props.record.settleRatio ?? undefined
     form.landingShareFormulaId = props.record.landingShareFormulaId ?? undefined
     if (props.record.deptType === 5) loadFormulaOptions()
@@ -235,9 +232,6 @@ async function handleSubmit() {
     ElMessage.success('授权已保存')
     visible.value = false
     emit('saved')
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     submitting.value = false
   }

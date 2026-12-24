@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">业务员管理</h2>
-        <p class="page-header__desc">维护业务员姓名、电话、所属组织；列头可筛选、排序，支持列配置、导出与单元格复制</p>
       </div>
     </div>
 
@@ -313,10 +312,9 @@ async function loadPage() {
     })
     rows.value = result.records || []
     total.value = result.total || 0
-  } catch (error) {
+  } catch {
     rows.value = []
     total.value = 0
-    ElMessage.error((error as { message?: string })?.message || '业务员列表加载失败')
   } finally {
     loading.value = false
   }
@@ -382,9 +380,6 @@ async function handleExport(ids?: number[]) {
     if (ids && ids.length) params.ids = ids.join(',')
     const blob = await exportSalespersons(params)
     downloadCsv(blob, `业务员管理_${exportStamp()}.csv`)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     exporting.value = false
   }
@@ -420,9 +415,7 @@ async function openEdit(row: SalespersonRecord) {
     form.deptId = detail.deptId
     form.status = detail.status
     form.remark = detail.remark || ''
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '业务员详情加载失败')
-  }
+  } catch {}
 }
 
 async function submit() {
@@ -447,8 +440,6 @@ async function submit() {
     }
     drawerVisible.value = false
     await loadPage()
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '保存失败')
   } finally {
     submitting.value = false
   }
@@ -459,9 +450,7 @@ async function toggleStatus(row: SalespersonRecord) {
     await updateSalespersonStatus(row.id, row.status === 1 ? 0 : 1)
     ElMessage.success('状态已更新')
     await loadPage()
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '操作失败')
-  }
+  } catch {}
 }
 
 async function remove(row: SalespersonRecord) {
@@ -470,11 +459,7 @@ async function remove(row: SalespersonRecord) {
     await deleteSalesperson(row.id)
     ElMessage.success('删除成功')
     await loadPage()
-  } catch (error) {
-    if (error !== 'cancel') {
-      ElMessage.error((error as { message?: string })?.message || '删除失败')
-    }
-  }
+  } catch {}
 }
 
 onMounted(async () => {

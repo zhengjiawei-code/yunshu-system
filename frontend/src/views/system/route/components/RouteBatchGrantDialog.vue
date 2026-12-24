@@ -108,9 +108,6 @@ async function handleSubmit() {
     ElMessage.success(result.message)
     visible.value = false
     emit('changed')
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     saving.value = false
   }

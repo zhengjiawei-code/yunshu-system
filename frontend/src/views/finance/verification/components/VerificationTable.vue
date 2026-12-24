@@ -1,7 +1,6 @@
 <template>
   <standard-list-page
     title="核销管理"
-    description="按费用明细发起核销，审核后进入账单中心结算；核销只改变核销进度，不修改运单/车次费用金额。"
     :info="noticeInfo"
     :tabs="tabs"
     :active-tab="activeTab"
@@ -136,6 +135,7 @@ import {
 } from '@/utils/financeDict'
 import { downloadCsv } from '@/utils/download'
 import { WAYBILL_STATUS_OPTIONS, formatMoney } from '@/utils/operationDict'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex, summaryMoney } from '@/utils/listSummary'
 import { useUserStore } from '@/stores/user'
 
 defineOptions({ name: 'VerificationTable' })
@@ -539,16 +539,14 @@ function onSortChange(payload: { prop?: string; order?: string | null }) {
 }
 
 function summaryMethod({ columns }: { columns: any[]; data: any[] }) {
-  const dataColumns = columns.filter((column) => column.property)
-  const firstProperty = dataColumns[0]?.property
-  return columns.map((column) => {
-    const property = column.property
-    if (!property) return ''
-    if (property === firstProperty) return '合计'
-    if (property === 'amount') return money(summary.value.amount)
-    if (property === 'remaining') return money(summary.value.remaining)
-    if (property === 'pending') return money(summary.value.pending)
-    return '—'
+  const labelIndex = summaryLabelIndex(columns)
+  return columns.map((column, index) => {
+    if (index === labelIndex) return summaryLabel(total.value)
+    if (!column.property) return ''
+    if (column.property === 'amount') return summaryMoney(summary.value.amount)
+    if (column.property === 'remaining') return summaryMoney(summary.value.remaining)
+    if (column.property === 'pending') return summaryMoney(summary.value.pending)
+    return SUMMARY_EMPTY
   })
 }
 

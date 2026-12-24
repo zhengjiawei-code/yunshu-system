@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">司机管理</h2>
-        <p class="page-header__desc">维护司机档案、使用范围与证件照片；证件照片均为必传，支持拖拽上传与重传</p>
       </div>
     </div>
 

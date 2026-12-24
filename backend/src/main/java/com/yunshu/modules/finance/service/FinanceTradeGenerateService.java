@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.yunshu.common.datascope.DataScopeContext;
 import com.yunshu.common.exception.BizException;
+import com.yunshu.modules.finance.constant.FinanceEnums;
 import com.yunshu.modules.finance.entity.BizFinanceAccount;
 import com.yunshu.modules.finance.entity.BizFinanceTrade;
 import com.yunshu.modules.finance.entity.BizVerificationBill;
@@ -141,8 +142,11 @@ public class FinanceTradeGenerateService {
             if (actual.signum() == 0) {
                 continue;
             }
-            BigDecimal amount = (item.getSign() != null && item.getSign() == 2 ? actual.negate() : actual)
-                    .setScale(2, java.math.RoundingMode.HALF_UP);
+            BigDecimal signed = item.getSign() != null && item.getSign() == 2 ? actual.negate() : actual;
+            if (bill.getPayDirection() != null && bill.getPayDirection() == FinanceEnums.DIRECTION_PAY) {
+                signed = signed.negate();
+            }
+            BigDecimal amount = signed.setScale(2, java.math.RoundingMode.HALF_UP);
             BizFinanceTrade trade = baseTrade(bill, settle, now, operatorId, operatorName, remark);
             trade.setBillItemId(item.getId());
             trade.setSourceType(item.getSourceType());

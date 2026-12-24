@@ -367,9 +367,6 @@ async function fillDetail(id: number) {
     form.status = detail.status
     form.dataScope = detail.dataScope || 4
     form.remark = detail.remark || ''
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     loading.value = false
   }
@@ -420,9 +417,6 @@ async function handleSubmit() {
     }
     visible.value = false
     emit('saved')
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     submitting.value = false
   }

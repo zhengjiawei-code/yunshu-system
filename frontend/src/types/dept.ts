@@ -18,7 +18,7 @@ export interface DeptNode {
   allowArrival: boolean
   allowPrepaidUnpaid: boolean
   allowCollectUnpaidSign: boolean
-  /** 末端网点结算方式：0=未配置 1=一票一议 2=按比例；仅网点可配 */
+  /** 末端网点结算方式：1=一票一议（默认） 2=按比例；仅网点可配，历史 0 按一票一议处理 */
   settleMode?: 0 | 1 | 2
   /** 结算比例(%)：按比例结算时必填，4 位小数 */
   settleRatio?: number | null
@@ -132,7 +132,7 @@ export interface DeptSavePayload {
   allowArrival?: boolean
   allowPrepaidUnpaid?: boolean
   allowCollectUnpaidSign?: boolean
-  /** 结算方式：0=未配置 1=一票一议 2=按比例；未携带时后端保留原值 */
+  /** 结算方式：1=一票一议 2=按比例；未携带时后端保留原值，未配置默认一票一议 */
   settleMode?: 0 | 1 | 2
   /** 结算比例(%)：按比例时必填，0.0001-100 */
   settleRatio?: number

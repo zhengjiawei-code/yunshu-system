@@ -78,6 +78,52 @@ public class BizVerificationBill {
 
     private Integer itemCount;
 
+    /* ---------- 网点对账口径快照（V73，仅 bill_type=5 使用） ---------- */
+
+    /** 结算方式快照：1一票一议 2按比例 */
+    private Integer settleMode;
+
+    private BigDecimal settleRatio;
+
+    private Long settleFormulaId;
+
+    private String settleFormulaName;
+
+    private Integer settleFormulaVer;
+
+    private String settleExpression;
+
+    private Long landingShareFormulaId;
+
+    private String landingShareFormulaName;
+
+    private Integer landingShareFormulaVer;
+
+    private String landingShareExpression;
+
+    private BigDecimal landingShareTotal;
+
+    /** 到站费用分摊规则快照：1按重量 2按体积 3按重泡比计费重量 */
+    private Integer allocRule;
+
+    private String allocRuleName;
+
+    private BigDecimal allocSourceTotal;
+
+    private BigDecimal allocAmountTotal;
+
+    private String excludedSummary;
+
+    private Integer excludedCount;
+
+    /** 对账对应子车次ID（多子车次合批时取首个，其余见明细） */
+    private Long tripDestId;
+
+    private Long destDeptId;
+
+    /** 对账分组号：同一运达网点多子车次合批 */
+    private String reconGroupNo;
+
     /** 核销方式：1人工核销 2自动核销 */
     private Integer verifyMode;
 

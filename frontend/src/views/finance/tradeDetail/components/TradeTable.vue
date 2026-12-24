@@ -179,6 +179,7 @@ import {
 } from '@/utils/financeDict'
 import { downloadCsv } from '@/utils/download'
 import { formatDateTime, formatMoney } from '@/utils/operationDict'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex } from '@/utils/listSummary'
 import { useUserStore } from '@/stores/user'
 
 defineOptions({ name: 'TradeTable' })
@@ -532,14 +533,16 @@ function resetFilters() {
   loadPage()
 }
 
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
-  return columns.map((column) => {
-    if (column.label === '交易流水号') return `合计 · 共 ${total.value} 条`
+function summaryMethod({ columns }: { columns: Array<{ label: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
+  return columns.map((column, index) => {
+    if (index === labelIndex) return summaryLabel(total.value)
+    if (!column.label) return ''
     if (column.label === '交易金额') {
       const value = summary.value.netAmount
-      return value === undefined ? '—' : signedMoney(value)
+      return value === undefined || value === null ? SUMMARY_EMPTY : signedMoney(value)
     }
-    return ''
+    return SUMMARY_EMPTY
   })
 }
 

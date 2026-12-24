@@ -74,9 +74,7 @@ async function commit() {
     ElMessage.success('已保存')
     emit('updated', value)
     editing.value = false
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    ElMessage.error(message || '保存失败')
+  } catch {
     editing.value = false
     draft.value = props.row.alias || ''
   } finally {

@@ -68,7 +68,9 @@ public class ColumnConfigServiceImpl implements ColumnConfigService {
             "finance:verification:LANDING",
             "finance:verification:TRANSFER",
             "finance:verification:DISPATCH",
-            "finance:verification:COD"
+            "finance:verification:COD",
+            "finance:branchRecon:trip",
+            "finance:branchRecon:waybill"
     );
 
     private static final int MAX_CONFIG_LENGTH = 64 * 1024;

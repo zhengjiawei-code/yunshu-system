@@ -223,10 +223,9 @@ import {
   ROUTE_END_TYPE_OPTIONS,
   WAYBILL_STATUS_OPTIONS,
   canAmend,
-  formatDateTime,
-  formatMoney,
-  formatQuantity
+  formatDateTime
 } from '@/utils/operationDict'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex, summaryMoney, summaryQuantity } from '@/utils/listSummary'
 import {
   createExportTask,
   downloadExportTask,
@@ -561,15 +560,15 @@ function resetFilters() {
   loadPage()
 }
 
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
+function summaryMethod({ columns }: { columns: Array<{ label: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
   return columns.map((column, index) => {
-    if (index === 0) return `合计（共 ${total.value} 条）`
-    const key = column.label
-    const def = schema.find((item) => item.label === key)
-    if (!def || !def.numeric || !isVisible(def.key)) return '--'
+    if (index === labelIndex) return summaryLabel(total.value)
+    if (!column.label) return ''
+    const def = schema.find((item) => item.label === column.label)
+    if (!def || !def.numeric || !isVisible(def.key)) return SUMMARY_EMPTY
     const value = summary.value[def.key]
-    if (value === undefined || value === null) return '--'
-    return def.numeric === 'money' ? formatMoney(value) : formatQuantity(value)
+    return def.numeric === 'money' ? summaryMoney(value) : summaryQuantity(value)
   })
 }
 
@@ -805,18 +804,6 @@ onBeforeUnmount(() => {
 .waybill-table :deep(.el-table__body td) {
   height: 42px;
   padding: 0;
-}
-
-/* 合计行贴底：表格固定高度时 footer 固定在底部 */
-.waybill-table :deep(.el-table__footer-wrapper) {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-}
-
-.waybill-table :deep(.el-table__footer td) {
-  height: 36px;
-  background: var(--color-bg-subtle);
 }
 
 .col-head {

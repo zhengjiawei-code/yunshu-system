@@ -1,11 +1,8 @@
 <template>
   <div class="page-container finance-page">
     <div class="page-header">
-      <div class="page-title">
-        <h2>账单中心</h2>
-        <p class="page-desc">
-          账单全生命周期管理：审核 / 驳回 / 取消审核、结算 / 取消结算、撤销与操作日志。核销账单与后续对账账单共用本页。
-        </p>
+      <div>
+        <h2 class="page-header__title">账单中心</h2>
       </div>
     </div>
 
@@ -79,22 +76,6 @@ async function refresh() {
   flex-direction: column;
   min-height: 0;
   height: 100%;
-}
-
-.page-header {
-  padding-bottom: 8px;
-}
-
-.page-title h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.page-desc {
-  margin: 4px 0 0;
-  font-size: var(--font-size-extra-small);
-  color: var(--color-text-secondary);
 }
 
 </style>

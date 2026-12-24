@@ -99,6 +99,27 @@ export interface BillRecord {
   netAmount: number
   grossReceivable: number
   grossPayable: number
+  /** 网点对账口径快照（V73，仅 bill_type=5 有值） */
+  settleMode?: number | null
+  settleRatio?: number | null
+  settleFormulaId?: number | null
+  settleFormulaName?: string | null
+  settleFormulaVer?: number | null
+  settleExpression?: string | null
+  landingShareFormulaId?: number | null
+  landingShareFormulaName?: string | null
+  landingShareFormulaVer?: number | null
+  landingShareExpression?: string | null
+  landingShareTotal?: number | null
+  allocRule?: number | null
+  allocRuleName?: string | null
+  allocSourceTotal?: number | null
+  allocAmountTotal?: number | null
+  excludedSummary?: string | null
+  excludedCount?: number | null
+  tripDestId?: number | null
+  destDeptId?: number | null
+  reconGroupNo?: string | null
   /** 对账区间：仅对账账单有值 */
   periodStart?: string | null
   periodEnd?: string | null
@@ -161,6 +182,19 @@ export interface BillItem {
   verifyByName?: string | null
   auditByName?: string | null
   settleByName?: string | null
+  /** 网点对账明细快照（V73，仅 bill_type=5 有值） */
+  calcRatio?: number | null
+  allocRule?: number | null
+  allocSourceId?: number | null
+  allocSourceTotal?: number | null
+  allocBase?: number | null
+  allocBaseTotal?: number | null
+  allocRatio?: number | null
+  included?: number | null
+  /** 展示字段：详情接口回填 */
+  tripNo?: string | null
+  subTripNo?: string | null
+  arriveTime?: string | null
 }
 
 export interface BillOplog {
@@ -334,4 +368,167 @@ export interface FinanceTradeDetail {
   originalTrade?: FinanceTradeRecord | null
   refundTrade?: FinanceTradeRecord | null
   oplogs: BillOplog[]
+}
+
+/* ------------------------------ 网点对账 ------------------------------ */
+
+export interface BranchReconBillRef {
+  billId: number
+  billNo: string
+  auditStatus: number
+  settleStatus: number
+  netAmount: number
+  createTime?: string | null
+}
+
+/** 上列表：一行 = 一个子车次（biz_trip_dest），对手方 = 运达网点 */
+export interface BranchReconTripRow {
+  tripDestId: number
+  tripId?: number | null
+  tripNo: string
+  tripName?: string | null
+  subTripNo: string
+  destDeptId?: number | null
+  destDeptName?: string | null
+  arriveTime?: string | null
+  unloadTime?: string | null
+  subStatus?: number | null
+  settleMode?: number | null
+  settleRatio?: number | null
+  allocMethod?: number | null
+  allocMethodName?: string | null
+  waybillCount: number
+  checkedWaybillCount?: number | null
+  collect: number
+  cod: number
+  landingShare: number
+  arriveTransport: number
+  arriveUnload: number
+  arriveOther: number
+  dispatch: number
+  transfer: number
+  /** 可对账余额（= 未对账金额） */
+  net: number
+  landingShareMissing?: number | null
+  /** 1未对账 2对账中 3已对账 4部分对账 */
+  reconStatus: number
+  reconStatusName?: string | null
+  bills: BranchReconBillRef[]
+}
+
+/** 费用明细单元格：一个「运单 × 费用项」，金额已由后端算好（只读） */
+export interface BranchReconCell {
+  feeCode: string
+  feeName: string
+  /** 1加（应收） 2减（应付） */
+  sign: number
+  original: number
+  occupied: number
+  amount: number
+  calcRatio?: number | null
+  allocRule?: number | null
+  allocSourceId?: number | null
+  allocSourceTotal?: number | null
+  allocBase?: number | null
+  allocBaseTotal?: number | null
+  allocRatio?: number | null
+  landingShareStatus?: number | null
+}
+
+export interface BranchReconWaybillRow {
+  waybillId: number
+  waybillNo: string
+  tripDestId: number
+  subTripNo: string
+  customerId?: number | null
+  customerName?: string | null
+  status?: number | null
+  statusName?: string | null
+  signStatus?: number | null
+  signTime?: string | null
+  net: number
+  receivable: number
+  payable: number
+  billNo?: string | null
+  billAuditStatus?: number | null
+  /** 已对账金额：本票在已审核对账账单中的净额合计 */
+  doneAmount?: number | null
+  /** 对账中金额：本票在待审核对账账单中的净额合计 */
+  inProgressAmount?: number | null
+  cells: BranchReconCell[]
+}
+
+export interface BranchReconPage {
+  records: BranchReconTripRow[]
+  total: number
+  page: number
+  pageSize: number
+  summary: Record<string, number>
+}
+
+export interface BranchReconColumn {
+  feeCode: string
+  feeName: string
+  sign: number
+  /** 是否分摊项（到站三项） */
+  alloc: boolean
+}
+
+export interface BranchReconDestDept {
+  id: number
+  deptName: string
+  settleMode: number
+  settleRatio?: number | null
+}
+
+export interface BranchReconExcluded {
+  waybillNo: string
+  feeCode: string
+  feeName: string
+  amount: number
+}
+
+export interface BranchReconPreview {
+  destDeptId: number
+  destDeptName: string
+  settleMode: number
+  settleRatio?: number | null
+  settleFormulaId?: number | null
+  settleFormulaName?: string | null
+  settleFormulaVer?: number | null
+  settleExpression?: string | null
+  landingShareFormulaId?: number | null
+  landingShareFormulaName?: string | null
+  landingShareFormulaVer?: number | null
+  landingShareExpression?: string | null
+  periodStart?: string | null
+  periodEnd?: string | null
+  allocRule?: number | null
+  allocRuleName?: string | null
+  trips: BranchReconTripRow[]
+  waybills: BranchReconWaybillRow[]
+  totals: Record<string, number>
+  checkedWaybillCount: number
+  checkedItemCount: number
+  /** 1收款 2付款 3免收付 */
+  payDirection: number
+  defaultSummary: string
+  warnings: string[]
+  excluded: BranchReconExcluded[]
+}
+
+/** 勾选粒度：运单 × 费用项；items 为空 = 全部勾选 */
+export interface BranchReconCellKey {
+  tripDestId?: number | null
+  waybillId: number
+  feeCode: string
+}
+
+export interface BranchReconStartPayload {
+  tripDestIds: number[]
+  items: BranchReconCellKey[]
+  summary: string
+  agentName?: string | null
+  counterpartyPhone?: string | null
+  payChannelId?: number | null
 }

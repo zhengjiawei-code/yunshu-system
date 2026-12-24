@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">系统配置</h2>
-        <p class="page-header__desc">系统级基础参数与全局打印配置</p>
       </div>
     </div>
 

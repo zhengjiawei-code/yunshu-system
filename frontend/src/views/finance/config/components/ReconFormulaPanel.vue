@@ -65,7 +65,13 @@
               <el-tag v-if="current?.isDefault" size="small" type="warning">默认</el-tag>
             </h4>
             <div class="editor__actions">
-              <el-button v-if="current" size="small" :disabled="current.isDefault" @click="handleSetDefault">
+              <el-button
+                v-if="current"
+                size="small"
+                :disabled="current.isDefault || current.status !== 1"
+                :title="current.status !== 1 ? '停用公式不能设为默认，请先启用' : ''"
+                @click="handleSetDefault"
+              >
                 设为默认
               </el-button>
               <el-button v-if="current" size="small" type="danger" plain @click="handleDelete">
@@ -115,7 +121,7 @@
             :rows="3"
             class="mono-input"
             spellcheck="false"
-            placeholder="ROUND(COLLECT * RATIO / 100, 2)"
+            placeholder="ROUND(COLLECT * RATIO, 2)"
           />
           <p v-if="exprError" class="inline-err">{{ exprError }}</p>
           <p v-else-if="draft.expression" class="inline-ok">
@@ -519,7 +525,10 @@ async function handleToggleStatus(value: boolean | string | number) {
     await updateReconFormulaStatus(target.id, status)
     await loadCatalog()
     const row = shareFormulas.value.find((item) => item.id === target.id) || null
-    if (row) current.value = row
+    if (row) {
+      current.value = row
+      applyFormula(row)
+    }
     if (status === 0 && wasDefault) {
       ElMessage.warning(
         `当前有 ${dependents} 个按比例网点依赖默认公式，停用后需重新指定默认公式，否则这些网点无法发起对账与保存配置`

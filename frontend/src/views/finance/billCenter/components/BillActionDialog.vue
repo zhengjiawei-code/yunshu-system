@@ -368,15 +368,17 @@ const feeRows = computed(() => {
   if (!bill) return []
   const settled = bill.settleStatus === 1
   const rejected = bill.auditStatus === 2
+  const directionSign = bill.billType !== 5 && bill.payDirection === 2 ? -1 : 1
   return (detail.value?.items || []).map((item) => {
     const feeAmount = Number(item.feeAmount) || 0
     const actual = Number(item.actualAmount) || 0
     const verified = (Number(item.verifiedBefore) || 0) + (settled ? actual : 0)
     const pending = (Number(item.pendingBefore) || 0) + (!settled && !rejected ? actual : 0)
     const available = Math.max(0, feeAmount - verified - pending)
+    const polarity = item.sign === 2 ? -1 : 1
     return {
       ...item,
-      signed: (item.sign === 2 ? -1 : 1) * feeAmount,
+      signed: directionSign * polarity * actual,
       verified,
       pending,
       available

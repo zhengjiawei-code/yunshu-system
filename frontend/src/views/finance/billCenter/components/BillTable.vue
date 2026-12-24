@@ -96,7 +96,9 @@
             <span v-else-if="def.key === 'billType'">{{ BILL_TYPE_TEXT[row.billType] || '—' }}</span>
             <span v-else-if="def.key === 'businessType'">{{ BUSINESS_TEXT[row.businessType] || '—' }}</span>
             <span v-else-if="def.key === 'payDirection'">{{ DIRECTION_TEXT[row.payDirection] || '—' }}</span>
-            <span v-else-if="def.key === 'amount'" class="money">{{ formatMoney(row.totalAmount) }}</span>
+            <span v-else-if="def.key === 'amount'" class="money" :class="{ negative: row.totalAmount < 0 }">
+              {{ formatMoney(row.totalAmount) }}
+            </span>
             <span v-else-if="def.key === 'auditStatus'" :class="['status-badge', auditClass(row.auditStatus)]">
               {{ AUDIT_TEXT[row.auditStatus] || '—' }}
             </span>
@@ -160,6 +162,7 @@ import {
 } from '@/utils/financeDict'
 import { downloadCsv } from '@/utils/download'
 import { formatDateTime, formatMoney } from '@/utils/operationDict'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex, summaryMoney } from '@/utils/listSummary'
 import { useUserStore } from '@/stores/user'
 
 defineOptions({ name: 'BillTable' })
@@ -345,14 +348,13 @@ function resetFilters() {
   loadPage()
 }
 
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
+function summaryMethod({ columns }: { columns: Array<{ label: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
   return columns.map((column, index) => {
-    if (index === 0) return `合计（共 ${total.value} 条）`
-    if (column.label === '账单金额') {
-      const value = summary.value.totalAmount
-      return value === undefined ? '—' : formatMoney(value)
-    }
-    return '—'
+    if (index === labelIndex) return summaryLabel(total.value)
+    if (!column.label) return ''
+    if (column.label === '账单金额') return summaryMoney(summary.value.totalAmount)
+    return SUMMARY_EMPTY
   })
 }
 
@@ -466,6 +468,10 @@ defineExpose({ loadPage })
 
 .money {
   font-variant-numeric: tabular-nums;
+}
+
+.money.negative {
+  color: var(--color-danger);
 }
 
 .row-actions {

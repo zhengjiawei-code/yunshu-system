@@ -427,7 +427,8 @@ public class ReconFormulaService {
             context.putAll(waybillVariables(waybill));
         }
         if (request.getRatio() != null) {
-            context.put(ReconFormulaVariables.RATIO, request.getRatio());
+            // 试算入参是百分数（20 = 20%），公式内 RATIO 统一给小数 0.2
+            context.put(ReconFormulaVariables.RATIO, request.getRatio().movePointLeft(2));
         }
         if (request.getVariables() != null) {
             request.getVariables().forEach((key, value) -> {
@@ -445,7 +446,7 @@ public class ReconFormulaService {
         ReconFormulaTrialVO vo = new ReconFormulaTrialVO();
         vo.setFormulaType(formulaType);
         vo.setExpression(compiled.expression());
-        vo.setRatio(context.get(ReconFormulaVariables.RATIO));
+        vo.setRatio(request.getRatio());
         vo.setResult(result);
         if (waybill != null) {
             vo.setWaybillId(waybill.getId());

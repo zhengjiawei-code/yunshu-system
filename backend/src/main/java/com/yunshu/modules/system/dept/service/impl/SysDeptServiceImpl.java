@@ -900,7 +900,7 @@ public class SysDeptServiceImpl implements SysDeptService {
     /**
      * 网点结算配置（V66）：仅 dept_type=5 可配，不随上级继承。
      * <ul>
-     *   <li>0 未配置 / 1 一票一议 → 比例与落货分成公式一律置空（一票一议不计算分成，Q19）；</li>
+     *   <li>1 一票一议（默认，未传或传 0 均归一为一票一议）→ 比例与落货分成公式一律置空（一票一议不计算分成，Q19）；</li>
      *   <li>2 按比例 → 比例必填 0.0001-100；公式留空则自动取系统默认（留空=跟随默认，Q43），
      *       且必须存在并处于启用状态，否则 400 提示去财务配置（Q44）。</li>
      * </ul>
@@ -913,10 +913,13 @@ public class SysDeptServiceImpl implements SysDeptService {
             return;
         }
         int mode = request.getSettleMode() == null
-                ? (existing == null || existing.getSettleMode() == null ? 0 : existing.getSettleMode())
+                ? (existing == null || existing.getSettleMode() == null ? 1 : existing.getSettleMode())
                 : request.getSettleMode();
-        if (mode < 0 || mode > 2) {
-            throw new BizException("结算方式只能是 0未配置 1一票一议 2按比例");
+        if (mode == 0) {
+            mode = 1;
+        }
+        if (mode < 1 || mode > 2) {
+            throw new BizException("结算方式只能是一票一议或按比例");
         }
         node.setSettleMode(mode);
         if (mode != 2) {

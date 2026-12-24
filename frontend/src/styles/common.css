@@ -1370,15 +1370,6 @@ a:hover {
   min-height: 0;
 }
 
-/* 页面标题 */
-.page-title {
-  font-size: var(--font-size-extra-large);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-  letter-spacing: var(--letter-spacing-title);
-  margin-bottom: var(--spacing-lg);
-}
-
 /* 页面内容区 */
 .page-content {
   background-color: var(--color-white);
@@ -1536,11 +1527,10 @@ a:hover {
 }
 
 /* ============================================================
- *  页面头部（标题 + 描述 + 右侧操作）
+ *  页面头部（标题 + 右侧操作）
  *  用法：
  *  <div class="page-header">
- *    <div><h2 class="page-header__title">用户管理</h2>
- *         <p class="page-header__desc">维护账号、角色与权限</p></div>
+ *    <div><h2 class="page-header__title">用户管理</h2></div>
  *    <div class="page-header__actions">...</div>
  *  </div>
  * ============================================================ */
@@ -1561,12 +1551,6 @@ a:hover {
   color: var(--color-text-primary);
   line-height: var(--line-height-tight);
   letter-spacing: var(--letter-spacing-title);
-}
-
-.page-header__desc {
-  margin: 6px 0 0;
-  font-size: var(--font-size-small);
-  color: var(--color-text-secondary);
 }
 
 .page-header__actions {

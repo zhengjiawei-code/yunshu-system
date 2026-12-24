@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">{{ title }}</h2>
-        <p class="page-header__desc">该页面已完成路由与菜单挂载，业务内容待开发</p>
       </div>
     </div>
 

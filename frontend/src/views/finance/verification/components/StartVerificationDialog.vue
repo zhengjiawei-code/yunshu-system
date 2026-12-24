@@ -393,19 +393,6 @@ function scrollToField(target?: HTMLElement | null) {
   field?.scrollIntoView({ block: 'center', behavior: 'smooth' })
 }
 
-/**
- * Element Plus 2.14 的 ElMessage 属性 zIndex 未生效（内部固定用全局递增层级），
- * 这里在渲染后把消息层级提到抽屉（3000）之上，保证提交类错误可见。
- */
-function showErrorToast(message: string) {
-  ElMessage({ type: 'error', message, duration: 5000, showClose: true })
-  window.setTimeout(() => {
-    document.querySelectorAll<HTMLElement>('.el-message').forEach((el) => {
-      el.style.zIndex = '4100'
-    })
-  }, 0)
-}
-
 function buildGroups() {
   // 已核销中/已核过的单据不默认勾选，避免重复核销
   const touched = (row: VerificationRow) =>
@@ -674,9 +661,6 @@ async function submit() {
         : ''
     const message = raw || '发起核销失败，请稍后重试。'
     error.value = message
-    // 请求层已用默认层级弹过同一条错误（会被抽屉遮住），这里关掉后按抽屉之上的层级重弹一次
-    if ((err as { __toasted?: boolean })?.__toasted) ElMessage.closeAll()
-    showErrorToast(message)
   } finally {
     submitting.value = false
   }

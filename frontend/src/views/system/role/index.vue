@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">角色管理</h2>
-        <p class="page-header__desc">维护功能角色与菜单/按钮权限；数据范围由用户管理单独配置</p>
       </div>
     </div>
 
@@ -254,6 +253,7 @@ import { deleteRole, exportRoles, getRolePage } from '@/api/system/role'
 import { useColumnConfig } from '@/composables/useColumnConfig'
 import { isTextMatchMode, type TextMatchMode } from '@/utils/textFilter'
 import { downloadCsv } from '@/utils/download'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex } from '@/utils/listSummary'
 import SmartTable from '@/components/base/SmartTable.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
@@ -425,9 +425,6 @@ async function loadPage() {
     const result = await getRolePage(buildQuery())
     rows.value = result.records
     total.value = result.total
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     loading.value = false
   }
@@ -487,8 +484,12 @@ function applyTextDefault(key: string, value: unknown, setter: (value: string) =
   setter(String(value))
 }
 
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
-  return columns.map((_, index) => (index === 0 ? `合计 ${total.value} 个角色` : ''))
+function summaryMethod({ columns }: { columns: Array<{ label?: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
+  return columns.map((column, index) => {
+    if (index === labelIndex) return summaryLabel(total.value)
+    return column.label ? SUMMARY_EMPTY : ''
+  })
 }
 
 /** 导出：后端按当前筛选全量导出；传 ids 时只导勾选记录 */
@@ -501,9 +502,6 @@ async function handleExport(ids?: number[]) {
     if (ids && ids.length) params.ids = ids.join(',')
     const blob = await exportRoles(params)
     downloadCsv(blob, `角色管理_${exportStamp()}.csv`)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     exporting.value = false
   }
@@ -550,10 +548,7 @@ async function handleDelete(row: RoleRecord) {
     await deleteRole(row.id)
     ElMessage.success('删除成功')
     await loadPage()
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 async function handleSaved() {

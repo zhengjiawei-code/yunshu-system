@@ -189,6 +189,7 @@ import { exportUnloadList, getTripOptions, getUnloadList } from '@/api/transport
 import { downloadCsv, exportStamp } from '@/utils/download'
 import type { UnloadListRow, UnloadListSummary } from '@/types/transport'
 import { formatDateTime, formatMoney, formatQuantity } from '@/utils/operationDict'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex, summaryMoney, summaryQuantity } from '@/utils/listSummary'
 import {
   SUB_STATUS_OPTIONS,
   subStatusTagType,
@@ -422,18 +423,18 @@ function indexMethod(index: number): number {
   return (page.value - 1) * pageSize.value + index + 1
 }
 
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
-  return columns.map((column) => {
+function summaryMethod({ columns }: { columns: Array<{ label: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
+  return columns.map((column, index) => {
+    if (index === labelIndex) return summaryLabel(total.value)
     if (!column.label) return ''
-    if (column.label === '序号') return '合计'
     const def = schema.find((item) => item.label === column.label)
-    if (!def?.summaryKey) return ''
+    if (!def?.summaryKey) return SUMMARY_EMPTY
     const value = summary.value[def.summaryKey as keyof UnloadListSummary]
-    if (value === undefined || value === null) return '—'
     if (def.summaryKey === 'quantity' || def.summaryKey === 'weight' || def.summaryKey === 'volume') {
-      return formatQuantity(value)
+      return summaryQuantity(value)
     }
-    return formatMoney(value)
+    return summaryMoney(value)
   })
 }
 
@@ -565,9 +566,6 @@ async function handleExport(ids?: number[]) {
     if (ids && ids.length) params.ids = ids.join(',')
     const blob = await exportUnloadList(params)
     downloadCsv(blob, `卸货列表_${exportStamp()}.csv`)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     exporting.value = false
   }

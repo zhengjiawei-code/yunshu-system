@@ -98,6 +98,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { createReprintTask, getEffectiveTemplate, getMachineConfig, listTemplates, reportReprintResult } from '@/api/print'
+import { isToasted } from '@/utils/request'
 import type { PrintTemplate, ReprintItem } from '@/types/print'
 import type { WaybillRecord } from '@/types/operation'
 import { computeFingerprint, installersForClient, listPrinters, loadLodop, lodopVersion, printLabel, printReceipt, CLODOP_MISSING_MESSAGE } from '@/utils/lodop'
@@ -216,7 +217,7 @@ async function run(ids: number[]) {
     })
     emit('done')
   } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '补打失败')
+    if (!isToasted(e)) ElMessage.error(e instanceof Error ? e.message : '补打失败')
   } finally {
     running.value = false
   }

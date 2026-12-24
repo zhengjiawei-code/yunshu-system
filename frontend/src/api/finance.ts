@@ -3,6 +3,13 @@ import type {
   BillDetail,
   BillOplog,
   BillRecord,
+  BranchReconCellKey,
+  BranchReconColumn,
+  BranchReconDestDept,
+  BranchReconPage,
+  BranchReconPreview,
+  BranchReconStartPayload,
+  BranchReconWaybillRow,
   FinancePage,
   FinanceTradeDetail,
   FinanceTradeRecord,
@@ -24,12 +31,14 @@ export function getVerificationTab(tab: string) {
   return request<VerificationTab>({ url: `/v1/finance/verification/options/${tab}`, method: 'get' })
 }
 
+/** 发起核销。失败由发起核销弹窗就地提示 */
 export function startVerification(data: StartVerificationPayload, idemKey: string) {
   return request<BillDetail>({
     url: '/v1/finance/verification/start',
     method: 'post',
     data,
-    headers: { 'Idempotency-Key': idemKey }
+    headers: { 'Idempotency-Key': idemKey },
+    silent: true
   })
 }
 
@@ -37,12 +46,13 @@ export function exportVerification(params: Record<string, unknown>) {
   return request<Blob>({ url: '/v1/finance/verification/export', method: 'get', params, responseType: 'blob' })
 }
 
-/** 运单详情 · 核销信息（一个费用项一行） */
+/** 运单详情 · 核销信息（一个费用项一行）。失败由核销面板就地提示 */
 export function getWaybillVerifyInfo(waybillId: number, params: Record<string, unknown> = {}) {
   return request<WaybillVerifyInfo>({
     url: `/v1/finance/verification/waybill/${waybillId}/verify-info`,
     method: 'get',
-    params
+    params,
+    silent: true
   })
 }
 
@@ -91,6 +101,60 @@ export function getBillOplogs(billNo: string) {
 
 export function exportBills(params: Record<string, unknown>) {
   return request<Blob>({ url: '/v1/finance/bills/export', method: 'get', params, responseType: 'blob' })
+}
+
+/* ------------------------------ 网点对账 ------------------------------ */
+
+export function getBranchReconPage(params: Record<string, unknown>) {
+  return request<BranchReconPage>({ url: '/v1/finance/branch-recon/page', method: 'get', params })
+}
+
+export function getBranchReconWaybills(tripDestId: number) {
+  return request<BranchReconWaybillRow[]>({
+    url: '/v1/finance/branch-recon/waybills',
+    method: 'get',
+    params: { tripDestId }
+  })
+}
+
+export function getBranchReconColumns() {
+  return request<BranchReconColumn[]>({ url: '/v1/finance/branch-recon/columns', method: 'get' })
+}
+
+export function getBranchReconDestDepts() {
+  return request<BranchReconDestDept[]>({ url: '/v1/finance/branch-recon/dest-depts', method: 'get' })
+}
+
+export function getBranchReconReadMode() {
+  return request<{ readOnly: boolean; deptId: number | null }>({
+    url: '/v1/finance/branch-recon/read-mode',
+    method: 'get'
+  })
+}
+
+/** 网点对账试算。失败由发起对账抽屉就地提示 */
+export function previewBranchRecon(data: { tripDestIds: number[]; items: BranchReconCellKey[] }) {
+  return request<BranchReconPreview>({
+    url: '/v1/finance/branch-recon/preview',
+    method: 'post',
+    data,
+    silent: true
+  })
+}
+
+/** 发起网点对账。失败由发起对账抽屉就地提示 */
+export function startBranchRecon(data: BranchReconStartPayload, idemKey: string) {
+  return request<BillDetail>({
+    url: '/v1/finance/branch-recon/start',
+    method: 'post',
+    data,
+    headers: { 'Idempotency-Key': idemKey },
+    silent: true
+  })
+}
+
+export function getBranchReconDetail(billId: number) {
+  return request<BillDetail>({ url: `/v1/finance/branch-recon/detail/${billId}`, method: 'get' })
 }
 
 /* ------------------------------ 收支交易明细 ------------------------------ */

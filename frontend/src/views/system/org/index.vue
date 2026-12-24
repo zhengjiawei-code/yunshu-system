@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">机构管理</h2>
-        <p class="page-header__desc">维护集团-公司-部门-分拨中心-网点树形架构与机构级业务授权</p>
       </div>
     </div>
 
@@ -547,13 +546,8 @@
       :parent-id="drawer.parentId"
       :record="drawer.record"
       :tree="treeData"
+      :initial-tab="drawer.initialTab"
       @saved="handleSaved"
-    />
-
-    <dept-auth-drawer
-      v-model="authDrawer.visible"
-      :record="authDrawer.record"
-      @saved="loadPage"
     />
   </div>
 </template>
@@ -569,12 +563,12 @@ import { deleteDept, getDeptPage, getDeptTree } from '@/api/system/dept'
 import { getRegionChildren } from '@/api/system/region'
 import { useColumnConfig } from '@/composables/useColumnConfig'
 import { isTextMatchMode, type TextMatchMode } from '@/utils/textFilter'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex } from '@/utils/listSummary'
 import StatusTag from '@/components/base/StatusTag.vue'
 import SmartTable from '@/components/base/SmartTable.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
 import DeptFormDrawer from './components/DeptFormDrawer.vue'
-import DeptAuthDrawer from './components/DeptAuthDrawer.vue'
 
 defineOptions({ name: 'SystemOrg' })
 
@@ -800,19 +794,13 @@ const drawer = reactive<{
   mode: 'create' | 'edit'
   parentId: number
   record: DeptNode | null
+  initialTab: 'basic' | 'auth'
 }>({
   visible: false,
   mode: 'create',
   parentId: HQ_ID,
-  record: null
-})
-
-const authDrawer = reactive<{
-  visible: boolean
-  record: DeptNode | null
-}>({
-  visible: false,
-  record: null
+  record: null,
+  initialTab: 'basic'
 })
 
 function typeTag(type: number) {
@@ -916,10 +904,7 @@ async function handleProvinceFilter() {
   if (filters.provinceCode) {
     try {
       filterCityOptions.value = await getRegionChildren(filters.provinceCode)
-    } catch (error) {
-      const message = (error as { message?: string })?.message
-      if (message) ElMessage.error(message)
-    }
+    } catch {}
   }
   onFilterChange()
 }
@@ -927,10 +912,7 @@ async function handleProvinceFilter() {
 async function loadProvinceOptions() {
   try {
     provinceOptions.value = await getRegionChildren('0')
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 async function loadPage() {
@@ -939,9 +921,6 @@ async function loadPage() {
     const result = await getDeptPage(buildQuery())
     rows.value = result.records
     total.value = result.total
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     loading.value = false
   }
@@ -954,9 +933,6 @@ async function loadData() {
     if (!findDept(treeData.value, selectedId.value)) {
       selectedId.value = HQ_ID
     }
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     loading.value = false
   }
@@ -1101,8 +1077,12 @@ function applyTextDefault(key: string, value: unknown, setter: (value: string) =
   setter(String(value))
 }
 
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
-  return columns.map((_, index) => (index === 0 ? `合计 ${total.value} 个机构` : ''))
+function summaryMethod({ columns }: { columns: Array<{ label?: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
+  return columns.map((column, index) => {
+    if (index === labelIndex) return summaryLabel(total.value)
+    return column.label ? SUMMARY_EMPTY : ''
+  })
 }
 
 /** 导出：跟随当前筛选与可见列，导出全部页 */
@@ -1136,10 +1116,7 @@ async function handleExport() {
     link.click()
     URL.revokeObjectURL(url)
     ElMessage.success(`已导出 ${result.total} 条`)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 function csvCell(value: string): string {
@@ -1156,6 +1133,7 @@ function openCreate(parentId = HQ_ID) {
   drawer.mode = 'create'
   drawer.parentId = parentId
   drawer.record = null
+  drawer.initialTab = 'basic'
   drawer.visible = true
 }
 
@@ -1163,12 +1141,16 @@ function openEdit(row: DeptNode) {
   drawer.mode = 'edit'
   drawer.parentId = row.parentId
   drawer.record = row
+  drawer.initialTab = 'basic'
   drawer.visible = true
 }
 
 function openAuth(row: DeptNode) {
-  authDrawer.record = row
-  authDrawer.visible = true
+  drawer.mode = 'edit'
+  drawer.parentId = row.parentId
+  drawer.record = row
+  drawer.initialTab = 'auth'
+  drawer.visible = true
 }
 
 async function handleDelete(row: DeptNode) {
@@ -1190,10 +1172,7 @@ async function handleDelete(row: DeptNode) {
     await deleteDept(row.id)
     ElMessage.success('删除成功')
     await loadData()
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 async function handleSaved() {

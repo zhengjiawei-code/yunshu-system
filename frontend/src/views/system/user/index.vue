@@ -3,9 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">用户管理</h2>
-        <p class="page-header__desc">
-          维护登录账号、所属机构、角色与账号级直授；数据范围默认本机构及以下，过滤开关未启用
-        </p>
       </div>
     </div>
 
@@ -407,6 +404,7 @@ import { getRoleOptions } from '@/api/system/role'
 import { useColumnConfig } from '@/composables/useColumnConfig'
 import { isTextMatchMode, type TextMatchMode } from '@/utils/textFilter'
 import { downloadCsv } from '@/utils/download'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex } from '@/utils/listSummary'
 import SmartTable from '@/components/base/SmartTable.vue'
 import ColumnFilter from '@/components/base/ColumnFilter.vue'
 import ColumnSettingTrigger from '@/components/base/ColumnSettingTrigger.vue'
@@ -644,9 +642,6 @@ async function loadPage() {
     const result = await getUserPage(buildQuery())
     rows.value = result.records
     total.value = result.total
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     loading.value = false
   }
@@ -776,8 +771,12 @@ function applyTextDefault(key: string, value: unknown, setter: (value: string) =
   setter(String(value))
 }
 
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
-  return columns.map((_, index) => (index === 0 ? `合计 ${total.value} 个用户` : ''))
+function summaryMethod({ columns }: { columns: Array<{ label?: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
+  return columns.map((column, index) => {
+    if (index === labelIndex) return summaryLabel(total.value)
+    return column.label ? SUMMARY_EMPTY : ''
+  })
 }
 
 /** 导出：后端按当前筛选全量导出；传 ids 时只导勾选记录 */
@@ -790,9 +789,6 @@ async function handleExport(ids?: number[]) {
     if (ids && ids.length) params.ids = ids.join(',')
     const blob = await exportUsers(params)
     downloadCsv(blob, `用户管理_${exportStamp()}.csv`)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     exporting.value = false
   }
@@ -838,10 +834,7 @@ async function handleResetPassword(row: UserRecord) {
   try {
     await resetUserPassword(row.id)
     ElMessage.success('密码已重置为 123456')
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 /** 行内启停：二次确认；失败时重拉列表回滚为服务端状态 */
@@ -871,9 +864,7 @@ async function applyStatusChange(row: UserRecord, value: boolean) {
     await changeUserStatus(row.id, value)
     row.status = value
     ElMessage.success(value ? '已启用' : '已停用')
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    ElMessage.error(message || '状态更新失败')
+  } catch {
     // 回滚界面与服务端一致（超管/本人等拦截场景）
     await loadPage()
   } finally {
@@ -897,10 +888,7 @@ async function handleDelete(row: UserRecord) {
     await deleteUser(row.id)
     ElMessage.success('删除成功')
     await loadPage()
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 async function handleSaved() {

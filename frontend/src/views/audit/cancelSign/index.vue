@@ -212,6 +212,7 @@ import type { ColumnDef, ColumnItemState } from '@/composables/useColumnConfig'
 import { useColumnConfig } from '@/composables/useColumnConfig'
 import type { TextMatchMode } from '@/utils/textFilter'
 import { formatDateTime, statusTagType, statusText } from '@/utils/operationDict'
+import { SUMMARY_EMPTY, summaryLabel } from '@/utils/listSummary'
 import { createExportTask, downloadExportTask, getExportTask } from '@/api/operation'
 import {
   approveCancelApply,
@@ -419,8 +420,11 @@ function resetFilters() {
   loadPage()
 }
 
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
-  return columns.map((column) => (column.label === '序号' ? `合计（共 ${total.value} 条）` : ''))
+function summaryMethod({ columns }: { columns: Array<{ label?: string; property?: string }> }) {
+  return columns.map((column) => {
+    if (column.label === '序号') return summaryLabel(total.value)
+    return column.label ? SUMMARY_EMPTY : ''
+  })
 }
 
 /* ---------- 选择与审批 ---------- */
@@ -662,17 +666,6 @@ onBeforeUnmount(() => {
 .audit-table :deep(.el-table__body td) {
   height: 42px;
   padding: 0;
-}
-
-.audit-table :deep(.el-table__footer-wrapper) {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-}
-
-.audit-table :deep(.el-table__footer td) {
-  height: 36px;
-  background: var(--color-bg-subtle);
 }
 
 .col-head {

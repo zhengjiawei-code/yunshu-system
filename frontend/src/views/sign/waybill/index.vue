@@ -223,6 +223,7 @@ import {
   statusTagType,
   statusText
 } from '@/utils/operationDict'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex, summaryMoney, summaryQuantity } from '@/utils/listSummary'
 import { createExportTask, downloadExportTask, getExportTask } from '@/api/operation'
 import { getPendingSignaturePage, getSignedSignaturePage } from '@/api/signature'
 import type { ExportTask } from '@/types/operation'
@@ -509,15 +510,15 @@ function resetFilters() {
   loadPage()
 }
 
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
-  return columns.map((column) => {
+function summaryMethod({ columns }: { columns: Array<{ label: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
+  return columns.map((column, index) => {
+    if (index === labelIndex) return summaryLabel(total.value)
     if (!column.label) return ''
-    if (column.label === '序号') return `合计（共 ${total.value} 条）`
     const def = currentSchema.value.find((item) => item.label === column.label)
-    if (!def?.numeric || !isVisible(def.key)) return ''
+    if (!def?.numeric || !isVisible(def.key)) return SUMMARY_EMPTY
     const value = summary.value[def.key]
-    if (value === undefined || value === null) return '—'
-    return def.numeric === 'money' ? formatMoney(value) : formatQuantity(value)
+    return def.numeric === 'money' ? summaryMoney(value) : summaryQuantity(value)
   })
 }
 
@@ -725,17 +726,6 @@ onBeforeUnmount(() => {
 .sign-table :deep(.el-table__body td) {
   height: 42px;
   padding: 0;
-}
-
-.sign-table :deep(.el-table__footer-wrapper) {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-}
-
-.sign-table :deep(.el-table__footer td) {
-  height: 36px;
-  background: var(--color-bg-subtle);
 }
 
 .col-head {

@@ -73,10 +73,8 @@ async function onChange() {
     await updateTransferServices(props.row.id, payload)
     ElMessage.success('已保存')
     emit('updated', payload)
-  } catch (error) {
+  } catch {
     syncForm()
-    const message = (error as { message?: string })?.message
-    ElMessage.error(message || '保存失败')
   } finally {
     saving.value = false
   }

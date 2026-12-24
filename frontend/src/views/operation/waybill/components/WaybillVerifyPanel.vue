@@ -134,6 +134,7 @@ import {
 } from '@/utils/financeDict'
 import { downloadCsv } from '@/utils/download'
 import { formatDateTime, formatMoney } from '@/utils/operationDict'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex, summaryMoney } from '@/utils/listSummary'
 import { useUserStore } from '@/stores/user'
 
 defineOptions({ name: 'WaybillVerifyPanel' })
@@ -307,13 +308,15 @@ function auditClass(status: number): string {
   return 'is-warning'
 }
 
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
+function summaryMethod({ columns }: { columns: Array<{ label: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
   return columns.map((column, index) => {
-    if (index === 0) return `合计（共 ${rows.value.length} 条费用）`
-    if (column.label === '核销金额') return formatMoney(summary.value.amount ?? 0)
-    if (column.label === '已核金额') return formatMoney(summary.value.settledAmount ?? 0)
-    if (column.label === '未核金额') return formatMoney(summary.value.unsettledAmount ?? 0)
-    return ''
+    if (index === labelIndex) return summaryLabel(rows.value.length)
+    if (!column.label) return ''
+    if (column.label === '核销金额') return summaryMoney(summary.value.amount)
+    if (column.label === '已核金额') return summaryMoney(summary.value.settledAmount)
+    if (column.label === '未核金额') return summaryMoney(summary.value.unsettledAmount)
+    return SUMMARY_EMPTY
   })
 }
 

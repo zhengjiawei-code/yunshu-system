@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">车型管理</h2>
-        <p class="page-header__desc">维护车型名称、车长与使用范围；列头可筛选、排序，支持列配置、导出与单元格复制</p>
       </div>
     </div>
 

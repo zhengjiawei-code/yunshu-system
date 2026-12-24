@@ -1257,6 +1257,36 @@ defineExpose({
 </script>
 
 <style scoped>
+/* 列表合计行统一格式：贴底固定、高度/底色/字重/数字字体全项目一份，页面不再各自声明 */
+:deep(.el-table__footer-wrapper) {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+
+:deep(.el-table__footer-wrapper td.el-table__cell) {
+  height: 36px;
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+:deep(.el-table__footer-wrapper .cell) {
+  font-family: var(--font-family-number);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 合计标签落在首个数据列（序号列或首列），窄列下文字需越过相邻固定列完整显示，故提高其层叠层级 */
+:deep(.el-table__footer-wrapper tr > td.el-table__cell:first-child:not(.el-table-column--selection)),
+:deep(.el-table__footer-wrapper tr:has(> td.el-table__cell.el-table-column--selection:first-child) > td.el-table__cell:nth-child(2)) {
+  z-index: 4;
+}
+
+:deep(.el-table__footer-wrapper tr > td.el-table__cell:first-child:not(.el-table-column--selection):not(.el-table-fixed-column--left)),
+:deep(.el-table__footer-wrapper tr:has(> td.el-table__cell.el-table-column--selection:first-child) > td.el-table__cell:nth-child(2):not(.el-table-fixed-column--left)) {
+  position: relative;
+}
+
 /* 全局行高亮：当前行与勾选行共用同一底色 */
 :deep(.el-table__body tr.is-current-row > td.el-table__cell),
 :deep(.el-table__body tr.is-selected-row > td.el-table__cell) {

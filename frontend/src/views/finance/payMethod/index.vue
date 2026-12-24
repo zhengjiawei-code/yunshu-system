@@ -1,11 +1,8 @@
 <template>
   <div class="page-container finance-page">
     <div class="page-header">
-      <div class="page-title">
-        <h2>收支方式</h2>
-        <p class="page-desc">
-          按机构维护收付款账户；停用后不可被新账单引用，历史账单保留快照不受影响。
-        </p>
+      <div>
+        <h2 class="page-header__title">收支方式</h2>
       </div>
     </div>
 
@@ -388,22 +385,6 @@ async function handleExport(ids?: number[]) {
   flex-direction: column;
   min-height: 0;
   height: 100%;
-}
-
-.page-header {
-  padding-bottom: 8px;
-}
-
-.page-title h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.page-desc {
-  margin: 4px 0 0;
-  font-size: var(--font-size-extra-small);
-  color: var(--color-text-secondary);
 }
 
 .panel-bar {

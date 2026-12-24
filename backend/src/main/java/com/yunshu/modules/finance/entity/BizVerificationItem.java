@@ -93,6 +93,43 @@ public class BizVerificationItem {
 
     private String settleByName;
 
+    /* ---------- 网点对账计算/分摊/勾选快照（V73，仅 bill_type=5 使用） ---------- */
+
+    /** 计算项比例快照(%)：落货分成(RCP01)存该票适用比例，其它费用项为 NULL */
+    private BigDecimal calcRatio;
+
+    /** 分摊规则快照：1按重量 2按体积 3按重泡比计费重量；仅分摊项有值 */
+    private Integer allocRule;
+
+    /** 分摊来源：承载原费用的子车次 biz_trip_dest.id */
+    private Long allocSourceId;
+
+    /** 分摊组原额（该子车次该费用项的原额） */
+    private BigDecimal allocSourceTotal;
+
+    /** 本票分摊基数 */
+    private BigDecimal allocBase;
+
+    /** 分摊组基数合计 */
+    private BigDecimal allocBaseTotal;
+
+    /** 本票分摊占比 = alloc_base / alloc_base_total */
+    private BigDecimal allocRatio;
+
+    /** 是否参与本次对账：1参与 0未参与 */
+    private Integer included;
+
+    /** 展示用：车次号 / 子车次号（不落库，网点对账详情按 trip_dest_id 回填） */
+    @TableField(exist = false)
+    private String tripNo;
+
+    @TableField(exist = false)
+    private String subTripNo;
+
+    /** 展示用：子车次到车时间（不落库，详情按 trip_dest_id 回填） */
+    @TableField(exist = false)
+    private LocalDateTime arriveTime;
+
     private LocalDateTime createTime;
 
     private LocalDateTime updateTime;

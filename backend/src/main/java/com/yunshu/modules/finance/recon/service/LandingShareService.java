@@ -79,6 +79,8 @@ public class LandingShareService {
     public static final int SOURCE_COMPENSATE = 3;
     /** 4=对账前补算（预留，对账取数属 P1） */
     public static final int SOURCE_RECON = 4;
+    /** 5=运单改单后按最新金额重算 */
+    public static final int SOURCE_AMEND = 5;
 
     private static final int SETTLE_MODE_RATIO = 2;
     private static final BigDecimal HUNDRED = new BigDecimal("100");
@@ -132,6 +134,40 @@ public class LandingShareService {
                 .set("landing_share_calc_source", null);
         tripWaybillMapper.update(null, update);
         syncWaybillTotals(rows.stream().map(BizTripWaybill::getWaybillId).toList());
+    }
+
+    /**
+     * 运单改单涉及金额/货物变化后重算该票落货分成（README §3.9 延伸）：
+     * 只重算已发车未关闭、且未生成对账账单的车次；未发车车次发车时照常计算，
+     * 已关闭/已对账车次保留原快照（对账金额已冻结）。计算失败不阻断改单，落 status=2 等补偿任务。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    @DS("master")
+    public void recalcForWaybill(Long waybillId, Long operator) {
+        if (waybillId == null) {
+            return;
+        }
+        List<BizTripWaybill> rows = tripWaybillMapper.selectList(Wrappers.<BizTripWaybill>lambdaQuery()
+                .eq(BizTripWaybill::getWaybillId, waybillId)
+                .isNotNull(BizTripWaybill::getTripId)
+                .orderByAsc(BizTripWaybill::getId));
+        if (rows.isEmpty()) {
+            return;
+        }
+        Map<Long, List<BizTripWaybill>> byTrip = rows.stream()
+                .collect(Collectors.groupingBy(BizTripWaybill::getTripId, LinkedHashMap::new, Collectors.toList()));
+        for (Map.Entry<Long, List<BizTripWaybill>> entry : byTrip.entrySet()) {
+            Long tripId = entry.getKey();
+            BizTrip trip = tripMapper.selectById(tripId);
+            if (trip == null || !isDeparted(trip.getTripStatus())) {
+                continue;
+            }
+            if (hasReconBill(tripId)) {
+                log.warn("改单重算落货分成跳过：车次已生成对账账单 tripId={} waybillId={}", tripId, waybillId);
+                continue;
+            }
+            calc(tripId, entry.getValue(), SOURCE_AMEND, operator, false);
+        }
     }
 
     /* ---------------- 人工重算 ---------------- */
@@ -313,7 +349,8 @@ public class LandingShareService {
             throw new BizException(400, "配载单元对应运单不存在：" + row.getWaybillNo());
         }
         Map<String, BigDecimal> context = reconFormulaService.waybillVariables(waybill);
-        context.put(ReconFormulaVariables.RATIO, ratio);
+        // 机构授权里维护的是百分数（20 表示 20%），公式内 RATIO 直接给小数比例 0.2，公式无需再 /100
+        context.put(ReconFormulaVariables.RATIO, ratio.movePointLeft(2));
         BigDecimal share = plan.compiled().eval(context);
         if (share.signum() < 0) {
             throw new BizException(400, "网点【" + dept.getDeptName()

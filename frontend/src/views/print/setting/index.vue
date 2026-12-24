@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">打印机设置</h2>
-        <p class="page-header__desc">个人级 · 选择这台电脑要用的打印机 + 我的小票模版</p>
       </div>
     </div>
 
@@ -228,6 +227,7 @@ import {
   updateTemplate
 } from '@/api/print'
 import { getWaybillPage } from '@/api/operation'
+import { isToasted } from '@/utils/request'
 import type { MachineConfig, PrintTemplate } from '@/types/print'
 import { useUserStore } from '@/stores/user'
 import {
@@ -401,7 +401,7 @@ async function testPrint(type: 'LABEL' | 'RECEIPT') {
     else await printReceipt(lodop.value, task, draft.receiptPrinter)
     ElMessage.success('已发送测试打印')
   } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '测试打印失败')
+    if (!isToasted(e)) ElMessage.error(e instanceof Error ? e.message : '测试打印失败')
   } finally {
     testing.value = false
   }
@@ -513,19 +513,6 @@ onMounted(async () => {
 .print-setting {
   height: 100%;
   overflow: hidden;
-}
-.print-setting :deep(.page-header) {
-  flex: none;
-  margin-bottom: 6px;
-}
-.print-setting :deep(.page-header__title) {
-  font-size: 18px;
-  line-height: 24px;
-}
-.print-setting :deep(.page-header__desc) {
-  margin-top: 2px;
-  font-size: 12px;
-  line-height: 16px;
 }
 .print-setting :deep(.page-content) {
   flex: 1;

@@ -158,9 +158,6 @@ watch(
       deniedIds.value = perms.deniedIds
       await nextTick()
       applyCheckedKeys()
-    } catch (error) {
-      const message = (error as { message?: string })?.message
-      if (message) ElMessage.error(message)
     } finally {
       loading.value = false
     }
@@ -186,9 +183,6 @@ async function handleSubmit() {
     ElMessage.success('权限已保存')
     visible.value = false
     emit('saved')
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     submitting.value = false
   }

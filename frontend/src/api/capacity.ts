@@ -119,6 +119,7 @@ export function deleteDriver(id: number) {
 
 /* ------------------------------ 证件文件 ------------------------------ */
 
+/** 证件上传：失败由上传组件在框内就地提示 */
 export function uploadVehicleFile(file: File, docType: string, side?: string) {
   const data = new FormData()
   data.append('file', file)
@@ -128,7 +129,8 @@ export function uploadVehicleFile(file: File, docType: string, side?: string) {
     url: '/v1/capacity/vehicle-files',
     method: 'post',
     data,
-    headers: { 'Content-Type': 'multipart/form-data' }
+    headers: { 'Content-Type': 'multipart/form-data' },
+    silent: true
   })
 }
 

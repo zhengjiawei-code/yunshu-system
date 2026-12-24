@@ -268,6 +268,7 @@ import {
   tripStatusText
 } from '@/utils/transportDict'
 import { formatDateTime, formatMoney, formatQuantity } from '@/utils/operationDict'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex, summaryMoney, summaryQuantity } from '@/utils/listSummary'
 import TripFormDrawer from './components/TripFormDrawer.vue'
 import TripActionDialog from './components/TripActionDialog.vue'
 
@@ -734,18 +735,18 @@ function onSelectionChange(selection: TripRecord[]) {
 }
 
 /** 合计行：仅汇总后端 summary 提供且列标注过的字段 */
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
-  return columns.map((column) => {
+function summaryMethod({ columns }: { columns: Array<{ label: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
+  return columns.map((column, index) => {
+    if (index === labelIndex) return summaryLabel(total.value)
     if (!column.label) return ''
-    if (column.label === '序号') return '合计'
     const def = schema.find((item) => item.label === column.label)
-    if (!def?.summaryKey) return ''
+    if (!def?.summaryKey) return SUMMARY_EMPTY
     const value = summary.value[def.summaryKey as keyof TripPageSummary]
-    if (value === undefined || value === null) return '—'
     if (def.summaryKey === 'quantity' || def.summaryKey === 'weight' || def.summaryKey === 'volume') {
-      return formatQuantity(value)
+      return summaryQuantity(value)
     }
-    return formatMoney(value)
+    return summaryMoney(value)
   })
 }
 
@@ -1048,17 +1049,6 @@ onBeforeUnmount(() => {
 .trip-table :deep(.el-table__body td) {
   height: 42px;
   padding: 0;
-}
-
-.trip-table :deep(.el-table__footer-wrapper) {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-}
-
-.trip-table :deep(.el-table__footer td) {
-  height: 36px;
-  background: var(--color-bg-subtle);
 }
 
 .link-cell {

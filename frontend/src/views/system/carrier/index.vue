@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">承运商管理</h2>
-        <p class="page-header__desc">维护外转/直达路由使用的承运商主数据，归属机构由创建人主机构自动写入</p>
       </div>
     </div>
 
@@ -319,6 +318,7 @@ import type { ColumnDef, ColumnItemState } from '@/composables/useColumnConfig'
 import { deleteCarrier, exportCarriers, getCarrierPage } from '@/api/system/carrier'
 import { getManageScope } from '@/api/system/dept'
 import { useColumnConfig } from '@/composables/useColumnConfig'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex } from '@/utils/listSummary'
 import { isTextMatchMode, type TextMatchMode } from '@/utils/textFilter'
 import { formatDateTime } from '@/utils/operationDict'
 import { downloadCsv } from '@/utils/download'
@@ -500,9 +500,6 @@ async function loadPage() {
     const result = await getCarrierPage(buildQuery())
     rows.value = result.records
     total.value = result.total
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     loading.value = false
   }
@@ -618,8 +615,12 @@ function applyTextDefault(key: string, value: unknown, setter: (value: string) =
 }
 
 /** 合计：仅展示总条数（标准列表口径） */
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
-  return columns.map((_, index) => (index === 0 ? '' : index === 1 ? `合计 ${total.value} 个承运商` : ''))
+function summaryMethod({ columns }: { columns: Array<{ label?: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
+  return columns.map((column, index) => {
+    if (index === labelIndex) return summaryLabel(total.value)
+    return column.label ? SUMMARY_EMPTY : ''
+  })
 }
 
 /** 导出：后端按当前筛选全量导出；传 ids 时只导勾选记录 */
@@ -632,9 +633,6 @@ async function handleExport(ids?: number[]) {
     if (ids && ids.length) params.ids = ids.join(',')
     const blob = await exportCarriers(params)
     downloadCsv(blob, `承运商管理_${exportStamp()}.csv`)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     exporting.value = false
   }
@@ -676,10 +674,7 @@ async function handleDelete(row: CarrierRecord) {
     await deleteCarrier(row.id)
     ElMessage.success('删除成功')
     await loadPage()
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 onMounted(async () => {

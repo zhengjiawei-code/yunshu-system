@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">财务配置</h2>
-        <p class="page-header__desc">总部级财务配置：费用管理、运单毛利公式、结算公式（含落货分成）分 Tab 维护</p>
       </div>
     </div>
 

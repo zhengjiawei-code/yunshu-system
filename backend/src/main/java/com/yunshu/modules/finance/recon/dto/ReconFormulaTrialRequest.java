@@ -23,7 +23,7 @@ public class ReconFormulaTrialRequest {
     @Schema(description = "草稿表达式：优先于 formulaId")
     private String expression;
 
-    @Schema(description = "结算比例(%)：落货分成公式里的 RATIO 取该值")
+    @Schema(description = "结算比例(%)：输入 20 表示 20%，落货分成公式里的 RATIO 取 0.2")
     private BigDecimal ratio;
 
     @Schema(description = "样例运单ID：落货分成试算按该票金额字段取数")

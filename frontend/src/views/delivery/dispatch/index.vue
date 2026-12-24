@@ -199,6 +199,7 @@ import {
   formatQuantity,
   statusText
 } from '@/utils/operationDict'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex, summaryMoney, summaryQuantity } from '@/utils/listSummary'
 import { getDispatchWaybillPage, removeDispatchItems, exportDispatchList } from '@/api/delivery'
 import { downloadCsv, exportStamp } from '@/utils/download'
 import type { DispatchWaybillRecord } from '@/types/delivery'
@@ -451,15 +452,15 @@ function resetFilters() {
   loadPage()
 }
 
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
-  return columns.map((column) => {
+function summaryMethod({ columns }: { columns: Array<{ label: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
+  return columns.map((column, index) => {
+    if (index === labelIndex) return summaryLabel(total.value)
     if (!column.label) return ''
-    if (column.label === '序号') return `合计（共 ${total.value} 条）`
     const def = schema.find((item) => item.label === column.label)
-    if (!def?.numeric || !isVisible(def.key)) return ''
+    if (!def?.numeric || !isVisible(def.key)) return SUMMARY_EMPTY
     const value = summary.value[def.key]
-    if (value === undefined || value === null) return '—'
-    return def.numeric === 'money' ? formatMoney(value) : formatQuantity(value)
+    return def.numeric === 'money' ? summaryMoney(value) : summaryQuantity(value)
   })
 }
 
@@ -482,9 +483,6 @@ async function handleExport(ids?: number[]) {
     if (ids && ids.length) params.ids = ids.join(',')
     const blob = await exportDispatchList(params)
     downloadCsv(blob, `货物派送_${exportStamp()}.csv`)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     exporting.value = false
   }
@@ -677,17 +675,6 @@ onBeforeUnmount(() => {
 .dispatch-table :deep(.el-table__body td) {
   height: 42px;
   padding: 0;
-}
-
-.dispatch-table :deep(.el-table__footer-wrapper) {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-}
-
-.dispatch-table :deep(.el-table__footer td) {
-  height: 36px;
-  background: var(--color-bg-subtle);
 }
 
 .dispatch-table :deep(.is-signed-row) {

@@ -1,5 +1,7 @@
 <template>
   <page-drawer v-model="visible" :title="drawerTitle" :size="640">
+    <el-tabs v-model="activeTab" class="dept-tabs">
+      <el-tab-pane label="基础信息" name="basic">
     <el-form
       ref="formRef"
       :model="form"
@@ -214,10 +216,107 @@
         />
       </el-form-item>
     </el-form>
+      </el-tab-pane>
+
+      <el-tab-pane label="网点授权" name="auth">
+        <section class="auth-section">
+          <h4 class="auth-section__title">业务能力</h4>
+          <div class="auth-list">
+            <div class="auth-item">
+              <div class="auth-item__main">
+                <div class="auth-item__title">能否发货</div>
+                <div class="auth-item__desc">开启后，该机构可作为发货机构开单；开单模块保存时校验</div>
+              </div>
+              <el-switch v-model="form.allowShip" />
+            </div>
+            <div class="auth-item">
+              <div class="auth-item__main">
+                <div class="auth-item__title">能否到货</div>
+                <div class="auth-item__desc">开启后，该机构可作为到货机构；到货卸车模块校验</div>
+              </div>
+              <el-switch v-model="form.allowArrival" />
+            </div>
+            <div class="auth-item">
+              <div class="auth-item__main">
+                <div class="auth-item__title">现付未付开单</div>
+                <div class="auth-item__desc">开启后，客户现付运费未结清也可开单；资金风险，默认关闭</div>
+              </div>
+              <el-switch v-model="form.allowPrepaidUnpaid" />
+            </div>
+            <div class="auth-item">
+              <div class="auth-item__main">
+                <div class="auth-item__title">到付未付签收</div>
+                <div class="auth-item__desc">开启后，到付运费未结清也可签收；资金风险，默认关闭</div>
+              </div>
+              <el-switch v-model="form.allowCollectUnpaidSign" />
+            </div>
+          </div>
+        </section>
+
+        <section class="auth-section">
+          <h4 class="auth-section__title">结算配置</h4>
+          <p v-if="!isOutlet" class="auth-section__placeholder">
+            结算方式仅末端网点（机构类型=网点）可维护；其它类型不参与网点对账。
+          </p>
+          <template v-else>
+            <el-radio-group v-model="form.settleMode" class="settle-mode">
+              <el-radio :value="1">一票一议</el-radio>
+              <el-radio :value="2">按比例</el-radio>
+            </el-radio-group>
+
+            <div v-if="form.settleMode === 2" class="settle-fields">
+              <div class="settle-field">
+                <span class="settle-field__label">结算比例<em>*</em></span>
+                <el-input-number
+                  v-model="form.settleRatio"
+                  :min="0.0001"
+                  :max="100"
+                  :precision="4"
+                  :step="0.1"
+                  size="small"
+                  controls-position="right"
+                />
+                <span class="settle-field__unit">%</span>
+              </div>
+              <div class="settle-field">
+                <span class="settle-field__label">落货分成公式</span>
+                <el-select
+                  v-model="form.landingShareFormulaId"
+                  size="small"
+                  clearable
+                  placeholder="留空=跟随系统默认公式"
+                  class="settle-field__select"
+                >
+                  <el-option
+                    v-for="item in formulaOptions"
+                    :key="item.id"
+                    :label="`${item.formulaName}（v${item.version}）${item.isDefault ? ' · 默认' : ''}`"
+                    :value="item.id"
+                  />
+                </el-select>
+              </div>
+              <p class="settle-hint">
+                结算比例按百分数填写（如 20 表示 20%，公式内 RATIO = 0.2，无需再除以 100）；每票分成 = ROUND(公式结果, 2)；留空表示跟随系统默认公式，
+                <template v-if="defaultFormula">当前默认：{{ defaultFormula.formulaName }}</template>
+                <template v-else>当前系统还没有可用默认公式，请先在 财务配置 → 对账公式 设置</template>。
+              </p>
+            </div>
+            <p v-else class="settle-hint">
+              一票一议：不计算落货分成，对账时直接在费用明细里逐项确认金额。
+            </p>
+          </template>
+        </section>
+
+        <p class="auth-note">
+          业务授权按机构独立生效，<strong>不随父机构自动继承</strong>；这里的开关控制“这个机构能不能做这类业务”，
+          与角色的菜单/按钮功能权限是两回事，两者同时校验。
+        </p>
+      </el-tab-pane>
+    </el-tabs>
 
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="handleSubmit">确定</el-button>
+      <el-button type="primary" :loading="submitting" @click="handleSubmit">保存</el-button>
     </template>
   </page-drawer>
 </template>
@@ -230,6 +329,8 @@ import type { DeptNature, DeptNode, DeptSavePayload, DeptType } from '@/types/de
 import type { RegionNode } from '@/types/region'
 import { createDept, updateDept } from '@/api/system/dept'
 import { getRegionChildren, recognizeAddress } from '@/api/system/region'
+import { listReconFormulas } from '@/api/system/reconFormula'
+import type { ReconFormula } from '@/types/reconFormula'
 import { useUserStore } from '@/stores/user'
 import PageDrawer from '@/components/base/PageDrawer.vue'
 
@@ -239,6 +340,8 @@ const props = defineProps<{
   parentId: number
   record: DeptNode | null
   tree: DeptNode[]
+  /** 打开时定位的 Tab：编辑/新增默认基础信息，列表「机构授权」按钮定位到授权 Tab */
+  initialTab?: 'basic' | 'auth'
 }>()
 
 const emit = defineEmits<{
@@ -285,6 +388,10 @@ const visible = computed({
 const formRef = ref<FormInstance>()
 const submitting = ref(false)
 const userStore = useUserStore()
+const activeTab = ref<'basic' | 'auth'>('basic')
+
+const formulaOptions = ref<ReconFormula[]>([])
+const defaultFormula = computed(() => formulaOptions.value.find((item) => item.isDefault) || null)
 
 const form = reactive({
   parentId: 0 as number | null,
@@ -302,7 +409,14 @@ const form = reactive({
   applyCompanyIds: [] as number[],
   sortOrder: 10,
   status: true,
-  remark: ''
+  remark: '',
+  allowShip: true,
+  allowArrival: true,
+  allowPrepaidUnpaid: false,
+  allowCollectUnpaidSign: false,
+  settleMode: 1 as 1 | 2,
+  settleRatio: undefined as number | undefined,
+  landingShareFormulaId: undefined as number | undefined
 })
 
 const provinceOptions = ref<RegionNode[]>([])
@@ -310,6 +424,18 @@ const cityOptions = ref<RegionNode[]>([])
 const districtOptions = ref<RegionNode[]>([])
 
 const regionRequired = computed(() => form.deptType === 4 || form.deptType === 5)
+
+/** 结算配置只对网点（dept_type=5）开放 */
+const isOutlet = computed(() => form.deptType === 5)
+
+async function loadFormulaOptions() {
+  try {
+    const rows = await listReconFormulas(2)
+    formulaOptions.value = rows.filter((item) => item.status === 1)
+  } catch {
+    formulaOptions.value = []
+  }
+}
 
 const companyOptions = computed(() => {
   const result: DeptNode[] = []
@@ -416,10 +542,7 @@ async function initRegionOptions() {
     await loadProvinces()
     if (form.provinceCode) await loadCities(form.provinceCode)
     if (form.cityCode) await loadDistricts(form.cityCode)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 async function handleProvinceChange(value: string) {
@@ -428,10 +551,7 @@ async function handleProvinceChange(value: string) {
   districtOptions.value = []
   try {
     await loadCities(value)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
   clearRegionValidate()
 }
 
@@ -439,10 +559,7 @@ async function handleCityChange(value: string) {
   form.districtCode = ''
   try {
     await loadDistricts(value)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
   clearRegionValidate()
 }
 
@@ -634,6 +751,13 @@ function resetForm() {
     form.sortOrder = node.sortOrder
     form.status = node.status
     form.remark = node.remark || ''
+    form.allowShip = node.allowShip ?? true
+    form.allowArrival = node.allowArrival ?? true
+    form.allowPrepaidUnpaid = node.allowPrepaidUnpaid ?? false
+    form.allowCollectUnpaidSign = node.allowCollectUnpaidSign ?? false
+    form.settleMode = node.settleMode === 2 ? 2 : 1
+    form.settleRatio = node.settleRatio ?? undefined
+    form.landingShareFormulaId = node.landingShareFormulaId ?? undefined
   } else {
     const parent = props.parentId ? findDept(props.tree, props.parentId) : undefined
     const siblings = siblingsOf(props.parentId)
@@ -653,6 +777,13 @@ function resetForm() {
     form.sortOrder = siblings.reduce((max, item) => Math.max(max, item.sortOrder || 0), 0) + 10
     form.status = true
     form.remark = ''
+    form.allowShip = true
+    form.allowArrival = true
+    form.allowPrepaidUnpaid = false
+    form.allowCollectUnpaidSign = false
+    form.settleMode = 1
+    form.settleRatio = undefined
+    form.landingShareFormulaId = undefined
   }
   formRef.value?.clearValidate()
 }
@@ -662,22 +793,29 @@ watch(
   (open) => {
     if (open) {
       resetForm()
+      activeTab.value = props.initialTab || 'basic'
       // 每次打开重置识别状态，避免上次地址的“已识别”缓存阻止本次识别
       clearAddressTimer()
       lastRecognized = ''
       addressRecognizing.value = false
       void initRegionOptions()
+      if (form.deptType === 5) void loadFormulaOptions()
     }
   }
 )
 
-/** 类型切换：非网点时清空“是否末端”与适用公司，避免提交脏值 */
+/** 类型切换：非网点时清空“是否末端”与适用公司，避免提交脏值；切到网点时加载分成公式选项 */
 watch(
   () => form.deptType,
   (value) => {
     if (value !== 5) {
       form.isLeaf = false
       form.applyCompanyIds = []
+      form.settleMode = 1
+      form.settleRatio = undefined
+      form.landingShareFormulaId = undefined
+    } else if (props.modelValue) {
+      void loadFormulaOptions()
     }
   }
 )
@@ -712,7 +850,24 @@ watch(
 async function handleSubmit() {
   if (!formRef.value) return
   const valid = await formRef.value.validate().catch(() => false)
-  if (!valid) return
+  if (!valid) {
+    activeTab.value = 'basic'
+    return
+  }
+
+  // 结算配置校验：按比例必须有比例；留空公式由后端自动取默认，无可用默认时后端 400
+  if (isOutlet.value && form.settleMode === 2) {
+    if (!form.settleRatio || form.settleRatio <= 0) {
+      activeTab.value = 'auth'
+      ElMessage.error('按比例结算必须填写结算比例')
+      return
+    }
+    if (!form.landingShareFormulaId && !defaultFormula.value) {
+      activeTab.value = 'auth'
+      ElMessage.error('系统还没有可用的默认落货分成公式，请先在 财务配置 → 对账公式 设置')
+      return
+    }
+  }
 
   const parentId = form.parentId || 0
   const parent = parentId ? findDept(props.tree, parentId) : undefined
@@ -756,7 +911,6 @@ async function handleSubmit() {
     return
   }
 
-  // 授权开关不随基础信息提交，由后端保留原值；机构授权走独立抽屉
   const payload: DeptSavePayload = {
     parentId,
     deptType: form.deptType,
@@ -773,7 +927,15 @@ async function handleSubmit() {
     applyCompanyIds: form.deptType === 5 && form.isLeaf ? [...form.applyCompanyIds] : [],
     sortOrder: form.sortOrder,
     status: form.status,
-    remark: form.remark.trim() || undefined
+    remark: form.remark.trim() || undefined,
+    allowShip: form.allowShip,
+    allowArrival: form.allowArrival,
+    allowPrepaidUnpaid: form.allowPrepaidUnpaid,
+    allowCollectUnpaidSign: form.allowCollectUnpaidSign,
+    settleMode: form.deptType === 5 ? form.settleMode : undefined,
+    settleRatio: form.deptType === 5 && form.settleMode === 2 ? form.settleRatio : undefined,
+    landingShareFormulaId:
+      form.deptType === 5 && form.settleMode === 2 ? form.landingShareFormulaId : undefined
   }
 
   submitting.value = true
@@ -787,9 +949,6 @@ async function handleSubmit() {
     }
     visible.value = false
     emit('saved')
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     submitting.value = false
   }
@@ -821,8 +980,129 @@ function buildParentOptions(
 </script>
 
 <style scoped>
+.dept-tabs {
+  min-height: 100%;
+}
+
 .dept-form {
   padding-right: 4px;
+}
+
+.auth-section + .auth-section {
+  margin-top: 20px;
+}
+
+.auth-section__title {
+  margin: 0 0 10px;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+.auth-section__placeholder {
+  margin: 0;
+  padding: 14px;
+  font-size: var(--font-size-extra-small);
+  color: var(--color-text-placeholder);
+  line-height: 1.6;
+  text-align: center;
+  border: 1px dashed var(--color-border-light);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+}
+
+.auth-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-sm);
+}
+
+.auth-item__main {
+  min-width: 0;
+}
+
+.auth-item__title {
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+.auth-item__desc {
+  margin-top: 2px;
+  font-size: var(--font-size-extra-small);
+  color: var(--color-text-placeholder);
+  line-height: 1.5;
+}
+
+.auth-note {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  font-size: var(--font-size-extra-small);
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+  background: var(--color-bg-subtle);
+  border-radius: var(--radius-xs);
+}
+
+.settle-mode {
+  display: flex;
+  gap: 18px;
+}
+
+.settle-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.settle-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settle-field__label {
+  width: 100px;
+  flex: none;
+  font-size: var(--font-size-extra-small);
+  color: var(--color-text-secondary);
+}
+
+.settle-field__label em {
+  margin-left: 2px;
+  color: var(--color-danger);
+  font-style: normal;
+}
+
+.settle-field__unit {
+  font-size: var(--font-size-extra-small);
+  color: var(--color-text-placeholder);
+}
+
+.settle-field__select {
+  flex: 1;
+  min-width: 0;
+}
+
+.settle-hint {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  font-size: var(--font-size-extra-small);
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+  background: var(--color-bg-subtle);
+  border-radius: var(--radius-xs);
 }
 
 .form-control {

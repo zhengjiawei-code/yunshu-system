@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">菜单管理</h2>
-        <p class="page-header__desc">维护目录、菜单与按钮权限，支持多级目录自定义</p>
       </div>
     </div>
 
@@ -795,9 +794,7 @@ async function commitDragSort(sourceId: number, targetId: number, position: 'bef
     await sortMenus(nextIds)
     await loadData()
     ElMessage.success('排序已保存')
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    ElMessage.error(message || '排序保存失败，已回滚')
+  } catch {
     await loadData()
   }
 }
@@ -827,9 +824,6 @@ async function loadData() {
     expandRowKeys.value = filterActive.value
       ? collectExpandKeys(displayTree.value)
       : collectExpandKeys(treeData.value, true)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     loading.value = false
   }
@@ -1025,10 +1019,7 @@ async function handleDelete(row: MenuNode) {
     await deleteMenu(row.id)
     ElMessage.success('删除成功')
     await loadData()
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 function handleSaved() {

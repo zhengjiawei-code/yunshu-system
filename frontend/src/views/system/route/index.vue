@@ -3,9 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">路由管理</h2>
-        <p class="page-header__desc">
-          维护短驳/干线与直达/外转路由；短驳/干线为网点间物理段，按创建公司归属、不做跨公司授权
-        </p>
       </div>
     </div>
 
@@ -1263,6 +1260,7 @@ import StatusTag from '@/components/base/StatusTag.vue'
 import SmartTable from '@/components/base/SmartTable.vue'
 import { isTextMatchMode, type TextMatchMode } from '@/utils/textFilter'
 import { formatDateTime } from '@/utils/operationDict'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex } from '@/utils/listSummary'
 import { downloadCsv as downloadBlob } from '@/utils/download'
 import RouteFormDrawer from './components/RouteFormDrawer.vue'
 import RouteFieldEditor from './components/RouteFieldEditor.vue'
@@ -1872,9 +1870,6 @@ async function loadRoutes() {
     const result = await getRoutePage(buildRouteQuery())
     routeRows.value = result.records
     routeTotal.value = result.total
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     routeLoading.value = false
   }
@@ -1928,8 +1923,12 @@ function resetRouteFilters() {
   loadRoutes()
 }
 
-function routeSummary({ columns }: { columns: Array<{ label: string }> }) {
-  return columns.map((_, index) => (index === 0 ? '' : index === 1 ? `合计 ${routeTotal.value} 条路由` : ''))
+function routeSummary({ columns }: { columns: Array<{ label?: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
+  return columns.map((column, index) => {
+    if (index === labelIndex) return summaryLabel(routeTotal.value)
+    return column.label ? SUMMARY_EMPTY : ''
+  })
 }
 
 /* ---------- Tab1 统一列设置 ---------- */
@@ -2049,9 +2048,6 @@ async function handleRouteExport(ids?: number[]) {
     if (ids && ids.length) params.ids = ids.join(',')
     const blob = await exportRoutes(params)
     downloadBlob(blob, `路由管理_短驳干线_${exportStamp()}.csv`)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     routeExporting.value = false
   }
@@ -2087,10 +2083,7 @@ async function handleRouteDelete(row: RouteRecord) {
     await deleteRoute(row.id)
     ElMessage.success('已取消路由')
     await loadRoutes()
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 /* ---------------- Tab2 ---------------- */
@@ -2154,9 +2147,6 @@ async function loadTransfers() {
     const result = await getTransferPage(buildTransferQuery())
     transferRows.value = result.records
     transferTotal.value = result.total
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     transferLoading.value = false
   }
@@ -2367,9 +2357,6 @@ async function loadRegionLibrary() {
     })
     regionRows.value = result.records
     regionTotal.value = result.total
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     regionLoading.value = false
   }
@@ -2492,9 +2479,6 @@ async function submitJoinRegions() {
     joinDialog.visible = false
     selectedRegionCodes.value = []
     await Promise.all([loadTransfers(), loadRegionLibrary()])
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     joinDialog.loading = false
   }
@@ -2535,10 +2519,7 @@ async function handleSwitchType(target: 1 | 2, row?: TransferRecord) {
     const result = await switchTransferType({ ids, transferType: target })
     ElMessage.success(result.message || '切换完成')
     await loadTransfers()
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 async function handleBatchStatus(status: boolean) {
@@ -2548,10 +2529,7 @@ async function handleBatchStatus(status: boolean) {
     const result = await batchTransferStatus({ ids, status })
     ElMessage.success(result.message || '操作完成')
     await loadTransfers()
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 async function openCarrierBatch() {
@@ -2562,10 +2540,7 @@ async function openCarrierBatch() {
     try {
       const result = await getCarrierPage({ pageNum: 1, pageSize: 200, status: true })
       carrierOptions.value = result.records
-    } catch (error) {
-      const message = (error as { message?: string })?.message
-      if (message) ElMessage.error(message)
-    }
+    } catch {}
   }
 }
 
@@ -2583,9 +2558,6 @@ async function submitCarrierBatch() {
     ElMessage.success(result.message || '挂载完成')
     carrierBatch.visible = false
     await loadTransfers()
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     carrierBatch.loading = false
   }
@@ -2824,9 +2796,6 @@ async function handleTransferExport(ids?: number[]) {
     if (ids && ids.length) params.ids = ids.join(',')
     const blob = await exportTransfers(params)
     downloadBlob(blob, `路由管理_外转直达_${exportStamp()}.csv`)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     transferExporting.value = false
   }
@@ -2842,9 +2811,7 @@ async function handleTransferDelete(row: TransferRecord) {
   let usage: RouteUsage
   try {
     usage = await getTransferUsage(row.id)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
+  } catch {
     return
   }
 
@@ -2875,10 +2842,7 @@ async function handleTransferDelete(row: TransferRecord) {
       await deleteTransfer(row.id)
       ElMessage.success('已移除路由')
       await Promise.all([loadTransfers(), loadRegionLibrary()])
-    } catch (error) {
-      const message = (error as { message?: string })?.message
-      if (message) ElMessage.error(message)
-    }
+    } catch {}
     return
   }
 
@@ -2900,10 +2864,7 @@ async function handleTransferDelete(row: TransferRecord) {
       await revokeRouteGrant(2, row.id, usage.currentCompanyId)
       ElMessage.success('已取消本公司授权')
       await loadTransfers()
-    } catch (error) {
-      const message = (error as { message?: string })?.message
-      if (message) ElMessage.error(message)
-    }
+    } catch {}
     return
   }
 
@@ -2958,10 +2919,7 @@ async function loadScope() {
     const scope = await getManageScope([4, 5])
     isHq.value = scope.scopeType === 'HQ'
     scopeTree.value = [...scope.tree, ...scope.sharedLeaves]
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 onMounted(async () => {

@@ -376,7 +376,6 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { ArrowLeft, Document, Edit, Location, Phone, User } from '@element-plus/icons-vue'
 import { downloadCustomerContract, getCustomerCredit, getCustomerDetail } from '@/api/customer'
 import { getManageScope } from '@/api/system/dept'
@@ -491,8 +490,6 @@ async function loadDetail() {
     } catch {
       credit.value = undefined
     }
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '客户详情加载失败')
   } finally {
     loading.value = false
   }
@@ -546,9 +543,7 @@ async function viewContract(file: { id: number }) {
     const url = URL.createObjectURL(blob)
     window.open(url, '_blank')
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '合同打开失败')
-  }
+  } catch {}
 }
 
 let activatedOnce = false

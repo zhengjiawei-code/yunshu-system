@@ -91,9 +91,13 @@ export function amendWaybill(id: number, data: WaybillAmendPayload) {
   })
 }
 
-/** 运单跟踪：开单揽收→签收，同名多段节点合并 */
+/** 运单跟踪：开单揽收→签收，同名多段节点合并。失败由轨迹面板就地提示 */
 export function getWaybillTrack(id: number) {
-  return request<WaybillTrack>({ url: `/v1/operation/waybills/${id}/track`, method: 'get' })
+  return request<WaybillTrack>({
+    url: `/v1/operation/waybills/${id}/track`,
+    method: 'get',
+    silent: true
+  })
 }
 
 /* ------------------------------ 异步导出 ------------------------------ */

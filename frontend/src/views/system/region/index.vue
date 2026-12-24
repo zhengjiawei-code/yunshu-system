@@ -3,9 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">区划管理</h2>
-        <p class="page-header__desc">
-          维护省/市/区县/街道四级行政区划基础数据，供机构地址与路由区域引用；在线同步与导入均按编码幂等，可重复执行
-        </p>
       </div>
       <div class="page-header__actions">
         <el-button :icon="Refresh" @click="loadAll">刷新</el-button>
@@ -490,9 +487,6 @@ async function loadStats() {
   statsLoading.value = true
   try {
     stats.value = await getRegionStats()
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     statsLoading.value = false
   }
@@ -504,9 +498,6 @@ async function loadLogs() {
     const result = await getRegionSyncLogs(logPage.value, logPageSize.value)
     logs.value = result.records
     logTotal.value = result.total
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     logLoading.value = false
   }
@@ -586,9 +577,6 @@ async function handlePrecheck() {
     } else {
       ElMessage.success('预检完成')
     }
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
   } finally {
     checking.value = false
   }
@@ -609,10 +597,8 @@ async function handleImport() {
       `导入完成：新增 ${result.added}、修改 ${result.changed}、无变化 ${result.unchanged}`
     )
     await loadAll()
-  } catch (error) {
+  } catch {
     importProgress.value = 0
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
     await loadLogs()
   } finally {
     clearInterval(timer)
@@ -635,9 +621,7 @@ async function handleSyncOnline() {
       `在线同步完成：新增 ${result.added}、修改 ${result.changed}、无变化 ${result.unchanged}、待停用 ${result.disabled}`
     )
     await loadAll()
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
+  } catch {
     await loadLogs()
   } finally {
     if (syncPollTimer) {
@@ -668,10 +652,7 @@ async function openLogDetail(row: RegionSyncLog) {
   logDetailVisible.value = true
   try {
     logDetail.value = await getRegionSyncLogDetail(row.id)
-  } catch (error) {
-    const message = (error as { message?: string })?.message
-    if (message) ElMessage.error(message)
-  }
+  } catch {}
 }
 
 onMounted(loadAll)

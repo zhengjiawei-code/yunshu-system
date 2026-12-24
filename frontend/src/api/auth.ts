@@ -52,7 +52,8 @@ export async function login(payload: LoginPayload): Promise<{ token: string }> {
     }
     return { token: `mock-token-${Date.now()}` }
   }
-  return request({ url: '/v1/auth/login', method: 'post', data: payload })
+  // 登录失败由登录页在表单内就地提示，请求层不弹 toast
+  return request({ url: '/v1/auth/login', method: 'post', data: payload, silent: true })
 }
 
 /** 获取当前用户信息 + 菜单树 + 权限。骨架阶段返回内部端 mock 菜单。 */

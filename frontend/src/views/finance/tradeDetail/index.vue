@@ -1,11 +1,8 @@
 <template>
   <div class="page-container finance-page">
     <div class="page-header">
-      <div class="page-title">
-        <h2>收支交易明细</h2>
-        <p class="page-desc">
-          统计通过系统完成的收入与支出交易，一条结算明细对应一条资金流水；冲销走反向退款交易，台账只增不改。
-        </p>
+      <div>
+        <h2 class="page-header__title">收支交易明细</h2>
       </div>
       <span class="readonly-tag">只读台账 · 由账单中心结算生成</span>
     </div>
@@ -86,27 +83,6 @@ function openDetail(id: number) {
   flex-direction: column;
   min-height: 0;
   height: 100%;
-}
-
-.page-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 14px;
-}
-
-.page-title h2 {
-  margin: 0;
-  font-size: var(--font-size-large);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.2px;
-}
-
-.page-desc {
-  margin: 6px 0 0;
-  font-size: var(--font-size-extra-small);
-  color: var(--color-text-secondary);
 }
 
 .readonly-tag {

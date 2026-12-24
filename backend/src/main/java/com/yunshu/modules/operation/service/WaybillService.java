@@ -40,6 +40,7 @@ import com.yunshu.modules.system.user.entity.SysUser;
 import com.yunshu.modules.system.user.mapper.SysUserMapper;
 import com.yunshu.modules.transport.service.TripWaybillSyncService;
 import com.yunshu.modules.transport.service.FeeLedgerService;
+import com.yunshu.modules.finance.recon.service.LandingShareService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,6 +83,7 @@ public class WaybillService {
     private final WaybillNoGenerator noGenerator;
     private final TripWaybillSyncService tripWaybillSyncService;
     private final FeeLedgerService feeLedger;
+    private final LandingShareService landingShareService;
     private final ObjectMapper objectMapper;
 
     /** 改单可写白名单：payload 里只有这些键会被接受 */
@@ -499,6 +501,10 @@ public class WaybillService {
         tripWaybillSyncService.onAmend(updated, fields);
         feeLedger.replaceWaybillFacts(updated);
         feeLedger.replaceSnapshotsForWaybill(updated.getId());
+        // 金额或货物变化会改变落货分成变量（运费/返款/代收/重量体积件数）：同步重算已发车车次的分成
+        if (!amountDirty.isEmpty() || fields.contains("goodsList") || fields.contains("codAmount")) {
+            landingShareService.recalcForWaybill(updated.getId(), requireUserId(context));
+        }
 
         WaybillAmendVO vo = new WaybillAmendVO();
         vo.setWaybill(updated);

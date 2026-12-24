@@ -639,8 +639,6 @@ async function init() {
       await loadDetail(customerId.value)
       await loadCredit(customerId.value)
     }
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '客户详情加载失败')
   } finally {
     loading.value = false
   }
@@ -765,8 +763,6 @@ async function submit() {
       ElMessage.success('新增成功')
     }
     goBack()
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '保存失败')
   } finally {
     submitting.value = false
   }
@@ -826,9 +822,7 @@ async function handleContractUpload(options: UploadRequestOptions) {
     ElMessage.success('合同上传成功')
     const detail = await getCustomerDetail(customerId.value)
     form.contracts = detail.contracts || []
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '合同上传失败')
-  }
+  } catch {}
 }
 
 async function viewContract(row: { id: number }) {
@@ -837,9 +831,7 @@ async function viewContract(row: { id: number }) {
     const url = URL.createObjectURL(blob)
     window.open(url, '_blank')
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '合同打开失败')
-  }
+  } catch {}
 }
 
 async function removeContract(row: { id: number }) {
@@ -851,11 +843,7 @@ async function removeContract(row: { id: number }) {
       form.contracts = detail.contracts || []
     }
     ElMessage.success('已删除')
-  } catch (error) {
-    if (error !== 'cancel') {
-      ElMessage.error((error as { message?: string })?.message || '删除失败')
-    }
-  }
+  } catch {}
 }
 
 let activatedOnce = false

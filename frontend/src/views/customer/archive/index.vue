@@ -3,9 +3,6 @@
     <div class="page-header">
       <div>
         <h2 class="page-header__title">客户档案</h2>
-        <p class="page-header__desc">
-          维护客户基本信息、发货人、业务员线路绑定、月结授权与合同；同名客户以电话区分
-        </p>
       </div>
     </div>
 
@@ -291,6 +288,7 @@ import type { ColumnDef, ColumnItemState, ColumnOption } from '@/composables/use
 import { useColumnConfig } from '@/composables/useColumnConfig'
 import type { TextMatchMode } from '@/utils/textFilter'
 import { formatDateTime } from '@/utils/operationDict'
+import { SUMMARY_EMPTY, summaryLabel, summaryLabelIndex, summaryMoney } from '@/utils/listSummary'
 import { createExportTask, downloadExportTask, getExportTask } from '@/api/operation'
 import { deleteCustomer, getCustomerPage, updateCustomerStatus } from '@/api/customer'
 import { getManageScope } from '@/api/system/dept'
@@ -588,11 +586,10 @@ async function loadPage() {
     rows.value = result.records || []
     total.value = result.total || 0
     summary.value = { creditLimit: result.summary?.creditLimit || 0 }
-  } catch (error) {
+  } catch {
     rows.value = []
     total.value = 0
     summary.value = {}
-    ElMessage.error((error as { message?: string })?.message || '客户列表加载失败')
   } finally {
     loading.value = false
   }
@@ -693,13 +690,14 @@ function resetFilters() {
 }
 
 /** 合计：仅汇总当前筛选范围内的授信金额 */
-function summaryMethod({ columns }: { columns: Array<{ label: string }> }) {
+function summaryMethod({ columns }: { columns: Array<{ label: string; property?: string }> }) {
+  const labelIndex = summaryLabelIndex(columns)
   return columns.map((column, index) => {
-    if (index === 0) return '合计'
+    if (index === labelIndex) return summaryLabel(total.value)
+    if (!column.label) return ''
     const def = schema.find((item) => item.label === column.label)
-    if (!def || def.key !== 'creditLimit' || !isVisible(def.key)) return ''
-    const value = summary.value.creditLimit
-    return value === undefined || value === null ? '—' : money(value)
+    if (!def || def.key !== 'creditLimit' || !isVisible(def.key)) return SUMMARY_EMPTY
+    return summaryMoney(summary.value.creditLimit)
   })
 }
 
@@ -770,9 +768,7 @@ async function toggleStatus(row: CustomerRecord) {
     ElMessage.success('状态已更新')
     await loadPage()
     await loadStats()
-  } catch (error) {
-    ElMessage.error((error as { message?: string })?.message || '操作失败')
-  }
+  } catch {}
 }
 
 async function remove(row: CustomerRecord) {
@@ -784,11 +780,7 @@ async function remove(row: CustomerRecord) {
     ElMessage.success('删除成功')
     await loadPage()
     await loadStats()
-  } catch (error) {
-    if (error !== 'cancel') {
-      ElMessage.error((error as { message?: string })?.message || '删除失败')
-    }
-  }
+  } catch {}
 }
 
 /* ------------------------------ 异步导出 ------------------------------ */

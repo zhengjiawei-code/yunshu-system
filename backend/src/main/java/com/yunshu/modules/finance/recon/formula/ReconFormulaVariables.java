@@ -71,7 +71,7 @@ public final class ReconFormulaVariables {
         register(LANDING_SHARE, "落货分成合计", SCOPE_SETTLE, "由落货分成公式逐票算好后汇总");
 
         // —— 仅落货分成公式 ——
-        register(RATIO, "结算比例", SCOPE_SHARE, "sys_dept.settle_ratio / 账单快照（单位：%）");
+        register(RATIO, "结算比例", SCOPE_SHARE, "sys_dept.settle_ratio ÷ 100（小数，20% = 0.2）");
         register("TOTAL_FEE", "运单运费合计", SCOPE_SHARE, "biz_waybill.total_fee");
         register("VALID_FREIGHT", "有效运费", SCOPE_SHARE, "biz_waybill.valid_freight（已扣返款）");
         register("PREPAID", "现付运费", SCOPE_SHARE, "biz_waybill.prepaid_fee");

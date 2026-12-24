@@ -17,7 +17,6 @@
             </template>
           </el-popover>
         </h2>
-        <p v-if="description" class="page-header__desc">{{ description }}</p>
       </div>
       <div v-if="$slots['header-actions']" class="page-header__actions">
         <slot name="header-actions" />
@@ -108,6 +107,7 @@
 
       <div class="standard-list__table" v-loading="loading">
         <smart-table
+          ref="smartTableRef"
           :data="data"
           :row-key="rowKey"
           height="100%"
@@ -123,6 +123,7 @@
           :empty-text="emptyText"
           @sort-change="$emit('sort-change', $event)"
           @selection-change="$emit('selection-change', $event)"
+          @row-click="onRowClick"
           :selection="showSelection"
           :selectable="selectable"
         >
@@ -177,8 +178,8 @@
         </smart-table>
       </div>
 
-      <div class="standard-list__footer">
-        <span class="standard-list__updated">数据更新于 {{ updatedAt || '—' }}</span>
+      <div v-if="updatedAt || paginationPosition === 'bottom'" class="standard-list__footer">
+        <span v-if="updatedAt" class="standard-list__updated">数据更新于 {{ updatedAt }}</span>
         <el-pagination
           v-if="paginationPosition === 'bottom'"
           size="small"
@@ -197,7 +198,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { InfoFilled, Refresh } from '@element-plus/icons-vue'
 import SmartTable from '@/components/base/SmartTable.vue'
 import ExportActions from '@/components/base/ExportActions.vue'
@@ -225,7 +226,6 @@ interface ListMetric {
 const props = withDefaults(
   defineProps<{
     title: string
-    description?: string
     /** 标题旁信息图标的说明文案；传空则不显示图标 */
     info?: string
     tabs?: ListTab[]
@@ -263,7 +263,6 @@ const props = withDefaults(
     actionWidth?: number | string
   }>(),
   {
-    description: '',
     info: '',
     tabs: () => [],
     activeTab: '',
@@ -305,11 +304,13 @@ const emit = defineEmits<{
   'column-reset': []
   'update:states': [value: ColumnItemState[]]
   'selection-change': [rows: any[]]
+  'row-click': [row: any, column: any, event: Event]
   reset: []
 }>()
 
 const filters = reactive<Record<string, any>>({})
 const textModes = reactive<Record<string, TextMatchMode>>({})
+const smartTableRef = ref<InstanceType<typeof SmartTable>>()
 
 const stateMap = computed(() => new Map(props.states.map((state) => [state.key, state])))
 
@@ -432,6 +433,10 @@ function onTextModeChange(key: string, mode: TextMatchMode) {
   textModes[key] = mode
 }
 
+function onRowClick(row: any, column: any, event: Event) {
+  emit('row-click', row, column, event)
+}
+
 function hasFilter(def: ColumnDef) {
   return (def.filterType || 'none') !== 'none'
 }
@@ -459,7 +464,13 @@ watch(
   { deep: true }
 )
 
-defineExpose({ resetFilters: handleReset, getFilters: cloneFilters })
+defineExpose({
+  resetFilters: handleReset,
+  getFilters: cloneFilters,
+  /** 供页面在发起成功/切换数据源后清空勾选，避免与内部选择态脱节 */
+  clearSelection: () => smartTableRef.value?.getTable?.()?.clearSelection?.(),
+  getTable: () => smartTableRef.value?.getTable?.()
+})
 
 onMounted(initFilters)
 
@@ -734,17 +745,6 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-xs);
   font-size: var(--font-size-extra-small);
   font-weight: var(--font-weight-normal);
-}
-
-.standard-list :deep(.el-table__footer-wrapper td) {
-  background-color: var(--color-bg-subtle);
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-semibold);
-}
-
-.standard-list :deep(.el-table__footer-wrapper .cell) {
-  font-family: var(--font-family-number);
-  font-variant-numeric: tabular-nums;
 }
 
 :global(.standard-list-info-popper) {
