@@ -197,14 +197,17 @@ public class VehicleService {
         Map<Long, SysDept> depts = userOrgService.deptMap();
         Map<Long, SysVehicleModel> models = modelMap();
         Map<Long, Set<Long>> scopeMap = scopeService.scopeMap(VehicleScopeService.BIZ_VEHICLE);
-        return vehicleMapper.selectList(Wrappers.<SysVehicle>lambdaQuery()
+        List<SysVehicle> vehicles = vehicleMapper.selectList(Wrappers.<SysVehicle>lambdaQuery()
                         .eq(SysVehicle::getStatus, true)
                         .eq(category != null, SysVehicle::getVehicleCategory, category)
                         .orderByAsc(SysVehicle::getPlateNo))
                 .stream()
                 .filter(item -> scopeService.available(item.getUsageScope(), item.getDeptId(), org.deptId(),
                         scopeMap.getOrDefault(item.getId(), Set.of()), depts))
-                .map(item -> toOption(item, models))
+                .toList();
+        Map<Long, SysDriver> drivers = driverMap(vehicles);
+        return vehicles.stream()
+                .map(item -> toOption(item, models, drivers))
                 .toList();
     }
 
@@ -571,7 +574,8 @@ public class VehicleService {
         return vo;
     }
 
-    private VehicleOptionVO toOption(SysVehicle vehicle, Map<Long, SysVehicleModel> models) {
+    private VehicleOptionVO toOption(SysVehicle vehicle, Map<Long, SysVehicleModel> models,
+                                     Map<Long, SysDriver> drivers) {
         SysVehicleModel model = vehicle.getModelId() == null ? null : models.get(vehicle.getModelId());
         VehicleOptionVO vo = new VehicleOptionVO();
         vo.setId(vehicle.getId());
@@ -582,6 +586,9 @@ public class VehicleService {
         vo.setVehicleType(vehicle.getVehicleType());
         vo.setVehicleLoad(vehicle.getVehicleLoad());
         vo.setVehicleVolume(vehicle.getVehicleVolume());
+        vo.setDriverId(vehicle.getDriverId());
+        vo.setDriverName(driverName(drivers, vehicle));
+        vo.setDriverPhone(driverPhone(drivers, vehicle));
         return vo;
     }
 

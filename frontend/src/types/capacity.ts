@@ -109,6 +109,9 @@ export interface VehicleOptionVO {
   vehicleType?: string
   vehicleLoad?: number
   vehicleVolume?: number
+  driverId?: number | null
+  driverName?: string
+  driverPhone?: string
 }
 
 export interface VehicleFormOptions {

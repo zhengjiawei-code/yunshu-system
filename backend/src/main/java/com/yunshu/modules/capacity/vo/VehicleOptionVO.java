@@ -23,4 +23,11 @@ public class VehicleOptionVO {
     private BigDecimal vehicleLoad;
 
     private BigDecimal vehicleVolume;
+
+    /** 默认司机（车次选车时自动带出） */
+    private Long driverId;
+
+    private String driverName;
+
+    private String driverPhone;
 }

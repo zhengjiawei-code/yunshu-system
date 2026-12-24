@@ -1821,6 +1821,11 @@ function onVehicleChange(id: number | null) {
     vehicle.vehicleType = option.vehicleType || option.modelName || vehicle.vehicleType
     vehicle.vehicleLoad = option.vehicleLoad ?? vehicle.vehicleLoad
     vehicle.vehicleVolume = option.vehicleVolume ?? vehicle.vehicleVolume
+    if (option.driverName) {
+      vehicle.driverId = option.driverId ?? null
+      vehicle.driverName = option.driverName
+      vehicle.driverPhone = option.driverPhone || ''
+    }
   } else {
     vehicle.vehicleId = null
     vehicle.plateNo = ''
