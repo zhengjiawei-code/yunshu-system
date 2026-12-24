@@ -689,11 +689,9 @@ function fillBodyNaturalWidths(rows: HTMLElement[], count: number): { widths: nu
       if (cell.scrollWidth > cell.clientWidth + 1) {
         width = Math.max(width, cell.scrollWidth - 34)
       }
-      const cs = getComputedStyle(cell)
-      const contentLeft = cell.getBoundingClientRect().left + (parseFloat(cs.paddingLeft) || 0)
       cell.querySelectorAll<HTMLElement>(':scope > *').forEach((child) => {
         const rect = child.getBoundingClientRect()
-        if (rect.width > 0) width = Math.max(width, rect.right - contentLeft)
+        if (rect.width > 0) width = Math.max(width, rect.width)
       })
       if (width > 0) widths[index] = Math.max(widths[index], Math.ceil(width))
     })

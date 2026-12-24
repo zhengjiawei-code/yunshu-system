@@ -96,18 +96,19 @@
           <template #header>
             <div class="col-head">
               <span class="col-head__label">{{ def.label }}</span>
-              <column-filter
-                v-if="col(def.key).filterType !== 'none'"
-                v-model="filters[def.key]"
-                :type="col(def.key).filterType"
-                :filter-mode="col(def.key).filterMode"
-                :select-multiple="col(def.key).selectMultiple ?? false"
-                :number-min="col(def.key).numberMin"
-                :text-mode="textModes[def.key]"
-                :options="col(def.key).filterOptions"
-                @update:mode="(mode: TextMatchMode) => (textModes[def.key] = mode)"
-                @change="onFilterChange(def)"
-              />
+              <div v-if="col(def.key).filterType !== 'none'" class="col-head__filter" @click.stop>
+                <column-filter
+                  v-model="filters[def.key]"
+                  :type="col(def.key).filterType"
+                  :filter-mode="col(def.key).filterMode"
+                  :select-multiple="col(def.key).selectMultiple ?? false"
+                  :number-min="col(def.key).numberMin"
+                  :text-mode="textModes[def.key]"
+                  :options="col(def.key).filterOptions"
+                  @update:mode="(mode: TextMatchMode) => (textModes[def.key] = mode)"
+                  @change="onFilterChange(def)"
+                />
+              </div>
             </div>
           </template>
           <template #default="{ row }">

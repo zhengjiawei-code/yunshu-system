@@ -71,17 +71,18 @@
           <template #header>
             <div class="col-head">
               <span class="col-head__label">{{ def.label }}</span>
-              <column-filter
-                v-if="col(def.key).filterType !== 'none'"
-                v-model="filters[def.key]"
-                :type="col(def.key).filterType"
-                :filter-mode="col(def.key).filterMode"
-                :select-multiple="col(def.key).selectMultiple ?? false"
-                :text-mode="textModes[def.key]"
-                :options="col(def.key).filterOptions"
-                @update:mode="(mode: TextMatchMode) => (textModes[def.key] = mode)"
-                @change="onFilterChange(def)"
-              />
+              <div v-if="col(def.key).filterType !== 'none'" class="col-head__filter" @click.stop>
+                <column-filter
+                  v-model="filters[def.key]"
+                  :type="col(def.key).filterType"
+                  :filter-mode="col(def.key).filterMode"
+                  :select-multiple="col(def.key).selectMultiple ?? false"
+                  :text-mode="textModes[def.key]"
+                  :options="col(def.key).filterOptions"
+                  @update:mode="(mode: TextMatchMode) => (textModes[def.key] = mode)"
+                  @change="onFilterChange(def)"
+                />
+              </div>
             </div>
           </template>
           <template #default="{ row }">
@@ -123,11 +124,11 @@
                 <el-button v-if="canRevoke" link type="danger" @click="emit('action', { kind: 'revoke', row })">撤销</el-button>
               </template>
               <template v-else-if="row.auditStatus === 1 && row.settleStatus === 0">
-                <el-button v-if="canUnaudit" link type="warning" @click="emit('action', { kind: 'cancel-audit', row })">取消审核</el-button>
-                <el-button v-if="canSettle" link type="primary" @click="emit('action', { kind: 'settle', row })">结算</el-button>
+                <el-button v-if="!isSettleTab && canUnaudit" link type="warning" @click="emit('action', { kind: 'cancel-audit', row })">取消审核</el-button>
+                <el-button v-if="isSettleTab && canSettle" link type="primary" @click="emit('action', { kind: 'settle', row })">结算</el-button>
               </template>
               <template v-else-if="row.auditStatus === 1 && row.settleStatus === 1">
-                <el-button v-if="canUnsettle" link type="warning" @click="emit('action', { kind: 'cancel-settle', row })">取消结算</el-button>
+                <el-button v-if="isSettleTab && canUnsettle" link type="warning" @click="emit('action', { kind: 'cancel-settle', row })">取消结算</el-button>
               </template>
               <template v-else-if="row.auditStatus === 2">
                 <el-button v-if="canRevoke" link type="danger" @click="emit('action', { kind: 'revoke', row })">撤销</el-button>
@@ -175,6 +176,7 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const userStore = useUserStore()
+const isSettleTab = computed(() => props.tab === 'settle')
 const canAudit = computed(() => userStore.hasPerm('finance:bill:audit'))
 const canUnaudit = computed(() => userStore.hasPerm('finance:bill:unaudit'))
 const canSettle = computed(() => userStore.hasPerm('finance:bill:settle'))

@@ -935,6 +935,26 @@ a:hover {
   line-height: 28px;
 }
 
+.el-table th.el-table__cell .col-head .col-head__filter {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.el-table th.el-table__cell .col-head .col-head__filter .number-range {
+  width: 100%;
+  gap: 3px;
+}
+
+.el-table th.el-table__cell .col-head .col-head__filter .number-range .el-input-number {
+  width: calc(50% - 5px);
+}
+
+.el-table th.el-table__cell .col-head .col-head__filter .number-range__split {
+  color: var(--color-text-placeholder);
+  font-size: 10px;
+}
+
 /* 表体单元格：relative 容器，复制按钮 absolute 钉右边缘
    width:100% !important 覆盖 Element Plus 内联 width，强制 cell 填满 td 内容区
    避免 padding-right 22px 撑开 cell 溢出 td（table-layout:auto 窄列尤甚）
