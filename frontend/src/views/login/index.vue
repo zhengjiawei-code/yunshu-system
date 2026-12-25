@@ -95,7 +95,7 @@
           label-position="top"
           hide-required-asterisk
           class="login-form"
-          @submit.prevent
+          @submit.prevent="handleLogin"
         >
           <el-form-item label="用户名" prop="username">
             <el-input
@@ -116,7 +116,6 @@
               :prefix-icon="Lock"
               autocomplete="current-password"
               show-password
-              @keyup.enter="handleLogin"
             />
           </el-form-item>
 
@@ -125,7 +124,6 @@
             class="login-submit"
             :loading="loading"
             native-type="submit"
-            @click="handleLogin"
           >
             登 录
           </el-button>
@@ -190,7 +188,7 @@ function resolveRedirect(raw?: string) {
 }
 
 async function handleLogin() {
-  if (!formRef.value) return
+  if (!formRef.value || loading.value) return
   loginError.value = ''
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid) return
