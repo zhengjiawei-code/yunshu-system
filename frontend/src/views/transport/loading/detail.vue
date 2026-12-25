@@ -129,8 +129,8 @@
           </div>
           <div class="warn-text" :class="{ 'is-amber': overWeight || overVolume }">{{ tip }}</div>
           <span class="capacity-text">
-            载重 {{ trip?.vehicleLoad ? `${formatQuantity(trip.vehicleLoad)} kg` : '未设置' }} · 容积
-            {{ trip?.vehicleVolume ? `${formatQuantity(trip.vehicleVolume)} m³` : '未设置' }}
+            载重 {{ capacityWeight ? `${formatQuantity(capacityWeight)} kg` : '未设置' }} · 容积
+            {{ capacityVolume ? `${formatQuantity(capacityVolume)} m³` : '未设置' }}
           </span>
         </div>
       </div>
@@ -956,16 +956,10 @@ async function removeDest(dest: TripDest) {
   }
 }
 
-const overWeight = computed(() => {
-  const capacity = Number(trip.value?.vehicleLoad || 0)
-  return capacity > 0 && Number(trip.value?.totalWeight || 0) > capacity
-})
-const overVolume = computed(() => {
-  const capacity = Number(trip.value?.vehicleVolume || 0)
-  return capacity > 0 && Number(trip.value?.totalVolume || 0) > capacity
-})
-const overWeightValue = computed(() => Number(trip.value?.totalWeight || 0) - Number(trip.value?.vehicleLoad || 0))
-const overVolumeValue = computed(() => Number(trip.value?.totalVolume || 0) - Number(trip.value?.vehicleVolume || 0))
+const overWeight = computed(() => capacityWeight.value > 0 && loadedWeightTotal.value > capacityWeight.value)
+const overVolume = computed(() => capacityVolume.value > 0 && loadedVolumeTotal.value > capacityVolume.value)
+const overWeightValue = computed(() => loadedWeightTotal.value - capacityWeight.value)
+const overVolumeValue = computed(() => loadedVolumeTotal.value - capacityVolume.value)
 
 const tip = computed(() => {
   if (!trip.value) return ''
@@ -1505,13 +1499,13 @@ function splitDisabledReason(row: PoolRow): string {
 }
 
 function confirmOverLimit(rows: PoolRow[]): Promise<boolean> {
-  const capacityW = Number(trip.value?.vehicleLoad || 0)
-  const capacityV = Number(trip.value?.vehicleVolume || 0)
+  const capacityW = capacityWeight.value
+  const capacityV = capacityVolume.value
   if (!capacityW && !capacityV) return Promise.resolve(true)
   const addWeight = rows.reduce((sum, row) => sum + Number(row.remainingWeight || 0), 0)
   const addVolume = rows.reduce((sum, row) => sum + Number(row.remainingVolume || 0), 0)
-  const nextWeight = Number(trip.value?.totalWeight || 0) + addWeight
-  const nextVolume = Number(trip.value?.totalVolume || 0) + addVolume
+  const nextWeight = loadedWeightTotal.value + addWeight
+  const nextVolume = loadedVolumeTotal.value + addVolume
   const parts: string[] = []
   if (capacityW > 0 && nextWeight > capacityW) parts.push(`超载 ${formatQuantity(nextWeight - capacityW)} kg`)
   if (capacityV > 0 && nextVolume > capacityV) parts.push(`超容 ${formatQuantity(nextVolume - capacityV)} m³`)
@@ -2052,14 +2046,13 @@ function setCellValue(row: FeeMatrixRow, type: FeeMatrixType, value: number | un
   onFeeChanged()
 }
 
-const weightRate = computed(() => {
-  const capacity = Number(trip.value?.vehicleLoad || 0)
-  return capacity > 0 ? Number(trip.value?.totalWeight || 0) / capacity : 0
-})
-const volumeRate = computed(() => {
-  const capacity = Number(trip.value?.vehicleVolume || 0)
-  return capacity > 0 ? Number(trip.value?.totalVolume || 0) / capacity : 0
-})
+/** 车辆容量优先取当前车辆表单（选车牌未保存也能算装载率），回落车次落库值 */
+const capacityWeight = computed(() => Number(vehicle.vehicleLoad || trip.value?.vehicleLoad || 0))
+const capacityVolume = computed(() => Number(vehicle.vehicleVolume || trip.value?.vehicleVolume || 0))
+const loadedWeightTotal = computed(() => Number(loadedSummary.value.weight || trip.value?.totalWeight || 0))
+const loadedVolumeTotal = computed(() => Number(loadedSummary.value.volume || trip.value?.totalVolume || 0))
+const weightRate = computed(() => (capacityWeight.value > 0 ? loadedWeightTotal.value / capacityWeight.value : 0))
+const volumeRate = computed(() => (capacityVolume.value > 0 ? loadedVolumeTotal.value / capacityVolume.value : 0))
 
 /** 收入合计 = 现付 + 到付 + 回付 + 月结（与上方四项口径一致） */
 const incomeBriefTotal = computed(

@@ -106,6 +106,7 @@ public class TripDepartService {
                     .set("driver_phone", driver.getDriverPhone());
         }
         tripMapper.update(null, update);
+        summaryService.recalc(tripId);
 
         tripLogService.record(tripId, existing.getTripNo(), 11, null, existing.getDeptId(),
                 org.userId(), operatorName, vehicleSnapshot(existing),
