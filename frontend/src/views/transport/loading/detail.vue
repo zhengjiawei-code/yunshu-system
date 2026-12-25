@@ -1658,7 +1658,9 @@ async function moveAllLeft() {
 }
 
 async function refreshAfterChange() {
-  await Promise.all([loadTripDetail(), loadPool(), loadLoaded()])
+  // 先刷车次详情，状态变化（发车/取消发车）后再决定是否拉待配载池，避免已发车车次请求池报“不可配载”
+  await loadTripDetail()
+  await Promise.all([loadPool(), loadLoaded()])
 }
 
 /* ------------------------------ 拆单 ------------------------------ */
